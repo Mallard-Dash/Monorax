@@ -1,0 +1,10 @@
+# What gets built: the compiler and the runtime library
+build/
+
+# Object files
+*.o
+a.out
+
+# Editor files
+.vscode/
+*.swp

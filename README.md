@@ -1,1 +1,98 @@
 # Monorax
+
+Monorax is a small compiled programming language. Its programs use a
+C-style structure (braces and parentheses) with keywords of their own, and
+text and collections that behave much like Python's. The compiler, written
+in C, translates a `.mx` source file into x86-64 assembly, which `gcc`
+assembles and links with a small runtime library into a native executable.
+
+> **Status:** early development. The language may change at any time.
+
+## Example
+
+```
+## Prints the first 20 Fibonacci numbers.
+cell num fib(num n) {
+    if n < 2 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+cell num main() {
+    repeat i in 0->19 {
+        print("fib(${i}) = ${fib(i)}")
+    }
+}
+```
+
+A comment starts with `##`. There are no semicolons: a line break ends a
+statement.
+
+## Features
+
+- Functions (`cell`) with parameters, recursion and return values
+- Whole numbers of 8, 16, 32 and 64 bits (`num(8)` ... `num(64)`) and
+  decimal numbers (`dec`)
+- `if` / `else`, `chase` (while) and `repeat` (counting) loops, with `stop`
+  and `skip` (break and continue)
+- Text (`text`) with formatted values (`"${n|x}"`) and Python-like text
+  functions
+- Collections: `array`, `trail` (a growable list) and `atlas` (a
+  dictionary), freed automatically
+- Console input and output with `scan` and `print`
+- Other files and a standard library through `fetch` (`fetch math`)
+- Compile-time type checking with numbered error messages
+
+## Requirements
+
+- Linux on x86-64
+- `gcc` (or a compatible C compiler and the GNU assembler)
+
+## Building and running
+
+`bin/monorax` compiles a program in one step. It builds the compiler and
+the runtime library into `build/` when they are missing or out of date.
+
+```sh
+bin/monorax program.mx            # creates ./program
+bin/monorax program.mx my-program # creates ./my-program
+bin/monorax -v program.mx         # shows each step, the syntax tree and the assembly
+bin/monorax --check-memory program.mx   # builds with AddressSanitizer
+./program; echo $?                # the exit code is the value main returns
+```
+
+The same steps by hand:
+
+```sh
+mkdir -p build
+gcc -Wall -Wextra -o build/parser src/compiler/*.c   # the compiler
+build/parser program.mx                              # print the syntax tree
+build/parser program.mx -o build/program.s           # write the assembly
+gcc build/program.s src/runtime/*.c -lm -o program   # assemble and link
+```
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/language.md](docs/language.md) | Language reference: keywords, types, numbers, text, collections, input and output, `fetch` |
+| [docs/library.md](docs/library.md) | The standard library (`lib/`) |
+| [docs/parser.md](docs/parser.md) | The parser and code generator: grammar, error codes, generated assembly, source layout |
+| [docs/lexer.md](docs/lexer.md) | The lexer: tokens, statement endings, how to change the spelling of the language |
+| [editors/vscode/README.md](editors/vscode/README.md) | VS Code / VSCodium extension: highlighting and live error checking |
+
+## Repository layout
+
+```
+bin/monorax       Compiles a .mx file into an executable in one step
+src/compiler/     The compiler: lexer, parser, type checks, code generator
+src/runtime/      The runtime library linked into every program
+lib/              The standard library (.mx files programs can fetch)
+docs/             Documentation
+editors/vscode/   Editor extension for .mx files
+```
+
+## License
+
+Monorax is released under the MIT License. See [LICENSE](LICENSE).

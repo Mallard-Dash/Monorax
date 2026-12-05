@@ -1,0 +1,132 @@
+## math: whole-number math, in the spirit of Python's math module.
+##
+##     fetch math
+##
+##     cell num main() {
+##         print(math.gcd(12, 18))      ## 6
+##     }
+##
+## Every value is a num (a 32-bit whole number). Results that don't fit in
+## 32 bits wrap around, as everywhere in Monorax.
+
+## The distance of n from 0: abs(-5) is 5. (abs(-2147483648) stays
+## -2147483648, because 2147483648 doesn't fit in a num.)
+cell num abs(num n) {
+    if n < 0 {
+        return -n
+    }
+    return n
+}
+
+## The smaller of a and b.
+cell num min(num a, num b) {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+## The bigger of a and b.
+cell num max(num a, num b) {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+## n, moved into the range low to high: clamp(15, 0, 10) is 10.
+cell num clamp(num n, num low, num high) {
+    if n < low {
+        return low
+    }
+    if n > high {
+        return high
+    }
+    return n
+}
+
+## -1, 0 or 1: whether n is below, at or above 0.
+cell num sign(num n) {
+    if n < 0 {
+        return -1
+    }
+    if n > 0 {
+        return 1
+    }
+    return 0
+}
+
+## The greatest common divisor: the biggest number that divides both a and
+## b. gcd(12, 18) is 6, and gcd(0, 0) is 0.
+cell num gcd(num a, num b) {
+    a = abs(a)
+    b = abs(b)
+    chase b != 0 {
+        num rest = a % b
+        a = b
+        b = rest
+    }
+    return a
+}
+
+## The least common multiple: the smallest number both a and b divide.
+## lcm(4, 6) is 12, and 0 if a or b is 0.
+cell num lcm(num a, num b) {
+    if a == 0 || b == 0 {
+        return 0
+    }
+    return abs(a / gcd(a, b) * b)
+}
+
+## The square root, rounded down: sqrt(17) is 4. -1 for a negative n,
+## which has no square root.
+cell num sqrt(num n) {
+    if n < 0 {
+        return -1
+    }
+    ## low * low <= n < high * high, and the answer is low. 46341 * 46341
+    ## is more than the biggest num, so high starts there.
+    num low = 0
+    num high = 46341
+    chase high - low > 1 {
+        num middle = (low + high) / 2
+        if middle * middle <= n {
+            low = middle
+        } else {
+            high = middle
+        }
+    }
+    return low
+}
+
+## 1 if n is a prime number (only divisible by 1 and itself), else 0.
+cell num is_prime(num n) {
+    if n < 2 {
+        return 0
+    }
+    ## d <= n / d is d * d <= n without overflowing for a big n.
+    num d = 2
+    chase d <= n / d {
+        if n % d == 0 {
+            return 0
+        }
+        d = d + 1
+    }
+    return 1
+}
+
+## 1 * 2 * ... * n: factorial(5) is 120, and factorial(0) is 1. 0 for a
+## negative n. From factorial(13) on, the result doesn't fit in a num.
+cell num factorial(num n) {
+    if n < 0 {
+        return 0
+    }
+    ## (Not repeat i in 2->n: for n below 2 that would count down.)
+    num result = 1
+    num i = 2
+    chase i <= n {
+        result = result * i
+        i = i + 1
+    }
+    return result
+}

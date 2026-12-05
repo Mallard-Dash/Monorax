@@ -1,0 +1,253 @@
+/* tables.c: the compiler's shared state and small helpers.
+ *
+ * The tables every stage fills (nodes, statements, variables, cells ...),
+ * allocated once in allocate_tables(); the helpers for walking the tokens
+ * (peek, advance, expect_*) and reporting errors (fail); and the helpers
+ * about types (type_name, is_int, common_type ...). */
+
+#include "monorax.h"
+
+/* T_ARRAY ... T_TEXT have the numbers of the runtime's MX_ARRAY ... MX_TEXT,
+ * so a Type can be passed to mx_new as it is.
+ *
+ * Numbers. A num variable has a width: num(8), num(16), num(32) (a bare
+ * num) or num(64). Math is done in 32 bits (T_NUM), or in 64 bits (T_NUM64)
+ * when a num(64) takes part; storing into a smaller num keeps its lowest
+ * bits, so it wraps around like every overflow. Var.bits keeps the width,
+ * and a num(8) or num(16) variable is stored sign-extended to 32 bits, so
+ * reading one is the same as reading a num(32). T_DEC is a decimal number
+ * (a C double, like Python's float); a num mixed with a dec gives a dec. */
+
+const char *type_name(Type t) {
+    switch (t) {
+    case T_NUM:   return "num";
+    case T_NUM64: return "num(64)";
+    case T_DEC:   return "dec";
+    case T_ARRAY: return "array";
+    case T_TRAIL: return "trail";
+    case T_ATLAS: return "atlas";
+    case T_TEXT:  return "text";
+    default:      return "[...]";
+    }
+}
+
+/* A whole number of any width. */
+int is_int(Type t) {
+    return t == T_NUM || t == T_NUM64;
+}
+
+/* A whole or a decimal number: what arithmetic works on. */
+int is_number(Type t) {
+    return is_int(t) || t == T_DEC;
+}
+
+/* The type two numbers are worked out in: a dec if either is one, else 64
+ * bits if either is a num(64), else 32 bits. */
+Type common_type(Type a, Type b) {
+    if (a == T_DEC || b == T_DEC) {
+        return T_DEC;
+    }
+    return a == T_NUM64 || b == T_NUM64 ? T_NUM64 : T_NUM;
+}
+
+int is_collection(Type t) {
+    return t == T_ARRAY || t == T_TRAIL || t == T_ATLAS;
+}
+
+/* Values that live on the heap: a variable holds their address, and the
+ * block that made them frees them (see owned[]). */
+int is_heap(Type t) {
+    return is_collection(t) || t == T_TEXT;
+}
+
+/* The tables below have no fixed size: allocate_tables() makes each one
+ * `capacity` entries long, where capacity is the length of the source
+ * file plus a little. That is always enough. Every token is at least one
+ * character long (only the final NEWLINE and EOF take none), and every
+ * statement, expression node, variable, argument, cell and text part
+ * uses up at least one character of the source. So a program can be as
+ * long as memory allows, and the tables never need checking. */
+static int capacity = 0;
+
+Part *parts;
+
+int part_count = 0;
+
+Function *funcs;
+
+int func_count = 0;
+
+int current_func = -1;   /* the cell being parsed, for checking
+                                 * what its return statements give     */
+
+Module *modules;
+
+int module_count = 0;
+
+int current_module = 0;  /* the file being read, for errors     */
+
+const char *lib_dir = NULL;      /* the standard library (lib/)   */
+
+int building = 0;        /* making a program (-o), not just checking
+                                 * a file: only then main is required, so
+                                 * a library like lib/math.mx can be checked
+                                 * on its own */
+
+const char *search_dirs[16];     /* more folders, from --search    */
+
+int search_count = 0;
+
+Token *tokens;                   /* the tokens being parsed: those
+                                         * of a file, or of a "${...}"     */
+
+int pos = 0;
+
+Stmt *stmts;
+
+int stmt_count = 0;
+
+Var *vars;
+
+int var_count = 0;
+
+int max_vars = 0;
+
+Expr *nodes;
+
+int node_count = 0;
+
+int *depths;     /* depths[n]: how deep the tree under node n is
+                         * (1 for a number or a name), see new_node     */
+
+/* The arguments of every call, as node indexes. A call's arguments sit
+ * next to each other: a call with left = 4, right = 2 has its arguments
+ * at args[4] and args[5]. */
+int *args;
+
+int arg_count = 0;
+
+Loop *loops;
+
+/* The collection variables the code being generated has made and must
+ * free (their variable numbers), innermost block last. A block frees its
+ * own at its }. */
+int *owned;
+
+int owned_count = 0;
+
+/* How often each variable slot of the cell being parsed is used, and which
+ * slots can't be in a register (see use_slot). */
+long long *slot_uses;
+
+char *slot_banned;
+
+static void *table(size_t entry_size) {
+    void *t = calloc((size_t)capacity, entry_size);
+    if (t == NULL) {
+        fprintf(stderr, "out of memory\n");
+        exit(1);
+    }
+    return t;
+}
+
+/* malloc that stops the compiler when memory runs out. */
+void *xmalloc(size_t size) {
+    void *p = malloc(size);
+    if (p == NULL) {
+        fprintf(stderr, "out of memory\n");
+        exit(1);
+    }
+    return p;
+}
+
+void allocate_tables(size_t source_length) {
+    capacity = (int)source_length + 16;
+    parts = table(sizeof(Part));
+    funcs = table(sizeof(Function));
+    stmts = table(sizeof(Stmt));
+    vars = table(sizeof(Var));
+    nodes = table(sizeof(Expr));
+    slot_uses = table(sizeof(long long));
+    slot_banned = table(sizeof(char));
+    depths = table(sizeof(int));
+    args = table(sizeof(int));
+    loops = table(sizeof(Loop));
+    owned = table(sizeof(int));
+}
+
+/* ---------- helpers ---------- */
+
+Token peek(void) {
+    return tokens[pos];
+}
+
+/* Look ahead: the token `offset` places after the current one.
+ * Never reads past the final TOK_EOF. */
+Token peek_at(int offset) {
+    for (int i = 0; i < offset; i++) {
+        if (tokens[pos + i].type == TOK_EOF) {
+            return tokens[pos + i];
+        }
+    }
+    return tokens[pos + offset];
+}
+
+Token advance(void) {
+    Token t = tokens[pos];
+    if (t.type != TOK_EOF) {
+        pos++;
+    }
+    return t;
+}
+
+int is_text(Token t, const char *text) {
+    return (int)strlen(text) == t.len && strncmp(t.start, text, t.len) == 0;
+}
+
+void fail(int code, const char *expected, Token got) {
+    const char *text = got.start;
+    int len = got.len;
+    if (got.type == TOK_NEWLINE) { text = "newline";     len = 7;  }
+    if (got.type == TOK_EOF)     { text = "end of file"; len = 11; }
+
+    /* An error in a fetched file names it: ... on ln 4 in math.mx] */
+    const char *file = current_module > 0 ? modules[current_module].path : NULL;
+    const char *base = file ? strrchr(file, '/') : NULL;
+    fprintf(stderr, "[ERROR %d - Expected %s, Got %.*s on ln %d%s%s]\n",
+            code, expected, len, text, got.line, file ? " in " : "",
+            file ? (base ? base + 1 : file) : "");
+    exit(1);
+}
+
+/* Like fail(), for a piece of a text instead of a whole token. */
+void fail_text(int code, const char *expected, const char *text,
+                      int len, int line) {
+    Token t = { TOK_NAME, text, len, line };
+    fail(code, expected, t);
+}
+
+/* Like expect(), but the token must also have the right type, so a NAME
+ * that happens to be spelled "return" can never pass as the keyword. */
+static void expect_kind(TokenType type, const char *text) {
+    if (peek().type != type || !is_text(peek(), text)) {
+        fail(1, text, peek());
+    }
+    advance();
+}
+
+void expect_keyword(const char *text) { expect_kind(TOK_KEYWORD, text); }
+
+void expect_symbol(const char *text)  { expect_kind(TOK_SYMBOL,  text); }
+
+Token expect_type(TokenType type, const char *description) {
+    if (peek().type != type) {
+        fail(2, description, peek());
+    }
+    return advance();
+}
+
+void skip_newlines(void) {
+    while (peek().type == TOK_NEWLINE) {
+        advance();
+    }
+}

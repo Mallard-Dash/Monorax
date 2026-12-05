@@ -1,0 +1,393 @@
+/* program.c: the whole program, and main().
+ *
+ * Reading the files (load_module: a program and every file it fetches),
+ * the two passes over them (read_header for every cell, then
+ * parse_function for each body), choosing registers per cell, and main(),
+ * which prints the tree or writes the assembly. */
+
+#include "monorax.h"
+
+int same_name(Token a, Token b) {
+    return a.len == b.len && strncmp(a.start, b.start, a.len) == 0;
+}
+
+/* The cell called name in a file, or -1. */
+int find_func(int module, Token name) {
+    for (int i = 0; i < func_count; i++) {
+        if (funcs[i].module == module && same_name(funcs[i].name, name)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* Start reading file m: its tokens, and its name in error messages. */
+static void use_module(int m) {
+    current_module = m;
+    tokens = modules[m].tokens;
+    lex_file_name = m > 0 ? strrchr(modules[m].path, '/') ? strrchr(modules[m].path, '/') + 1
+                                                          : modules[m].path
+                          : NULL;
+}
+
+/*   header = "cell" type NAME "(" [ param { "," param } ] ")"
+ *   param  = type NAME
+ * Read one cell's header into funcs[], then skip its body: the first pass
+ * (read_signatures) only collects what each cell takes and returns. */
+static void read_header(void) {
+    Function f;
+    memset(&f, 0, sizeof f);
+    expect_keyword("cell");
+    f.type = parse_type(&f.bits);
+    f.name = expect_type(TOK_NAME, "a name");
+    f.module = current_module;
+    if (find_func(current_module, f.name) >= 0) {
+        fail(17, "a new cell name", f.name);
+    }
+    if (is_builtin(f.name)) {
+        fail(17, "a new cell name (this one is built in)", f.name);
+    }
+    /* Only the program's own main is where it starts. A fetched file may
+     * have a cell called main too; it is an ordinary cell there. */
+    int is_main = is_text(f.name, "main") && current_module == 0;
+    if (is_main && f.type != T_NUM) {
+        fail(28, "num as the type of main (its result is the exit code)",
+             f.name);
+    }
+
+    expect_symbol("(");
+    if (!is_text(peek(), ")")) {
+        while (1) {
+            if (is_main) {
+                fail(19, "no parameters for main", peek());
+            }
+            if (f.param_count == MAX_PARAMS) {
+                fail(18, "at most 6 parameters", peek());
+            }
+            int bits;
+            Type type = parse_type(&bits);
+            Token name = expect_type(TOK_NAME, "a name");
+            for (int i = 0; i < f.param_count; i++) {
+                if (same_name(f.params[i], name)) {
+                    fail(13, "a new variable name", name);
+                }
+            }
+            f.param_bits[f.param_count] = bits;
+            f.param_types[f.param_count] = type;
+            f.params[f.param_count++] = name;
+            if (!is_text(peek(), ",")) {
+                break;
+            }
+            advance();
+        }
+    }
+    expect_symbol(")");
+
+    /* Skip the body: find the } that matches its {. */
+    if (peek().type == TOK_NEWLINE) {
+        expect_open_brace();    /* only to report { on its own line */
+    }
+    f.body_pos = pos;
+    expect_symbol("{");
+    int depth = 1;
+    while (depth > 0) {
+        Token t = advance();
+        if (t.type == TOK_EOF) {
+            fail(1, "}", t);
+        }
+        if (t.type == TOK_SYMBOL && is_text(t, "{")) depth++;
+        if (t.type == TOK_SYMBOL && is_text(t, "}")) depth--;
+    }
+    funcs[func_count++] = f;
+}
+
+/* Give the most used num slots of the cell just parsed a register each,
+ * then clear the counts for the next cell. */
+static void choose_registers(Function *f) {
+    f->reg_count = 0;
+    for (int k = 0; k < 5; k++) {
+        int best = -1;
+        for (int v = 0; v < max_vars; v++) {
+            int taken = 0;
+            for (int j = 0; j < f->reg_count; j++) {
+                taken |= f->regs[j] == v;
+            }
+            if (!taken && !slot_banned[v] && slot_uses[v] > 0 &&
+                (best < 0 || slot_uses[v] > slot_uses[best])) {
+                best = v;
+            }
+        }
+        if (best < 0) {
+            break;
+        }
+        f->regs[f->reg_count++] = best;
+    }
+    for (int v = 0; v < max_vars; v++) {
+        slot_uses[v] = 0;
+        slot_banned[v] = 0;
+    }
+}
+
+/* The second pass: parse one cell's body. Its parameters become its first
+ * variables, in slots 0, 1, 2, ... */
+static void parse_function(int index) {
+    Function *f = &funcs[index];
+    use_module(f->module);
+    current_func = index;
+    var_count = 0;
+    max_vars = 0;
+    for (int i = 0; i < f->param_count; i++) {
+        add_var(f->params[i], f->param_types[i],
+                is_collection(f->param_types[i]));
+        if (f->param_bits[i]) {
+            vars[i].bits = f->param_bits[i];
+        }
+    }
+    pos = f->body_pos;
+    f->body = parse_block();
+    f->frame_vars = max_vars;
+    choose_registers(f);
+}
+
+/*   program = NEWLINE* { "fetch" NAME NEWLINE NEWLINE* }
+ *             function { NEWLINE* function } NEWLINE* EOF
+ * To make a program, one of the cells of its own file must be called
+ * main. (The fetch lines were read by load_module.)
+ *
+ * The program is read in two passes. The first reads only each cell's
+ * header (name, parameters, what it returns) and skips its body. The
+ * second parses the bodies. That way a call can be checked as soon as it
+ * is parsed, even when the cell it calls is defined further down. */
+static void parse_program(void) {
+    for (int m = 0; m < module_count; m++) {
+        use_module(m);
+        pos = modules[m].start;
+        skip_newlines();
+        while (peek().type != TOK_EOF) {
+            if (is_keyword(peek(), "fetch")) {
+                fail(30, "fetch at the top of the file, before the first cell", peek());
+            }
+            if (!is_keyword(peek(), "cell")) {
+                fail(5, "cell or end of file", peek());
+            }
+            read_header();
+            skip_newlines();
+        }
+    }
+    use_module(0);
+    pos = 0;
+    while (peek().type != TOK_EOF) {
+        advance();
+    }
+    Token main_name = { TOK_NAME, "main", 4, 0 };
+    if (building && find_func(0, main_name) < 0) {
+        fail(6, "a cell called main", peek());
+    }
+    for (int i = 0; i < func_count; i++) {
+        parse_function(i);
+    }
+}
+
+/* ---------- reading the files ---------- */
+
+static char *copy_string(const char *s) {
+    char *c = xmalloc(strlen(s) + 1);
+    strcpy(c, s);
+    return c;
+}
+
+/* "dir/name.mx", or NULL if there is no such file. */
+static char *file_in(const char *dir, const char *name) {
+    char *path = xmalloc(strlen(dir) + strlen(name) + 5);
+    sprintf(path, "%s/%s.mx", dir, name);
+    if (access(path, R_OK) == 0) {
+        return path;
+    }
+    free(path);
+    return NULL;
+}
+
+static char *dir_of(const char *path) {
+    const char *slash = strrchr(path, '/');
+    if (slash == NULL) {
+        return copy_string(".");
+    }
+    char *dir = xmalloc((size_t)(slash - path) + 1);
+    memcpy(dir, path, (size_t)(slash - path));
+    dir[slash - path] = '\0';
+    return dir[0] ? dir : copy_string("/");
+}
+
+/* The standard library: lib/ next to the folder the compiler is in
+ * (build/parser -> lib/), unless --lib says otherwise. */
+static const char *default_lib_dir(void) {
+    char exe[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n <= 0) {
+        return NULL;
+    }
+    exe[n] = '\0';
+    char *bin = dir_of(exe);
+    char *root = dir_of(bin);
+    char *lib = xmalloc(strlen(root) + 5);
+    sprintf(lib, "%s/lib", root);
+    return lib;
+}
+
+/* Read a file, lex it, read its fetch lines, and load every file it
+ * fetches (each file only once). Gives its index in modules[]. */
+static int load_module(const char *name, const char *path) {
+    static int room = 0;
+    if (module_count == room) {
+        room = room ? room * 2 : 8;
+        modules = realloc(modules, sizeof(Module) * (size_t)room);
+        if (modules == NULL) {
+            fprintf(stderr, "out of memory\n");
+            exit(1);
+        }
+    }
+    int m = module_count++;
+    memset(&modules[m], 0, sizeof(Module));
+    modules[m].name = copy_string(name);
+    modules[m].path = copy_string(path);
+    modules[m].source = read_file(path);
+    if (modules[m].source == NULL) {
+        fprintf(stderr, "could not read %s\n", path);
+        exit(1);
+    }
+    /* A source of n characters has at most n + 2 tokens. */
+    size_t length = strlen(modules[m].source);
+    modules[m].tokens = xmalloc(sizeof(Token) * (length + 2));
+    use_module(m);
+    if (lex(modules[m].source, modules[m].tokens, (int)length + 2) < 0) {
+        exit(1);
+    }
+
+    /* The fetch lines at the top. */
+    pos = 0;
+    skip_newlines();
+    int start = pos, count = 0;
+    while (is_keyword(peek(), "fetch")) {
+        advance();
+        expect_type(TOK_NAME, "the name of a file to fetch, like fetch math");
+        expect_type(TOK_NEWLINE, "newline");
+        skip_newlines();
+        count++;
+    }
+    modules[m].start = pos;
+    modules[m].fetch_names = xmalloc(sizeof(Token) * (size_t)(count + 1));
+    modules[m].fetched = xmalloc(sizeof(int) * (size_t)(count + 1));
+
+    /* Find and load each one: next to this file, then in the --search
+     * folders, then in the standard library. */
+    char *here = dir_of(path);
+    pos = start;
+    for (int i = 0; i < count; i++) {
+        use_module(m);
+        advance();                                      /* fetch */
+        Token file = advance();
+        skip_newlines();
+        int saved = pos;
+        char wanted[256];
+        snprintf(wanted, sizeof wanted, "%.*s", file.len > 200 ? 200 : file.len, file.start);
+        for (int j = 0; j < modules[m].fetch_count; j++) {
+            if (same_name(modules[m].fetch_names[j], file)) {
+                fail(30, "each file fetched once", file);
+            }
+        }
+        int found = -1;
+        for (int j = 1; j < module_count; j++) {
+            if (strcmp(modules[j].name, wanted) == 0) {
+                found = j;
+            }
+        }
+        if (found < 0) {
+            char *where = file_in(here, wanted);
+            for (int k = 0; where == NULL && k < search_count; k++) {
+                where = file_in(search_dirs[k], wanted);
+            }
+            if (where == NULL && lib_dir != NULL) {
+                where = file_in(lib_dir, wanted);
+            }
+            if (where == NULL) {
+                char expected[400];
+                snprintf(expected, sizeof expected, "%s.mx next to %s or in "
+                         "the standard library (%s)", wanted,
+                         m == 0 ? "the program" : "the file fetching it",
+                         lib_dir ? lib_dir : "lib/ not found");
+                fail(30, expected, file);
+            }
+            found = load_module(wanted, where);
+            free(where);
+        }
+        modules[m].fetch_names[modules[m].fetch_count] = file;
+        modules[m].fetched[modules[m].fetch_count++] = found;
+        use_module(m);
+        pos = saved;
+    }
+    free(here);
+    return m;
+}
+
+/* ---------- main: read a .mx file, lex it, parse it ---------- */
+
+int main(int argc, char **argv) {
+    /* parser [options] <file.mx>             print the syntax tree
+     * parser [options] <file.mx> -o <out.s>  write assembly to out.s
+     *   --lib <folder>     the standard library (default: lib/ next to
+     *                      the folder this program is in)
+     *   --search <folder>  also look for fetched files here, before the
+     *                      library (the editor extension uses this) */
+    const char *out_path = NULL;
+    const char *in_path = NULL;
+    lib_dir = default_lib_dir();
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
+            out_path = argv[++i];
+            building = 1;
+        } else if (strcmp(argv[i], "--lib") == 0 && i + 1 < argc) {
+            lib_dir = argv[++i];
+        } else if (strcmp(argv[i], "--search") == 0 && i + 1 < argc && search_count < 16) {
+            search_dirs[search_count++] = argv[++i];
+        } else if (in_path == NULL && argv[i][0] != '-') {
+            in_path = argv[i];
+        } else {
+            in_path = NULL;
+            break;
+        }
+    }
+    if (in_path == NULL) {
+        fprintf(stderr, "usage: %s [--lib <folder>] [--search <folder>] "
+                "<file.mx> [-o <out.s>]\n", argv[0]);
+        return 1;
+    }
+    if (access(in_path, R_OK) != 0) {
+        fprintf(stderr, "could not read %s\n", in_path);
+        return 1;
+    }
+
+    load_module("", in_path);
+    size_t total = 0;
+    for (int m = 0; m < module_count; m++) {
+        total += strlen(modules[m].source);
+    }
+    allocate_tables(total);
+
+    parse_program();
+
+    if (out_path == NULL) {
+        print_tree();
+    } else {
+        FILE *out = fopen(out_path, "w");
+        if (out == NULL) {
+            fprintf(stderr, "could not write %s\n", out_path);
+            return 1;
+        }
+        generate(out);
+        if (fclose(out) != 0) {
+            fprintf(stderr, "could not write %s\n", out_path);
+            return 1;
+        }
+    }
+    return 0;
+}

@@ -1,0 +1,57 @@
+{
+  "name": "monorax",
+  "displayName": "Monorax",
+  "description": "Syntax highlighting and live error checking for the Monorax language",
+  "version": "0.1.0",
+  "publisher": "monorax",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": ["Programming Languages", "Linters"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Live error checking runs the Monorax parser program, so it only runs in folders you trust."
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "monorax",
+        "aliases": ["Monorax", "monorax"],
+        "extensions": [".mx"],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/monorax.svg",
+          "dark": "./icons/monorax.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "monorax",
+        "scopeName": "source.monorax",
+        "path": "./syntaxes/monorax.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Monorax",
+      "properties": {
+        "monorax.parserPath": {
+          "type": "string",
+          "default": "${workspaceFolder}/build/parser",
+          "description": "Path to the compiled Monorax parser. ${workspaceFolder} is replaced with the open folder. Only set in your user settings, so an opened folder can't make the extension run a different program.",
+          "scope": "machine"
+        },
+        "monorax.checkWhileTyping": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check the file while typing. When off, files are only checked when opened or saved."
+        }
+      }
+    }
+  }
+}

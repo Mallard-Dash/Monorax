@@ -1,0 +1,72 @@
+# Monorax for VS Code / VSCodium
+
+Editor support for `.mx` files:
+
+- **File icon**: the Monorax logo next to every `.mx` file.
+- **Syntax highlighting**: keywords, types, numbers, operators, `##`
+  comments, and function names after `cell`. A `;` is shown as an error.
+- **Editing help**: `Ctrl+/` toggles a `##` comment, and brackets are closed
+  and indented for you.
+- **Live error checking**: the Monorax parser runs as you type, and its error
+  is underlined in the editor and listed in the Problems panel
+  (`Ctrl+Shift+M`).
+
+## Installing (local, from this repo)
+
+1. Build the parser, which does the checking:
+
+   ```sh
+   mkdir -p build
+   gcc -Wall -Wextra -o build/parser src/compiler/*.c
+   ```
+
+   (Running `bin/monorax` on any program builds it too.)
+
+2. Link this folder into the editor's extensions folder:
+
+   ```sh
+   # VSCodium (Flatpak)
+   ln -s "$PWD/editors/vscode" ~/.var/app/com.vscodium.codium/data/codium/extensions/monorax.monorax-0.1.0
+   # VS Code
+   ln -s "$PWD/editors/vscode" ~/.vscode/extensions/monorax.monorax-0.1.0
+   ```
+
+3. Reload the window: `Ctrl+Shift+P` → **Developer: Reload Window**.
+
+Because it is a link, changes to these files only need a window reload.
+**Rebuild the parser after changing a file in `src/compiler/`**, otherwise the
+editor keeps checking with the old one.
+
+If the editor doesn't pick the extension up, use `Ctrl+Shift+P` →
+**Developer: Install Extension from Location...** and choose this folder.
+
+## How the checking works
+
+[`extension.js`](extension.js) writes the editor's current text to a
+temporary file, runs `parser` on it, and reads the error from stderr:
+
+```
+[ERROR 1 - Expected }, Got end of file on ln 3]
+```
+
+The parser gives a line but no column, so the extension underlines the first
+match of the `Got` token on that line (or the end of the line for `newline`
+and `end of file`). The parser stops at its first error, so a file shows at
+most one problem at a time.
+
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `monorax.parserPath` | `${workspaceFolder}/build/parser` | Which parser program to run (user settings only: a folder's own settings can't change it) |
+| `monorax.checkWhileTyping` | `true` | Turn off to check only on open and save |
+
+## Files
+
+| File | What it is |
+|---|---|
+| `package.json` | Tells the editor about the language, file extension, icon and settings |
+| `extension.js` | Runs the parser and shows its errors |
+| `syntaxes/monorax.tmLanguage.json` | Highlighting rules. Keep the keywords in step with `KEYWORDS[]` in `src/compiler/lexer.c` |
+| `language-configuration.json` | Comment style, brackets, indentation |
+| `icons/monorax.svg` | File icon: the flat logo, cropped and with thicker lines so it shows at 16 px |

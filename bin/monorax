@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# monorax: compile a Monorax program into a runnable program in one step.
+#
+#   monorax [-v] [--check-memory] [--] <program.mx> [output]
+#
+#   -v        verbose: show each step, the syntax tree and the commands run
+#   --check-memory
+#             build the program with AddressSanitizer: when it runs, it
+#             reports memory that is never freed, freed twice, or used
+#             after being freed (slower; for testing the compiler)
+#   --        the arguments after it are file names, even when they
+#             start with - (monorax -- -test.mx)
+#   output    name of the program to create (default: the input file's name
+#             without .mx, so program.mx becomes program)
+#
+# Steps: build the compiler if its source changed, turn the .mx file into
+# assembly, assemble and link it with gcc, and make the result executable.
+
+set -euo pipefail
+
+usage() {
+    echo "usage: monorax [-v] [--check-memory] [--] <program.mx> [output]" >&2
+    exit 1
+}
+
+verbose=0
+check_memory=0
+args=()
+options_done=0
+for arg in "$@"; do
+    if [ "$options_done" = 1 ]; then
+        args+=("$arg")
+        continue
+    fi
+    case "$arg" in
+        --)       options_done=1 ;;     # what follows is a file name
+        -v)       verbose=1 ;;
+        --check-memory) check_memory=1 ;;
+        -h|--help) usage ;;
+        -*)       echo "monorax: unknown option $arg" >&2; usage ;;
+        *)        args+=("$arg") ;;
+    esac
+done
+[ "${#args[@]}" -ge 1 ] && [ "${#args[@]}" -le 2 ] || usage
+
+input="${args[0]}"
+output="${args[1]:-$(basename -- "${input%.mx}")}"
+
+say() { if [ "$verbose" = 1 ]; then echo "monorax: $*"; fi; }
+
+# Run a command; in verbose mode, show it first.
+run() {
+    if [ "$verbose" = 1 ]; then echo "  \$ $*"; fi
+    "$@"
+}
+
+if [ ! -f "$input" ]; then
+    echo "monorax: can't find $input" >&2
+    exit 1
+fi
+if [ "$(realpath -m -- "$input")" = "$(realpath -m -- "$output")" ]; then
+    echo "monorax: the output would overwrite $input; give another output name" >&2
+    exit 1
+fi
+
+# Find the compiler sources next to this script, even when it is run
+# through a symlink (like ~/.local/bin/monorax). What gets built goes in
+# build/, which git ignores.
+root="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+src="$root/src"
+build="$root/build"
+compiler="$build/parser"
+mkdir -p "$build"
+
+# Is $1 missing, or older than any file in folder $2?
+outdated() {
+    [ ! -f "$1" ] || [ -n "$(find "$2" -type f -newer "$1" -print -quit)" ]
+}
+
+# 1. Build the compiler (src/compiler/) if it is missing or older than its
+#    source. It is built under another name and then moved into place, so
+#    a build that fails or is interrupted never leaves half a compiler.
+if outdated "$compiler" "$src/compiler"; then
+    say "building the compiler"
+    run gcc -Wall -Wextra -o "$compiler.new" "$src"/compiler/*.c
+    mv -f "$compiler.new" "$compiler"
+else
+    say "compiler is up to date ($compiler)"
+fi
+
+# The runtime library (src/runtime/: collections, text, print and scan,
+# runtime errors) is linked into every program. Compile it once,
+# optimized, and join its files into one object, so all of it is linked
+# in: an archive (.a) would leave out files a program doesn't call into,
+# like the crash handler in errors.c.
+runtime="$build/runtime.o"
+if outdated "$runtime" "$src/runtime"; then
+    say "building the runtime library"
+    objects="$(mktemp -d)"
+    for file in "$src"/runtime/*.c; do
+        run gcc -Wall -Wextra -O2 -c -o "$objects/$(basename "${file%.c}").o" "$file"
+    done
+    run ld -r -o "$runtime.new" "$objects"/*.o
+    rm -rf "$objects"
+    mv -f "$runtime.new" "$runtime"
+fi
+
+# The assembly goes in a temporary folder that is removed at the end.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+asm="$tmp/$(basename -- "${input%.mx}").s"
+
+# 2. Monorax -> assembly. Errors from the compiler are printed as they are.
+if [ "$verbose" = 1 ]; then
+    say "syntax tree of $input:"
+    "$compiler" "$input" | sed 's/^/    /'
+fi
+say "generating assembly"
+run "$compiler" "$input" -o "$asm"
+if [ "$verbose" = 1 ]; then
+    say "assembly ($(wc -l < "$asm") lines):"
+    sed 's/^/    /' "$asm"
+fi
+
+# 3. Assembly -> program.
+say "assembling and linking"
+if [ "$check_memory" = 1 ]; then
+    run gcc -g -fsanitize=address "$asm" "$src"/runtime/*.c -lm -o "$output"
+else
+    run gcc "$asm" "$runtime" -lm -o "$output"
+fi
+
+# 4. Make sure it can be run (gcc already does this; this makes it certain).
+run chmod +x -- "$output"
+
+case "$output" in
+    */*) say "done: run it with $output" ;;
+    *)   say "done: run it with ./$output" ;;
+esac

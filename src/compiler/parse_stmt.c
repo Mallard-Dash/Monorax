@@ -1,0 +1,395 @@
+/* parse_stmt.c: statements and blocks.
+ *
+ * Blocks, if / else, declarations, assignments, repeat, and
+ * parse_statement, which picks the right one; plus the hints for keywords
+ * from other languages. */
+
+#include "monorax.h"
+
+static int parse_statement(void);
+
+static int new_stmt(StmtKind kind) {
+    Stmt s = { kind, -1, 0, peek(), -1, -1, -1, -1, -1, -1, T_NUM, 32 };
+    stmts[stmt_count] = s;
+    return stmt_count++;
+}
+
+int is_keyword(Token t, const char *text) {
+    return t.type == TOK_KEYWORD && is_text(t, text);
+}
+
+/* A name with this exact spelling, like the "in" and "by" of repeat. */
+static int is_word(Token t, const char *word) {
+    return t.type == TOK_NAME && is_text(t, word);
+}
+
+static int parse_loop_body(void) {
+    loop_depth++;
+    int body = parse_block();
+    loop_depth--;
+    return body;
+}
+
+/*   block = "{" NEWLINE* statement* "}"
+ * Returns the index of the first statement, or -1 for an empty block. */
+/* { must end the line before it, as in } else {. When it is on a line of
+ * its own instead (as in some C styles), say so. */
+void expect_open_brace(void) {
+    if (peek().type == TOK_NEWLINE) {
+        int ahead = 0;
+        while (peek_at(ahead).type == TOK_NEWLINE) {
+            ahead++;
+        }
+        if (peek_at(ahead).type == TOK_SYMBOL && is_text(peek_at(ahead), "{")) {
+            fail(1, "{ at the end of the line before (not on a line of its "
+                 "own)", peek_at(ahead));
+        }
+    }
+    expect_symbol("{");
+}
+
+int parse_block(void) {
+    enter(peek());
+    expect_open_brace();
+    /* No NEWLINE check here: '{' never ends a statement, so the lexer
+     * does not emit one after it. Blank lines are still skipped. */
+    skip_newlines();
+
+    int saved_vars = var_count;   /* variables declared in here end at } */
+    int first = -1, last = -1;
+    while (!is_text(peek(), "}") && peek().type != TOK_EOF) {
+        int s = parse_statement();
+        if (first < 0) {
+            first = s;
+        } else {
+            stmts[last].next = s;
+        }
+        last = s;
+    }
+    expect_symbol("}");
+    var_count = saved_vars;
+    leave();
+    return first;
+}
+
+/*   if = "if" expr block [ "else" ( if | block ) ]
+ * `else if` is an else block holding just one if statement. */
+/* After the condition of an if or chase: a lone = is a mistake for ==. */
+static void hint_compare(void) {
+    if (peek().type == TOK_SYMBOL && is_text(peek(), "=")) {
+        fail(27, "{ (to compare, write == instead of =)", peek());
+    }
+}
+
+static int parse_if(void) {
+    int s = new_stmt(STMT_IF);
+    enter(peek());
+    expect_keyword("if");
+    stmts[s].value = parse_expr();
+    need_num(stmts[s].value);
+    hint_compare();
+    stmts[s].body = parse_block();
+
+    /* A line break after } ends the if statement, so `else` must be on
+     * the same line: } else {. Catch the other way with a clear error. */
+    int ahead = 0;
+    while (peek_at(ahead).type == TOK_NEWLINE) {
+        ahead++;
+    }
+    if (ahead > 0 && is_keyword(peek_at(ahead), "else")) {
+        fail(14, "else on the same line as }", peek_at(ahead));
+    }
+    if (is_word(peek(), "elif")) {
+        fail(27, "else if", peek());
+    }
+
+    if (is_keyword(peek(), "else")) {
+        advance();
+        if (is_keyword(peek(), "if")) {
+            stmts[s].else_body = parse_if();
+        } else {
+            stmts[s].else_body = parse_block();
+        }
+    }
+    leave();
+    return s;
+}
+
+/*   declare = type NAME [ "=" expr ]
+ *           | ( "array" | "trail" ) NAME "[" expr "]"     (size zeros)
+ * (without the NEWLINE after it). Without "= expr" the variable starts
+ * empty: 0 for a num or dec, "" for a text, [] for a collection. */
+static int parse_declare(void) {
+    int s = new_stmt(STMT_DECLARE);
+    int bits;
+    Type type = parse_type(&bits);
+    Token name = expect_type(TOK_NAME, "a name");
+    if (find_var(name) >= 0) {
+        fail(13, "a new variable name", name);
+    }
+    if ((type == T_ARRAY || type == T_TRAIL) &&
+        peek().type == TOK_SYMBOL && is_text(peek(), "[")) {
+        advance();
+        stmts[s].end = parse_expr();
+        need_num(stmts[s].end);
+        expect_symbol("]");
+    } else if (peek().type != TOK_NEWLINE) {
+        expect_symbol("=");
+        /* Parse the value before adding the name, so `num x = x + 1`
+         * reports x as undeclared instead of reading an empty slot. */
+        stmts[s].value = parse_expr();
+        need_fit_bits(type, bits, stmts[s].value);
+    }
+    stmts[s].name = name;
+    stmts[s].type = type;
+    stmts[s].bits = bits;
+    stmts[s].var = add_var(name, type, 0);
+    if (bits) {
+        vars[stmts[s].var].bits = bits;
+    }
+    if (type == T_NUM) {
+        use_slot(stmts[s].var, 1);
+    }
+    return s;
+}
+
+/*   assign = NAME "=" expr
+ *          | NAME "[" expr "]" "=" expr      (one element)
+ * (without the NEWLINE after it) */
+static int parse_assign(void) {
+    int s = new_stmt(STMT_ASSIGN);
+    Token name = expect_type(TOK_NAME, "a name");
+    stmts[s].name = name;
+    if (peek().type == TOK_SYMBOL && is_text(peek(), "[")) {
+        stmts[s].kind = STMT_SET;
+        int var = find_var(name);
+        if (var >= 0 && vars[var].type == T_TEXT) {
+            fail(28, "an array, trail or atlas (a text can't be changed one "
+                 "character at a time; give it a new value, like "
+                 "t = t[:1] + \"x\" + t[2:])", name);
+        }
+        stmts[s].var = collection_var(name);
+        advance();
+        stmts[s].end = parse_expr();
+        need_num(stmts[s].end);
+        expect_symbol("]");
+        expect_symbol("=");
+        stmts[s].value = parse_expr();
+        need_num(stmts[s].value);
+        return s;
+    }
+    stmts[s].var = find_var(name);
+    if (stmts[s].var < 0) {
+        fail(12, "a declared variable", name);
+    }
+    /* x += 1 and the like: Monorax has only =. */
+    if ((at_symbol(SUM_OPS) || at_symbol(PRODUCT_OPS)) &&
+        peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), "=")) {
+        char expected[128];
+        snprintf(expected, sizeof expected, "= (write %.*s = %.*s %.*s ... "
+                 "instead of %.*s %.*s= ...)", name.len, name.start, name.len,
+                 name.start, peek().len, peek().start, name.len, name.start,
+                 peek().len, peek().start);
+        fail(27, expected, peek());
+    }
+    expect_symbol("=");
+    stmts[s].value = parse_expr();
+    stmts[s].type = vars[stmts[s].var].type;
+    stmts[s].bits = vars[stmts[s].var].bits;
+    if (stmts[s].type == T_NUM) {
+        use_slot(stmts[s].var, 1);
+    }
+    need_fit_bits(stmts[s].type, stmts[s].bits, stmts[s].value);
+    return s;
+}
+
+/*   repeat = "repeat" NAME "in" expr "->" expr [ "by" expr ] block
+ * NAME is a new variable that only exists inside the loop. "in" and "by"
+ * are ordinary names everywhere else. */
+static int parse_repeat(void) {
+    int s = new_stmt(STMT_REPEAT);
+    expect_keyword("repeat");
+    Token name = expect_type(TOK_NAME, "a name for the counter");
+    if (find_var(name) >= 0) {
+        fail(13, "a new variable name", name);
+    }
+    if (!is_word(peek(), "in")) {
+        fail(1, "in (like repeat i in 1->10)", peek());
+    }
+    advance();
+
+    /* repeat x in t { or repeat x in rev[t] {: every element of t. */
+    int is_each = (peek().type == TOK_KEYWORD && is_text(peek(), "rev")) ||
+                  (peek().type == TOK_NAME &&
+                   ((peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), "{")) ||
+                    peek_at(1).type == TOK_NEWLINE) &&
+                   find_var(peek()) >= 0 &&
+                   is_heap(vars[find_var(peek())].type));
+    if (is_each) {
+        stmts[s].kind = STMT_EACH;
+        if (peek().type == TOK_KEYWORD) {
+            stmts[s].value = parse_rev();
+        } else {
+            Token coll = advance();
+            int var = find_var(coll);
+            Expr e = { EXPR_VARIABLE, var, coll, 0, vars[var].borrowed,
+                       vars[var].type, 0 };
+            stmts[s].value = new_node(e);
+        }
+        int saved_vars = var_count;
+        stmts[s].name = name;
+        /* Each element of a collection is a num; of a text, a one-character
+         * text. */
+        stmts[s].var = add_var(name, nodes[stmts[s].value].type == T_TEXT ? T_TEXT : T_NUM, 0);
+        stmts[s].hidden = new_hidden_var();     /* the position */
+        ban_slot(stmts[s].var);                 /* mx_walk gets their */
+        ban_slot(stmts[s].hidden);              /* addresses          */
+        stmts[s].body = parse_loop_body();
+        var_count = saved_vars;
+        return s;
+    }
+
+    /* The range is read before the counter exists, so 1->i can't use it. */
+    /* The counter is a num(32), so the range must fit in one. */
+    stmts[s].value = parse_expr();
+    need_fit_bits(T_NUM, 32, stmts[s].value);
+    if (peek().type != TOK_SYMBOL || !is_text(peek(), "->")) {
+        fail(1, "-> between the start and the end (like 1->10)", peek());
+    }
+    advance();
+    stmts[s].end = parse_expr();
+    need_fit_bits(T_NUM, 32, stmts[s].end);
+    if (is_word(peek(), "by")) {
+        Token by = advance();
+        stmts[s].by = parse_expr();
+        need_fit_bits(T_NUM, 32, stmts[s].by);
+        Expr e = nodes[stmts[s].by];
+        if (e.kind == EXPR_NUMBER && e.value == 0) {
+            fail(26, "a step that isn't 0", by);
+        }
+    }
+
+    int saved_vars = var_count;
+    stmts[s].name = name;
+    stmts[s].var = add_var(name, T_NUM, 0);
+    stmts[s].hidden = new_hidden_var();     /* the end           */
+    new_hidden_var();                        /* the step size     */
+    new_hidden_var();                        /* the direction     */
+    /* Used every round (inside the loop, so one level deeper). */
+    use_slot(stmts[s].var, 3 * 8);
+    use_slot(stmts[s].hidden, 8);
+    if (stmts[s].by >= 0) {
+        use_slot(stmts[s].hidden + 1, 2 * 8);
+    }
+    use_slot(stmts[s].hidden + 2, 8);
+
+    stmts[s].body = parse_loop_body();
+    var_count = saved_vars;
+    return s;
+}
+
+/* A statement that starts with a name must be an assignment (name = ...).
+ * If the name isn't followed by =, it may be a word from another language:
+ * say which Monorax word to use instead. */
+static void hint_other_language(Token start) {
+    static const char *HINTS[][2] = {
+        { "break", "stop" },  { "STOP", "stop" },  { "continue", "skip" },
+        { "RES", "skip" },    { "while", "chase" }, { "for", "repeat" },
+        { "trace", "repeat" }, { "def", "cell" },  { "function", "cell" },
+        { "fn", "cell" },     { "int", "num" },    { "elif", "else if" },
+        { "printf", "print" }, { "list", "trail" }, { "dict", "atlas" },
+        { "string", "text" }, { "str", "text" }, { "input", "scan" },
+        { "float", "dec" }, { "double", "dec" }, { "long", "num(64)" },
+        { NULL, NULL }
+    };
+    if (peek_at(1).type == TOK_SYMBOL &&
+        (is_text(peek_at(1), "=") || is_text(peek_at(1), "["))) {
+        return;
+    }
+    for (int i = 0; HINTS[i][0] != NULL; i++) {
+        if (is_text(start, HINTS[i][0])) {
+            char expected[96];
+            snprintf(expected, sizeof expected,
+                     "a statement (did you mean '%s' instead?)", HINTS[i][1]);
+            fail(27, expected, start);
+        }
+    }
+}
+
+/*   statement = ( "return" expr
+ *               | type NAME "=" expr
+ *               | NAME "=" expr
+ *               | if
+ *               | "chase" expr block
+ *               | repeat
+ *               | "stop" | "skip"
+ *               | "print" "(" [ expr | STRING ] ")"
+ *               | call ) NEWLINE NEWLINE*
+ * Returns the index of the new statement in stmts[]. */
+static int parse_statement(void) {
+    Token start = peek();
+    int s;
+
+    if (is_keyword(start, "num") || is_keyword(start, "dec") ||
+        is_keyword(start, "array") || is_keyword(start, "trail") ||
+        is_keyword(start, "atlas") || is_keyword(start, "text")) {
+        s = parse_declare();
+    } else if (is_keyword(start, "scan")) {
+        /* scan(x) on its own: its result (1 or 0) isn't used. */
+        s = new_stmt(STMT_CALL);
+        stmts[s].value = parse_expr();
+    } else if (is_keyword(start, "return")) {
+        s = new_stmt(STMT_RETURN);
+        advance();
+        stmts[s].value = parse_expr();
+        need_fit_bits(funcs[current_func].type, funcs[current_func].bits,
+                      stmts[s].value);
+    } else if (is_call_start()) {
+        s = new_stmt(STMT_CALL);
+        stmts[s].value = parse_call();
+    } else if (start.type == TOK_NAME) {
+        hint_other_language(start);
+        s = parse_assign();
+    } else if (is_keyword(start, "if")) {
+        s = parse_if();
+    } else if (is_keyword(start, "chase")) {
+        s = new_stmt(STMT_CHASE);
+        advance();
+        stmts[s].value = parse_expr();
+        need_num(stmts[s].value);
+        hint_compare();
+        stmts[s].body = parse_loop_body();
+    } else if (is_keyword(start, "repeat")) {
+        s = parse_repeat();
+    } else if (is_keyword(start, "stop") || is_keyword(start, "skip")) {
+        if (loop_depth == 0) {
+            fail(20, "a chase or repeat loop around it", start);
+        }
+        s = new_stmt(is_text(start, "stop") ? STMT_STOP : STMT_SKIP);
+        advance();
+    } else if (is_keyword(start, "print")) {
+        /* print("text ${value}") or print(value): always in ( ). */
+        s = new_stmt(STMT_PRINT);
+        advance();
+        if (peek().type != TOK_SYMBOL || !is_text(peek(), "(")) {
+            fail(1, peek().type == TOK_STRING
+                 ? "( after print (write print(\"text\") with parentheses)"
+                 : "( after print (write print(value) with parentheses)",
+                 peek());
+        }
+        advance();
+        /* print() alone is an empty line, as in Python (value stays -1). */
+        if (!(peek().type == TOK_SYMBOL && is_text(peek(), ")"))) {
+            stmts[s].value = parse_expr();
+            need_printable(stmts[s].value);
+        }
+        expect_symbol(")");
+    } else {
+        fail(1, "a statement (return, num, dec, text, if, chase, repeat, print, scan or a name)", start);
+        return -1;  /* not reached: fail() exits */
+    }
+
+    expect_type(TOK_NEWLINE, "newline");
+    skip_newlines();
+    return s;
+}

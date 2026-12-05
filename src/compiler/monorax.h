@@ -1,0 +1,421 @@
+/* monorax.h: what the compiler's files share.
+ *
+ * The compiler is split by topic (see the comment at the top of each
+ * file): tables.c and types.c hold the shared state and type checks;
+ * parse_*.c turn tokens into a tree; program.c reads the files and has
+ * main(); gen_*.c write x86-64 assembly; tree.c prints the tree. This
+ * header has the types they share, the tables (defined in tables.c unless
+ * noted), and every function used by more than one file. */
+
+#ifndef MONORAX_H
+#define MONORAX_H
+
+#include <ctype.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "token.h"
+
+/* Types. Every variable, expression and cell has one. num is a 32-bit
+ * integer; array, trail and atlas are collections of nums that live on
+ * the heap (the variable holds their address). The three T_LITERAL_ kinds
+ * are [...] written in the code, before it is known which collection they
+ * become: [1, 2] can become an array or a trail, [1: 2] only an atlas, and
+ * [] any of the three. */
+typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
+               T_LITERAL_LIST, T_LITERAL_PAIRS, T_LITERAL_EMPTY,
+               T_NUM64, T_DEC } Type;
+
+/* The tree
+ *
+ * An expression is a tree of nodes. `2 + 3 * 4` becomes:
+ *
+ *        +
+ *       / \
+ *      2   *
+ *         / \
+ *        3   4
+ *
+ * Nodes live in one fixed array, nodes[], and point to their children by
+ * index, so the parser never needs malloc. */
+typedef enum { EXPR_NUMBER, EXPR_VARIABLE, EXPR_UNARY, EXPR_BINARY,
+               EXPR_CALL, EXPR_LIST, EXPR_INDEX, EXPR_REV, EXPR_BUILTIN,
+               EXPR_TEXT, EXPR_SLICE, EXPR_SCAN, EXPR_TEXTFN,
+               EXPR_CONVERT     /* num(d) or dec(n): left = the value,
+                                 * type = what it becomes               */
+             } ExprKind;
+
+/*   EXPR_TEXTFN   upper(t), find(t, part), num(t) ...: value = which one
+ *                 in TEXT_FUNCTIONS[], left / right = its arguments in
+ *                 args[], like a call */
+/* Text:
+ *   EXPR_TEXT     "..." : left = its first part in parts[], right = how
+ *                 many parts, value = a hidden slot for it while it is built
+ *   EXPR_INDEX    t[i] on a text gives a text (type T_TEXT)
+ *   EXPR_SLICE    t[a:b]: value = t's slot, left = the place in args[] of
+ *                 a and b (-1 for a missing end), op = t's name
+ *   EXPR_SCAN     scan(x) or scan(prompt, x): value = x's slot, left = the
+ *                 prompt or -1, right = x's type, op = the scan keyword
+ *   EXPR_BINARY   + and * with text give a text; comparisons of texts a num */
+/* The collection expressions:
+ *   EXPR_LIST     [1, 2, 3], [1: 30, 2: 41] or []: left = first entry in
+ *                 args[], right = how many (two per key: value pair),
+ *                 value = a hidden slot that holds it while it is built
+ *   EXPR_INDEX    t[i]: left = t's slot, right = i, op = t's name
+ *   EXPR_REV      rev[t]: left = t's slot, op = t's name
+ *   EXPR_BUILTIN  push / pull / len / has: value = which one (B_PUSH...),
+ *                 left / right = its arguments in args[], like a call */
+enum { B_PUSH, B_PULL, B_LEN, B_HAS };
+
+typedef struct {
+    ExprKind kind;
+    long long value;    /* EXPR_NUMBER: the number (for a dec, the bits
+                         * of its double, see dec_bits);
+                         * EXPR_VARIABLE: index into vars[];
+                         * EXPR_CALL: index into funcs[] (filled in once
+                         * all cells are read, see resolve_calls)       */
+    Token op;           /* EXPR_UNARY / EXPR_BINARY: the operator;
+                         * EXPR_VARIABLE / EXPR_CALL: the name          */
+    int left;           /* EXPR_BINARY: left side; EXPR_UNARY: operand;
+                         * EXPR_CALL: first argument's place in args[]  */
+    int right;          /* EXPR_BINARY: right side;
+                         * EXPR_CALL: how many arguments;
+                         * EXPR_VARIABLE: 1 for a collection parameter
+                         * (borrowed from the caller), else 0           */
+    Type type;          /* what kind of value it gives                  */
+    int bits;           /* EXPR_SCAN into a num: its width (8 ... 64)   */
+} Expr;
+
+/* Statements:
+ *   return <expr>
+ *   num <name> = <expr>          declare a new variable
+ *   <name> = <expr>              change one that already exists
+ *   if <expr> { ... } [ else { ... } | else if ... ]
+ *   chase <expr> { ... }         loop while <expr> is not 0
+ *   repeat <name> in <a>-><b> [by <s>] { ... }
+ *                                counting loop: <name> goes from a to b,
+ *                                both included, up or down, in steps of s
+ *   repeat <name> in <t> { ... } every element of a collection (or key
+ *                                of an atlas); rev[t] goes backwards
+ *   <type> <name> = <expr>       also for array, trail and atlas
+ *   array <name>[<size>]         an array (or trail) of size zeros
+ *   <name>[<expr>] = <expr>      change one element
+ *   stop                         leave the innermost loop (break)
+ *   skip                         go on with its next round (continue)
+ *   print(<expr>)                show the value, then a line break
+ *   print("text ${expr|options}") show text with values in it, then a
+ *                                line break
+ *   <name>(<args>)               call a cell, ignoring what it returns
+ *
+ * A block ({ ... }) is a chain of statements: each one points to the next
+ * by index, and -1 marks the end. Like expressions, statements live in a
+ * fixed array, stmts[]. */
+typedef enum { STMT_RETURN, STMT_DECLARE, STMT_ASSIGN,
+               STMT_IF, STMT_CHASE, STMT_PRINT, STMT_CALL,
+               STMT_REPEAT, STMT_STOP, STMT_SKIP,
+               STMT_SET,        /* t[i] = value: var = t, end = i       */
+               STMT_EACH        /* repeat x in t: value = t or rev[t],
+                                 * var = x, hidden = the position       */
+             } StmtKind;
+
+typedef struct {
+    StmtKind kind;
+    int value;          /* the expression (if/chase: the condition;
+                         * repeat: the start), or -1 for stop and skip   */
+    int var;            /* STMT_DECLARE / STMT_ASSIGN / STMT_REPEAT: the
+                         * variable slot                                 */
+    Token name;         /* the same: the variable name                   */
+    int body;           /* STMT_IF: the "then" block; STMT_CHASE and
+                         * STMT_REPEAT: the loop body. Index of its first
+                         * statement, or -1.                             */
+    int else_body;      /* STMT_IF: the else block, or -1 if none        */
+    int next;           /* the next statement in the same block, or -1   */
+    int end;            /* STMT_REPEAT: the end expression; STMT_SET:
+                         * the index; STMT_DECLARE: the size of
+                         * array a[size], or -1                          */
+    int by;             /* STMT_REPEAT: the step expression, or -1       */
+    int hidden;         /* STMT_REPEAT: the first of three hidden slots
+                         * that keep the end, the step size and the
+                         * direction                                     */
+    Type type;          /* STMT_DECLARE / STMT_ASSIGN: the variable's type */
+    int bits;           /* the same, for a num: its width (8 ... 64)     */
+} Stmt;
+
+/* print("total: ${n|x}") is split into parts: plain text ("total: ") and
+ * values (n, shown in hex). Each print's parts sit next to each other in
+ * parts[]. */
+typedef enum { PART_TEXT, PART_VALUE } PartKind;
+
+typedef struct {
+    PartKind kind;
+    char *text;         /* PART_TEXT: the text, escapes already decoded  */
+    int len;            /* PART_TEXT: its length                         */
+    int expr;           /* PART_VALUE: the expression, index in nodes[]  */
+    int base;           /* PART_VALUE: 10, 16 (hex) or 2 (bin)           */
+    int width;          /* PART_VALUE: pad to this many characters, or 0 */
+    int zero_pad;       /* PART_VALUE: pad with 0s instead of spaces?    */
+    int asc;            /* PART_VALUE of a text: show its characters'
+                         * codes (${t|asc}), with base, width, zero_pad  */
+    int bits;           /* PART_VALUE of a num: how many bits x and b show
+                         * (8 for a num(8) variable ...)                 */
+    int decimals;       /* PART_VALUE of a dec: digits after the dot
+                         * (${d|.2}), or -1 for as many as it needs      */
+} Part;
+
+/* A cell. Its parameters are its first variables, so parameter i lives
+ * in the same stack slot as variable i. */
+#define MAX_PARAMS 6    /* the arguments travel in 6 registers, see gen_call */
+
+typedef struct {
+    Token name;
+    Type type;                  /* what it returns                       */
+    int bits;                   /* ... and its width, for a num          */
+    Token params[MAX_PARAMS];   /* parameter names                       */
+    Type param_types[MAX_PARAMS];
+    int param_bits[MAX_PARAMS];
+    int param_count;
+    int body_pos;       /* where its { is in tokens[]                   */
+    int body;           /* first statement of the body, or -1           */
+    int frame_vars;     /* most variables in use at once: the frame size */
+    int module;         /* the file it is in: an index into modules[]    */
+    int regs[5];        /* the variables kept in registers: regs[k] is
+                         * the slot in register k (see choose_registers) */
+    int reg_count;
+} Function;
+
+/* The files of the program: the program's own (modules[0]) and every
+ * file it fetches, and every file those fetch, each read once. A cell
+ * belongs to one of them, and sees only the files that one fetched:
+ * math.abs(x) is the cell abs of the file fetched as math. */
+typedef struct {
+    char *name;         /* "math" for math.mx; "" for the program's file  */
+    char *path;         /* where the file was found                       */
+    char *source;       /* its text; the tokens point into it            */
+    Token *tokens;      /* its tokens, ending with TOK_EOF               */
+    int start;          /* where its cells start, after the fetch lines   */
+    Token *fetch_names; /* the names after its fetch lines ...           */
+    int *fetched;       /* ... and the files they are, in modules[]      */
+    int fetch_count;
+} Module;
+
+/* The variables that can be used right now. Variable i lives in the stack
+ * slot at -8*(i+1)(%rbp): 8 bytes each, enough for the address of a
+ * collection. A num uses the lower 4 bytes.
+ *
+ * A variable declared inside a block disappears at its closing }: the
+ * block puts var_count back to what it was. A later variable may then
+ * reuse that slot. max_vars remembers the most ever in use at once, which
+ * decides how big the stack frame must be. */
+typedef struct {
+    Token name;         /* empty for a hidden slot                       */
+    Type type;
+    int bits;           /* a num: its width, 8, 16, 32 or 64            */
+    int borrowed;       /* a collection parameter: it belongs to the
+                         * caller, so this cell must never free it       */
+} Var;
+
+/* A loop the code generator is inside (see loops[] and gen_loops.c). */
+typedef struct {
+    int id;             /* the N in its labels                          */
+    const char *kind;   /* "chase", "repeat" or "each": the label names  */
+    const char *next;   /* where skip jumps: "top" or "next"             */
+    int owned_height;   /* owned_count when its body started            */
+    int walked;         /* "each": the slot of the collection it goes
+                         * through (a return must end that walk); else -1 */
+} Loop;
+
+/* The built-in cells for text, like Python's str methods: upper(t) is
+ * Python's t.upper(). Each is a runtime function (runtime/textfn.c) that takes
+ * its arguments, then flags (which arguments are temporary texts to
+ * free), then the line. num(t) is here too; text(x) is "${x}". */
+typedef struct {
+    const char *name;
+    const char *runtime;
+    int count;              /* how many arguments                        */
+    Type args[3];
+    Type result;
+} TextFunction;
+
+/* The registers that can hold a cell's busiest num variables (see
+ * choose_registers). The C calling convention says a function must leave
+ * them as it found them, so a call (to a cell or to the runtime) never
+ * changes them; each cell saves the ones it uses and puts them back. */
+#define MAX_REGS 5
+
+/* ---------- shared state ---------- */
+
+/* tables.c */
+extern Part *parts;
+extern int part_count;
+extern Function *funcs;
+extern int func_count;
+extern int current_func;
+extern Module *modules;
+extern int module_count;
+extern int current_module;
+extern const char *lib_dir;
+extern int building;
+extern const char *search_dirs[16];
+extern int search_count;
+extern Token *tokens;
+extern int pos;
+extern Stmt *stmts;
+extern int stmt_count;
+extern Var *vars;
+extern int var_count;
+extern int max_vars;
+extern Expr *nodes;
+extern int node_count;
+extern int *depths;
+extern int *args;
+extern int arg_count;
+extern Loop *loops;
+extern int *owned;
+extern int owned_count;
+extern long long *slot_uses;
+extern char *slot_banned;
+
+/* types.c */
+extern int loop_depth;
+
+/* parse_expr.c */
+extern const char *SUM_OPS[];
+extern const char *PRODUCT_OPS[];
+
+/* parse_call.c */
+extern const TextFunction TEXT_FUNCTIONS[];
+
+/* gen_util.c */
+extern int label_count;
+extern int uses_print;
+extern int uses_print64;
+extern int push_depth;
+extern int loop_count;
+extern const char *ARG_REGS64[MAX_PARAMS];
+extern const char *ARG_REGS32[MAX_PARAMS];
+extern int uses_div_check;
+extern const char *VAR_REGS64[MAX_REGS];
+
+/* ---------- functions, by the file they are in ---------- */
+
+/* tables.c */
+const char *type_name(Type t);
+int is_int(Type t);
+int is_number(Type t);
+Type common_type(Type a, Type b);
+int is_collection(Type t);
+int is_heap(Type t);
+void *xmalloc(size_t size);
+void allocate_tables(size_t source_length);
+Token peek(void);
+Token peek_at(int offset);
+Token advance(void);
+int is_text(Token t, const char *text);
+void fail(int code, const char *expected, Token got);
+void fail_text(int code, const char *expected, const char *text, int len, int line);
+void expect_keyword(const char *text);
+void expect_symbol(const char *text);
+Token expect_type(TokenType type, const char *description);
+void skip_newlines(void);
+
+/* types.c */
+Type parse_type(int *bits);
+long long dec_bits(double d);
+double bits_dec(long long b);
+int find_var(Token name);
+void use_slot(int v, long long times);
+void ban_slot(int v);
+int add_var(Token name, Type type, int borrowed);
+void need_num(int n);
+void need_number(int n);
+void need_fit(Type target, int n);
+void need_fit_bits(Type target, int bits, int n);
+void need_collection_var(int n, const char *what);
+void need_printable(int n);
+int new_hidden_var(void);
+
+/* parse_expr.c */
+void enter(Token at);
+void leave(void);
+int new_node(Expr e);
+int at_symbol(const char **list);
+int parse_expr(void);
+
+/* parse_call.c */
+int is_builtin(Token name);
+int parse_list(void);
+int collection_var(Token name);
+int collection_or_text_var(Token name);
+int parse_rev(void);
+int parse_conversion(Token name);
+int parse_to_text(void);
+int fetched_module(Token name, Token dot);
+int parse_call(void);
+int is_call_start(void);
+int parse_scan(void);
+int parse_text_index(Token name, int var);
+
+/* parse_text.c */
+int parse_text_value(void);
+int value_bits(int n);
+
+/* parse_stmt.c */
+int is_keyword(Token t, const char *text);
+void expect_open_brace(void);
+int parse_block(void);
+
+/* program.c */
+int same_name(Token a, Token b);
+int find_func(int module, Token name);
+
+/* gen_util.c */
+void put_asm_string(const char *text, int len, FILE *out);
+void put_func_name(int f, FILE *out);
+int slot(int v);
+int reg_of(int v);
+int save_slot(int k);
+void loc(int v, char *buf);
+int simple_operand(int n, char *buf);
+void gen_as(int n, Type to, FILE *out);
+void number_to_rax(Type type, FILE *out);
+void gen_narrow(int bits, FILE *out);
+void store_number(int v, Type type, int bits, FILE *out);
+void test_zero(Type type, FILE *out);
+void gen_runtime_call(const char *name, FILE *out);
+void gen_load_collection(int v, const char *reg, FILE *out);
+void gen_new_collection(int n, Type kind, FILE *out);
+void gen_print_collection(int n, int base, int width, int zero_pad, FILE *out);
+void gen_free_owned(int height, int except, FILE *out);
+
+/* gen_math.c */
+void gen_division(Expr e, FILE *out);
+void gen_divide_by_constant(int d, int remainder, FILE *out);
+void gen_div_zero_helper(FILE *out);
+void gen_operands(Expr e, char *right, FILE *out);
+int is_compare(Token op);
+void gen_branch(int n, int when_true, const char *label, FILE *out);
+void gen_binary64(Expr e, FILE *out);
+void gen_binary_dec(Expr e, FILE *out);
+
+/* gen_expr.c */
+void gen_call(Expr e, FILE *out);
+int gen_text(int n, FILE *out);
+void gen_text_owned(int n, FILE *out);
+void gen_expr(int n, FILE *out);
+int mentions(int n, int var);
+
+/* gen_loops.c */
+void gen_repeat(Stmt s, FILE *out);
+void gen_each(Stmt s, FILE *out);
+
+/* gen_stmt.c */
+void gen_block(int first, FILE *out);
+void generate(FILE *out);
+
+/* tree.c */
+void print_tree(void);
+
+#endif

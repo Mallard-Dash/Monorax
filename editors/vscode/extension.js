@@ -1,0 +1,194 @@
+// Monorax for VS Code / VSCodium.
+//
+// Runs the Monorax parser on .mx files and shows its errors in the editor.
+// The parser prints errors like:
+//   [ERROR 1 - Expected }, Got end of file on ln 3]
+// and stops at the first one, so there is at most one error per file.
+
+const vscode = require("vscode");
+const { execFile } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+// An error in a fetched file ends with " in math.mx".
+const ERROR_PATTERN = /^\[ERROR (\d+) - Expected (.*), Got (.*) on ln (\d+)(?: in (.+?))?\]$/m;
+const DELAY_MS = 300; // wait this long after the last keystroke
+
+let diagnostics;
+let timers = new Map(); // document uri -> pending timer
+let warnedMissingParser = false;
+let checkDir; // private folder for the files being checked, see tempDir
+
+function activate(context) {
+    diagnostics = vscode.languages.createDiagnosticCollection("monorax");
+    context.subscriptions.push(diagnostics);
+
+    context.subscriptions.push(
+        vscode.workspace.onDidOpenTextDocument(doc => check(doc)),
+        vscode.workspace.onDidSaveTextDocument(doc => check(doc)),
+        vscode.workspace.onDidChangeTextDocument(event => {
+            if (vscode.workspace.getConfiguration("monorax").get("checkWhileTyping")) {
+                schedule(event.document);
+            }
+        }),
+        vscode.workspace.onDidCloseTextDocument(doc => {
+            diagnostics.delete(doc.uri);
+        }),
+        vscode.workspace.onDidChangeConfiguration(event => {
+            if (event.affectsConfiguration("monorax")) {
+                warnedMissingParser = false;
+                vscode.workspace.textDocuments.forEach(check);
+            }
+        })
+    );
+
+    // Check files that were already open before the extension started.
+    vscode.workspace.textDocuments.forEach(check);
+}
+
+function schedule(doc) {
+    if (doc.languageId !== "monorax") {
+        return;
+    }
+    const key = doc.uri.toString();
+    clearTimeout(timers.get(key));
+    timers.set(key, setTimeout(() => {
+        timers.delete(key);
+        check(doc);
+    }, DELAY_MS));
+}
+
+function parserPath(doc) {
+    const configured = vscode.workspace.getConfiguration("monorax").get("parserPath");
+    const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
+    const root = folder ? folder.uri.fsPath : path.dirname(doc.uri.fsPath);
+    return configured.replace("${workspaceFolder}", root);
+}
+
+function check(doc) {
+    if (doc.languageId !== "monorax") {
+        return;
+    }
+
+    const parser = parserPath(doc);
+    if (!fs.existsSync(parser)) {
+        if (!warnedMissingParser) {
+            warnedMissingParser = true;
+            vscode.window.showWarningMessage(
+                `Monorax: parser not found at ${parser}. Build it with: ` +
+                "mkdir -p build && gcc -Wall -Wextra -o build/parser src/compiler/*.c"
+            );
+        }
+        return;
+    }
+
+    // The parser reads a file, so give it the editor's current text
+    // (which may not be saved yet) through a temporary file.
+    const version = doc.version;
+    const tmp = path.join(tempDir(), `check-${hash(doc.uri.toString())}.mx`);
+    fs.writeFileSync(tmp, doc.getText());
+
+    // The copy is checked somewhere else, so tell the parser where the real
+    // file is: files it fetches are looked for next to it.
+    const args = doc.uri.scheme === "file" ? ["--search", path.dirname(doc.uri.fsPath), tmp] : [tmp];
+
+    execFile(parser, args, { timeout: 5000 }, (error, stdout, stderr) => {
+        fs.unlink(tmp, () => {});
+
+        // The user kept typing while we checked: a newer check will follow.
+        if (doc.isClosed || doc.version !== version) {
+            return;
+        }
+
+        const match = ERROR_PATTERN.exec(stderr);
+        if (!error || !match) {
+            diagnostics.set(doc.uri, []);
+            if (error && stderr.trim()) {
+                // Crashed or printed something unexpected: show it as-is.
+                diagnostics.set(doc.uri, [new vscode.Diagnostic(
+                    new vscode.Range(0, 0, 0, 0), stderr.trim(), vscode.DiagnosticSeverity.Error)]);
+            }
+            return;
+        }
+
+        const [, code, expected, got, lineText, file] = match;
+        let range, message = `Expected ${expected}, got ${got}`;
+        if (file) {
+            // The error is in a fetched file: show it on the fetch line.
+            const name = file.replace(/\.mx$/, "");
+            const lines = doc.getText().split("\n");
+            const at = lines.findIndex(l => new RegExp(`^\\s*fetch\\s+${name}\\b`).test(l));
+            range = at >= 0 ? findRange(doc, at, name) : new vscode.Range(0, 0, 0, 0);
+            message = `In ${file}, line ${lineText}: ${message}`;
+        } else {
+            range = findRange(doc, Number(lineText) - 1, got);
+        }
+        const diagnostic = new vscode.Diagnostic(range, message, vscode.DiagnosticSeverity.Error);
+        diagnostic.source = "monorax";
+        diagnostic.code = `ERROR ${code}`;
+        diagnostics.set(doc.uri, [diagnostic]);
+    });
+}
+
+// The parser gives a line but no column, so look for the offending token
+// on that line and underline it. Fall back to the whole line.
+function findRange(doc, line, got) {
+    line = Math.max(0, Math.min(line, doc.lineCount - 1));
+    if (got === "end of file") {
+        // EOF sits after the last line break: point at the last line with code.
+        while (line > 0 && doc.lineAt(line).text.trim() === "") {
+            line--;
+        }
+    }
+    const text = doc.lineAt(line).text;
+    const end = doc.lineAt(line).range.end;
+
+    if (got === "newline" || got === "end of file") {
+        // Point at the end of the code on that line (before any comment).
+        const comment = text.indexOf("##");
+        const codeEnd = (comment === -1 ? text : text.slice(0, comment)).trimEnd().length;
+        const start = Math.max(0, codeEnd - 1);
+        return new vscode.Range(line, start, line, Math.max(codeEnd, start + 1));
+    }
+
+    const code = text.indexOf("##") === -1 ? text : text.slice(0, text.indexOf("##"));
+    const isWord = /^\w+$/.test(got);
+    const pattern = isWord
+        ? new RegExp(`\\b${got}\\b`)
+        : new RegExp(got.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const found = pattern.exec(code);
+    if (found) {
+        return new vscode.Range(line, found.index, line, found.index + got.length);
+    }
+
+    const firstChar = text.length - text.trimStart().length;
+    return new vscode.Range(line, firstChar, end.line, end.character);
+}
+
+// A folder only this user can read and write (mkdtemp makes it with mode
+// 0700 and a random name), so another user on the machine can't read the
+// code being checked or plant a link where the file will be written.
+function tempDir() {
+    if (!checkDir) {
+        checkDir = fs.mkdtempSync(path.join(os.tmpdir(), "monorax-check-"));
+    }
+    return checkDir;
+}
+
+function hash(text) {
+    let h = 0;
+    for (let i = 0; i < text.length; i++) {
+        h = (h * 31 + text.charCodeAt(i)) | 0;
+    }
+    return (h >>> 0).toString(16);
+}
+
+function deactivate() {
+    timers.forEach(clearTimeout);
+    if (checkDir) {
+        fs.rmSync(checkDir, { recursive: true, force: true });
+    }
+}
+
+module.exports = { activate, deactivate };
