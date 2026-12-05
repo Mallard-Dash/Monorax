@@ -115,6 +115,23 @@ static void gen_stmt(Stmt s, FILE *out) {
         return;
     }
 
+    if (s.kind == STMT_SET && (s.type & TEXT_FLAGS)) {
+        /* t[key] = value with texts: mx_set_any(t, key, value, flags,
+         * line); flags say which of the two are temporary texts. */
+        int key_temp = gen_any(s.end, key_type(s.type), out);
+        fprintf(out, "    pushq %%rax\n");
+        push_depth++;
+        int value_temp = gen_any(s.value, elem_type(s.type), out);
+        fprintf(out, "    movq %%rax, %%rdx\n");
+        fprintf(out, "    popq %%rsi\n");
+        push_depth--;
+        gen_load_collection(s.var, "rdi", out);
+        fprintf(out, "    movl $%d, %%ecx\n", key_temp | value_temp << 1);
+        fprintf(out, "    movl $%d, %%r8d\n", s.name.line);
+        gen_runtime_call("mx_set_any", out);
+        return;
+    }
+
     if (s.kind == STMT_SET) {
         /* t[i] = value: mx_set(t, i, value, line). */
         gen_expr(s.end, out);
@@ -428,6 +445,9 @@ static void generate_function(int index, FILE *out) {
 void generate(FILE *out) {
     fprintf(out, "    .text\n");
     for (int i = 0; i < func_count; i++) {
+        if (funcs[i].external) {
+            continue;                   /* a C function: linked in */
+        }
         if (i > 0) {
             fprintf(out, "\n");
         }
@@ -436,16 +456,24 @@ void generate(FILE *out) {
     }
 
     if (uses_div_check) {
-        gen_div_zero_helper(out);
+        gen_error_helper("mx_div_zero", out);
+    }
+    if (uses_shift_check) {
+        gen_error_helper("mx_shift_negative", out);
     }
 
     /* The plain pieces of every "...", in the read-only data section. */
-    if (uses_print || uses_print64 || part_count > 0 || uses_div_check) {
+    if (uses_print || uses_print64 || part_count > 0 || uses_div_check ||
+        uses_shift_check) {
         fprintf(out, "    .section .rodata\n");
     }
     if (uses_div_check) {
         fprintf(out, ".Lmx_div_zero_message:\n");
         fprintf(out, "    .string \"[RUNTIME ERROR - division by zero on ln %%d]\\n\"\n");
+    }
+    if (uses_shift_check) {
+        fprintf(out, ".Lmx_shift_negative_message:\n");
+        fprintf(out, "    .string \"[RUNTIME ERROR - shift by a negative number on ln %%d]\\n\"\n");
     }
     if (uses_print) {
         fprintf(out, ".Lprint_format:\n");

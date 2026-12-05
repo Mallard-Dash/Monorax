@@ -78,6 +78,7 @@ void put_func_name(int f, FILE *out) {
  * The stack keeps the right side safe while the left side uses %eax and
  * %ecx for its own work. All math is 32-bit and wraps around on overflow. */
 int uses_div_check = 0;    /* does it need .Lmx_div_zero? */
+int uses_shift_check = 0;  /* does it need .Lmx_shift_negative? */
 
 /* The stack slot of variable v. */
 int slot(int v) {
@@ -222,6 +223,17 @@ void gen_load_collection(int v, const char *reg, FILE *out) {
  * from node n: a [...] is built, a cell's result is taken over, and a
  * variable (or rev[variable]) is copied. The code using it becomes its
  * owner and must free it or hand it on. */
+/* A key or value for the runtime's mx_*_any functions (runtime/colltext.c):
+ * node n as a 64-bit value in %rax, a num or a text's address. Gives 1
+ * when it is a temporary text the runtime may take over (or must free). */
+int gen_any(int n, Type kind, FILE *out) {
+    if (kind == T_TEXT) {
+        return gen_text(n, out);
+    }
+    gen_expr(n, out);
+    return 0;
+}
+
 void gen_new_collection(int n, Type kind, FILE *out) {
     Expr e = nodes[n];
     if (e.kind == EXPR_VARIABLE || e.kind == EXPR_REV) {
@@ -231,8 +243,8 @@ void gen_new_collection(int n, Type kind, FILE *out) {
         gen_runtime_call("mx_copy", out);
         return;
     }
-    if (e.kind == EXPR_CALL) {
-        gen_call(e, out);
+    if (is_fresh(n)) {
+        gen_fresh(n, out);
         fprintf(out, "    movq %%rax, %%rdi\n");
         fprintf(out, "    movl $%d, %%esi\n", kind);
         gen_runtime_call("mx_take", out);
@@ -247,8 +259,27 @@ void gen_new_collection(int n, Type kind, FILE *out) {
     fprintf(out, "    movl $%d, %%edx\n", e.op.line);
     gen_runtime_call("mx_new", out);
     fprintf(out, "    movq %%rax, %d(%%rbp)\n", slot(hidden));
+    Type held = e.type;                 /* texts or nums, keys and values */
     for (int i = 0; i < e.right; i++) {
-        if (kind == T_ATLAS) {
+        if (BASE(kind) == T_ATLAS && (held & TEXT_FLAGS)) {
+            int key_temp = gen_any(args[e.left + 2 * i], key_type(held), out);
+            fprintf(out, "    pushq %%rax\n");
+            push_depth++;
+            int value_temp = gen_any(args[e.left + 2 * i + 1], elem_type(held), out);
+            fprintf(out, "    movq %%rax, %%rdx\n");
+            fprintf(out, "    popq %%rsi\n");
+            push_depth--;
+            fprintf(out, "    movl $%d, %%ecx\n", key_temp | value_temp << 1);
+            fprintf(out, "    movl $%d, %%r8d\n", e.op.line);
+            gen_load_collection(hidden, "rdi", out);
+            gen_runtime_call("mx_set_any", out);
+        } else if (held & TEXT_VALUES) {
+            int temp = gen_any(args[e.left + i], T_TEXT, out);
+            fprintf(out, "    movq %%rax, %%rsi\n");
+            fprintf(out, "    movl $%d, %%edx\n", temp);
+            gen_load_collection(hidden, "rdi", out);
+            gen_runtime_call("mx_push_any", out);
+        } else if (BASE(kind) == T_ATLAS) {
             gen_expr(args[e.left + 2 * i], out);              /* key   */
             fprintf(out, "    pushq %%rax\n");
             push_depth++;
@@ -268,7 +299,7 @@ void gen_new_collection(int n, Type kind, FILE *out) {
     }
     /* The array was built by pushing; now it gets its own label. */
     gen_load_collection(hidden, "rax", out);
-    if (kind == T_ARRAY) {
+    if (BASE(kind) == T_ARRAY) {
         fprintf(out, "    movq %%rax, %%rdi\n");
         fprintf(out, "    movl $%d, %%esi\n", kind);
         gen_runtime_call("mx_take", out);
@@ -281,8 +312,8 @@ void gen_print_collection(int n, int base, int width, int zero_pad,
                                  FILE *out) {
     Expr e = nodes[n];
     int free_after = 0;
-    if (e.kind == EXPR_CALL) {
-        gen_call(e, out);
+    if (is_fresh(n)) {
+        gen_fresh(n, out);
         fprintf(out, "    movq %%rax, %%rdi\n");
         free_after = 1;
     } else {

@@ -29,6 +29,17 @@ typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
                T_LITERAL_LIST, T_LITERAL_PAIRS, T_LITERAL_EMPTY,
                T_NUM64, T_DEC } Type;
 
+/* What a collection holds is added to its Type: TEXT_VALUES for a
+ * trail(text) or array(text) (an atlas: text values), TEXT_KEYS for an
+ * atlas with text keys. A [...] of texts gets them too. BASE(t) is the
+ * type without them; elem_type and key_type (tables.c) say what an
+ * element and a key are. The same numbers as the runtime's MX_TEXT_VALUES
+ * and MX_TEXT_KEYS, so a Type still goes to mx_new as it is. */
+#define TEXT_VALUES 0x100
+#define TEXT_KEYS   0x200
+#define TEXT_FLAGS  (TEXT_VALUES | TEXT_KEYS)
+#define BASE(t)     ((Type)((t) & 0xff))
+
 /* The tree
  *
  * An expression is a tree of nodes. `2 + 3 * 4` becomes:
@@ -68,7 +79,7 @@ typedef enum { EXPR_NUMBER, EXPR_VARIABLE, EXPR_UNARY, EXPR_BINARY,
  *   EXPR_REV      rev[t]: left = t's slot, op = t's name
  *   EXPR_BUILTIN  push / pull / len / has: value = which one (B_PUSH...),
  *                 left / right = its arguments in args[], like a call */
-enum { B_PUSH, B_PULL, B_LEN, B_HAS };
+enum { B_PUSH, B_PULL, B_LEN, B_HAS, B_MENU };
 
 typedef struct {
     ExprKind kind;
@@ -181,6 +192,7 @@ typedef struct {
     int body;           /* first statement of the body, or -1           */
     int frame_vars;     /* most variables in use at once: the frame size */
     int module;         /* the file it is in: an index into modules[]    */
+    int external;       /* an extern cell: a C function, with no body    */
     int regs[5];        /* the variables kept in registers: regs[k] is
                          * the slot in register k (see choose_registers) */
     int reg_count;
@@ -297,6 +309,7 @@ extern int loop_count;
 extern const char *ARG_REGS64[MAX_PARAMS];
 extern const char *ARG_REGS32[MAX_PARAMS];
 extern int uses_div_check;
+extern int uses_shift_check;
 extern const char *VAR_REGS64[MAX_REGS];
 
 /* ---------- functions, by the file they are in ---------- */
@@ -308,6 +321,9 @@ int is_number(Type t);
 Type common_type(Type a, Type b);
 int is_collection(Type t);
 int is_heap(Type t);
+Type elem_type(Type t);
+Type key_type(Type t);
+int is_fresh(int n);
 void *xmalloc(size_t size);
 void allocate_tables(size_t source_length);
 Token peek(void);
@@ -322,6 +338,7 @@ Token expect_type(TokenType type, const char *description);
 void skip_newlines(void);
 
 /* types.c */
+extern int type_given;
 Type parse_type(int *bits);
 long long dec_bits(double d);
 double bits_dec(long long b);
@@ -333,6 +350,7 @@ void need_num(int n);
 void need_number(int n);
 void need_fit(Type target, int n);
 void need_fit_bits(Type target, int bits, int n);
+void need_flag(int n);
 void need_collection_var(int n, const char *what);
 void need_printable(int n);
 int new_hidden_var(void);
@@ -341,6 +359,8 @@ int new_hidden_var(void);
 void enter(Token at);
 void leave(void);
 int new_node(Expr e);
+int new_binary(Token op, int left, int right);
+int is_bitwise(Token op);
 int at_symbol(const char **list);
 int parse_expr(void);
 
@@ -382,6 +402,8 @@ int simple_operand(int n, char *buf);
 void gen_as(int n, Type to, FILE *out);
 void number_to_rax(Type type, FILE *out);
 void gen_narrow(int bits, FILE *out);
+int gen_any(int n, Type kind, FILE *out);
+void gen_fresh(int n, FILE *out);
 void store_number(int v, Type type, int bits, FILE *out);
 void test_zero(Type type, FILE *out);
 void gen_runtime_call(const char *name, FILE *out);
@@ -393,15 +415,19 @@ void gen_free_owned(int height, int except, FILE *out);
 /* gen_math.c */
 void gen_division(Expr e, FILE *out);
 void gen_divide_by_constant(int d, int remainder, FILE *out);
-void gen_div_zero_helper(FILE *out);
+void gen_error_helper(const char *name, FILE *out);
+void gen_bitwise(Expr e, const char *right, int wide, FILE *out);
 void gen_operands(Expr e, char *right, FILE *out);
 int is_compare(Token op);
 void gen_branch(int n, int when_true, const char *label, FILE *out);
 void gen_binary64(Expr e, FILE *out);
 void gen_binary_dec(Expr e, FILE *out);
 
-/* gen_expr.c */
+/* gen_call.c */
 void gen_call(Expr e, FILE *out);
+void gen_builtin(Expr e, FILE *out);
+
+/* gen_expr.c */
 int gen_text(int n, FILE *out);
 void gen_text_owned(int n, FILE *out);
 void gen_expr(int n, FILE *out);

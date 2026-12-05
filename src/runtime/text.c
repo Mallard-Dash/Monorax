@@ -87,6 +87,22 @@ static void text_add_number(MxColl *t, long long value, int base, int width,
 }
 
 /* A collection as text: [1, 2, 3], or [1: 30, 2: 41] for an atlas. */
+/* One element (or key) of a collection: a num with the options of
+ * ${...}, or a text in quotes, like ["Status", "Exit"]. */
+static void text_add_element(MxColl *t, long long x, int is_text, int base,
+                             int width, int zero_pad) {
+    if (!is_text) {
+        text_add_number(t, (int)x, base, width, zero_pad, 32);
+        return;
+    }
+    MxColl *e = (MxColl *)x;
+    text_append(t, "\"", 1);
+    if (e != NULL) {
+        text_append(t, e->chars, e->len);
+    }
+    text_append(t, "\"", 1);
+}
+
 void text_add_collection(MxColl *t, MxColl *c, int reversed, int base,
                                 int width, int zero_pad) {
     int n = places(c);
@@ -101,12 +117,22 @@ void text_add_collection(MxColl *t, MxColl *c, int reversed, int base,
             text_append(t, ", ", 2);
         }
         if (c->kind == MX_ATLAS) {
-            text_add_number(t, c->keys[at], base, width, zero_pad, 32);
+            text_add_element(t, c->keys[at], c->text_keys, base, width, zero_pad);
             text_append(t, ": ", 2);
         }
-        text_add_number(t, c->values[at], base, width, zero_pad, 32);
+        text_add_element(t, c->values[at], c->text_values, base, width, zero_pad);
     }
     text_append(t, "]", 1);
+}
+
+/* For extern cells (C functions): a text as a C string, and a C string
+ * (NULL counts as "") as a new text. */
+const char *mx_text_chars(MxColl *t) {
+    return t->chars;
+}
+
+MxColl *mx_text_from_c(const char *s) {
+    return text_make(s != NULL ? s : "", s != NULL ? (long long)strlen(s) : 0);
 }
 
 /* "..." in the code: a text with these characters. */

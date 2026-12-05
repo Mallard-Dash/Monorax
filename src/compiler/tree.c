@@ -168,13 +168,16 @@ static void print_block(int first, int depth) {
 void print_tree(void) {
     for (int i = 0; i < func_count; i++) {
         Function f = funcs[i];
-        printf("Function %s%s%.*s(", modules[f.module].name, f.module ? "." : "",
+        printf("%sFunction %s%s%.*s(", f.external ? "Extern " : "",
+               modules[f.module].name, f.module ? "." : "",
                f.name.len, f.name.start);
         for (int p = 0; p < f.param_count; p++) {
             printf("%s%.*s", p > 0 ? ", " : "", f.params[p].len,
                    f.params[p].start);
         }
         printf(")\n");
-        print_block(f.body, 1);
+        if (!f.external) {
+            print_block(f.body, 1);
+        }
     }
 }

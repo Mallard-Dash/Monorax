@@ -10,7 +10,7 @@
 static int text_function_node(Token name, int start, int count);
 
 /* The names of the built-in cells (see parse_builtin). */
-static const char *BUILTINS[] = { "push", "pull", "len", "has", NULL };
+static const char *BUILTINS[] = { "push", "pull", "len", "has", "menu", NULL };
 
 const TextFunction TEXT_FUNCTIONS[] = {
     { "upper",      "mx_text_upper",      1, { T_TEXT },                 T_TEXT },
@@ -34,6 +34,8 @@ const TextFunction TEXT_FUNCTIONS[] = {
     { "isnum",      "mx_text_isnum",      1, { T_TEXT },                 T_NUM },
     { "num",        "mx_text_num",        1, { T_TEXT },                 T_NUM },
     { "dec",        "mx_text_dec",        1, { T_TEXT },                 T_DEC },
+    { "split",      "mx_text_split",      2, { T_TEXT, T_TEXT },         T_TRAIL | TEXT_VALUES },
+    { "join",       "mx_text_joined",     2, { T_TRAIL | TEXT_VALUES, T_TEXT }, T_TEXT },
     { NULL, NULL, 0, { T_NUM }, T_NUM }
 };
 
@@ -60,6 +62,38 @@ int is_builtin(Token name) {
 
 /* ---------- collections ---------- */
 
+/* An entry of a [...]: a num or a text, the same kind as the first entry
+ * of its column (first is -1 for the first entry itself). */
+static void need_element(int n, int first) {
+    if (first < 0) {
+        if (nodes[n].type != T_TEXT) {
+            need_num(n);
+        }
+        return;
+    }
+    if (nodes[first].type == T_TEXT && nodes[n].type != T_TEXT) {
+        fail(28, "a text, like the first one (a [...] holds texts or nums, "
+             "not both)", nodes[n].op);
+    }
+    if (nodes[first].type != T_TEXT && nodes[n].type == T_TEXT) {
+        fail(28, "a num, like the first one (a [...] holds texts or nums, "
+             "not both)", nodes[n].op);
+    }
+    if (nodes[n].type != T_TEXT) {
+        need_num(n);
+    }
+}
+
+/* What goes into a collection, or is looked up in one, must be of the
+ * kind it holds there: a text or a num. */
+static void need_kind(Type kind, int n) {
+    if (kind == T_TEXT) {
+        need_fit(T_TEXT, n);
+    } else {
+        need_num(n);
+    }
+}
+
 /*   list = "[" [ expr { "," expr } | expr ":" expr { "," expr ":" expr } ] "]"
  * Line breaks inside [ ] are ignored, so a long list can span lines. */
 int parse_list(void) {
@@ -76,7 +110,7 @@ int parse_list(void) {
             list = bigger;
         }
         int key = parse_expr();
-        need_num(key);
+        need_element(key, count == 0 ? -1 : list[0]);
         list[count++] = key;
         int is_pair = peek().type == TOK_SYMBOL && is_text(peek(), ":");
         if (pairs < 0) {
@@ -88,7 +122,7 @@ int parse_list(void) {
         if (is_pair) {
             advance();
             int value = parse_expr();
-            need_num(value);
+            need_element(value, count == 1 ? -1 : list[1]);
             list[count++] = value;
         }
         if (!is_text(peek(), ",")) {
@@ -100,10 +134,16 @@ int parse_list(void) {
 
     int list_slot = new_hidden_var();
     ban_slot(list_slot);                /* holds the list while it's built */
+    /* What it holds: texts or nums, decided by the first entry. */
+    Type type = pairs < 0 ? T_LITERAL_EMPTY : pairs ? T_LITERAL_PAIRS : T_LITERAL_LIST;
+    if (pairs == 1) {
+        type |= (nodes[list[0]].type == T_TEXT ? TEXT_KEYS : 0) |
+                (nodes[list[1]].type == T_TEXT ? TEXT_VALUES : 0);
+    } else if (pairs == 0 && nodes[list[0]].type == T_TEXT) {
+        type |= TEXT_VALUES;
+    }
     Expr e = { EXPR_LIST, list_slot, open, arg_count,
-               pairs == 1 ? count / 2 : count,
-               pairs < 0 ? T_LITERAL_EMPTY : pairs ? T_LITERAL_PAIRS
-                                                   : T_LITERAL_LIST, 0 };
+               pairs == 1 ? count / 2 : count, type, 0 };
     for (int i = 0; i < count; i++) {
         args[arg_count++] = list[i];
     }
@@ -194,6 +234,21 @@ static void wrong_count(Token name, int wanted, int got) {
 static int parse_builtin(Token name) {
     int count;
     int start = parse_arguments(&count);
+    if (is_text(name, "menu")) {
+        /* menu(options): the index of the option picked, or -1. */
+        if (count != 1) {
+            wrong_count(name, 1, count);
+        }
+        int options = args[start];
+        Type t = nodes[options].type;
+        if (!(BASE(t) == T_ARRAY || BASE(t) == T_TRAIL || BASE(t) == T_LITERAL_LIST) ||
+            !(t & TEXT_VALUES)) {
+            fail(28, "a trail(text) or array(text) of options, like "
+                 "menu([\"Start\", \"Exit\"])", nodes[options].op);
+        }
+        Expr e = { EXPR_BUILTIN, B_MENU, name, start, count, T_NUM, 0 };
+        return new_node(e);
+    }
     int id = is_text(name, "push") ? B_PUSH : is_text(name, "pull") ? B_PULL
            : is_text(name, "len") ? B_LEN : B_HAS;
     int wanted = (id == B_LEN) ? 1 : (id == B_PULL) ? -1 : 2;
@@ -216,37 +271,40 @@ static int parse_builtin(Token name) {
     }
     need_collection_var(args[start], "the name of an array, trail, atlas or text");
 
-    if (id == B_PUSH && t != T_TRAIL) {
-        fail(28, t == T_ARRAY
+    if (id == B_PUSH && BASE(t) != T_TRAIL) {
+        fail(28, BASE(t) == T_ARRAY
              ? "a trail (an array has a fixed length; use a trail to push)"
              : "a trail (to add to an atlas, write a[key] = value)",
              nodes[args[start]].op);
     }
     if (id == B_PULL) {
-        if (t == T_ARRAY) {
+        if (BASE(t) == T_ARRAY) {
             fail(28, "a trail or atlas (an array has a fixed length)",
                  nodes[args[start]].op);
         }
-        if (t == T_TRAIL && count != 1) {
+        if (BASE(t) == T_TRAIL && count != 1) {
             wrong_count(name, 1, count);
         }
-        if (t == T_ATLAS && count != 2) {
+        if (BASE(t) == T_ATLAS && count != 2) {
             fail(16, "2 arguments for pull from an atlas: pull(a, key)", name);
         }
     }
-    for (int i = 1; i < count; i++) {
-        need_num(args[start + i]);
+    /* push(t, value) and pull(t) work on elements; pull(a, key) and
+     * has(a, key) on an atlas's keys; has(t, x) on the elements. */
+    Type result = T_NUM;
+    if (count == 2) {
+        int keyed = BASE(t) == T_ATLAS && id != B_PUSH;
+        need_kind(keyed ? key_type(t) : elem_type(t), args[start + 1]);
     }
-    Expr e = { EXPR_BUILTIN, id, name, start, count, T_NUM, 0 };
+    if (id == B_PULL) {
+        result = elem_type(t);
+    }
+    Expr e = { EXPR_BUILTIN, id, name, start, count, result, 0 };
     return new_node(e);
 }
 
 /* Unknown cells that are well known from other languages. */
 static void hint_unknown_cell(Token name) {
-    if (is_text(name, "split") || is_text(name, "join")) {
-        fail(15, "a cell that exists (split and join need collections of "
-             "text, which Monorax doesn't have yet)", name);
-    }
     static const char *HINTS[][2] = {
         { "append", "push" }, { "pop", "pull" }, { "length", "len" },
         { "size", "len" }, { "contains", "has" }, { "reversed", "rev[...]" },
@@ -302,6 +360,15 @@ int parse_conversion(Token name) {
         wrong_count(name, 1, count);
     }
     int value = args[start];
+    if (is_text(name, "flag")) {
+        /* flag(n): 1 if n isn't 0, else 0. It is just n != 0. */
+        need_number(value);
+        static const char NOT_EQUAL[] = "!=";
+        Token op = { TOK_SYMBOL, NOT_EQUAL, 2, name.line };
+        Expr zero = { EXPR_NUMBER, 0, name, 0, 0,
+                      nodes[value].type == T_DEC ? T_DEC : T_NUM, 0 };
+        return new_binary(op, value, new_node(zero));
+    }
     if (nodes[value].type == T_TEXT) {
         return text_function_node(name, start, count);
     }
@@ -413,7 +480,7 @@ int parse_call(void) {
             char expected[128];
             snprintf(expected, sizeof expected,
                      "a%s %s variable (the cell shares it with you)",
-                     want == T_ARRAY || want == T_ATLAS ? "n" : "",
+                     BASE(want) == T_ARRAY || BASE(want) == T_ATLAS ? "n" : "",
                      type_name(want));
             fail(28, expected, nodes[arg].op);
         }
@@ -448,6 +515,10 @@ int parse_scan(void) {
         (!is_number(nodes[target].type) && nodes[target].type != T_TEXT)) {
         fail(28, "a num, dec or text variable to scan into, like scan(name)",
              nodes[target].op);
+    }
+    if (nodes[target].type == T_NUM && vars[nodes[target].value].bits == 1) {
+        fail(28, "a num, dec or text variable to scan into (scan into a num, "
+             "then set the flag from it)", nodes[target].op);
     }
     int prompt = -1;
     if (count == 2) {

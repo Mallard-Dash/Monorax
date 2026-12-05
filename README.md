@@ -36,16 +36,21 @@ statement.
 ## Features
 
 - Functions (`cell`) with parameters, recursion and return values
-- Whole numbers of 8, 16, 32 and 64 bits (`num(8)` ... `num(64)`) and
-  decimal numbers (`dec`)
+- Whole numbers of 8, 16, 32 and 64 bits (`num(8)` ... `num(64)`),
+  decimal numbers (`dec`) and yes/no values (`flag`, 0 or 1)
+- Arithmetic, comparison, logical and bitwise operators (`& | ^ << >> ~`)
 - `if` / `else`, `chase` (while) and `repeat` (counting) loops, with `stop`
   and `skip` (break and continue)
 - Text (`text`) with formatted values (`"${n|x}"`) and Python-like text
   functions
 - Collections: `array`, `trail` (a growable list) and `atlas` (a
-  dictionary), freed automatically
+  dictionary) of numbers or text (`trail(text)`, `atlas(text: num)`),
+  freed automatically, with `split` and `join` for text
+- A built-in arrow-key menu: `num pick = menu(["Status", "Exit"])`
 - Console input and output with `scan` and `print`
-- Other files and a standard library through `fetch` (`fetch math`)
+- Other files and a standard library through `fetch` (`fetch math`,
+  `fetch color` for colored terminal text)
+- Calls to C functions from libc with `extern cell`
 - Compile-time type checking with numbered error messages
 
 ## Requirements
@@ -80,8 +85,8 @@ gcc build/program.s src/runtime/*.c -lm -o program   # assemble and link
 
 | Document | Contents |
 |---|---|
-| [docs/language.md](docs/language.md) | Language reference: keywords, types, numbers, text, collections, input and output, `fetch` |
-| [docs/library.md](docs/library.md) | The standard library (`lib/`) |
+| [docs/language.md](docs/language.md) | Language reference: keywords, types, numbers, text, collections, menus, input and output, `fetch`, calling C |
+| [docs/library.md](docs/library.md) | The standard library (`lib/`): `math` and `color` |
 | [docs/parser.md](docs/parser.md) | The parser and code generator: grammar, error codes, generated assembly, source layout |
 | [docs/lexer.md](docs/lexer.md) | The lexer: tokens, statement endings, how to change the spelling of the language |
 | [editors/vscode/README.md](editors/vscode/README.md) | VS Code / VSCodium extension: highlighting and live error checking |

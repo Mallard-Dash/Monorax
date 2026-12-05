@@ -10,7 +10,11 @@
  * x86-64 C calling convention, so they are plain C.
  *
  * Every collection is a MxColl on the heap. A variable holds its address.
- * Elements are nums (32-bit ints).
+ * Elements are nums (32-bit ints) or texts, each kept in a 64-bit place:
+ * a num as it is, a text as the address of a text of the collection's
+ * own (NULL is ""). An atlas's keys work the same way. text_values and
+ * text_keys say which; they come from the kind given to mx_new (the
+ * compiler's type, with MX_TEXT_VALUES / MX_TEXT_KEYS added).
  *
  *   array  fixed length: values[0..len)
  *   trail  grows and shrinks at the end: values[0..len), room for cap
@@ -43,6 +47,11 @@
 /* The same numbers as the compiler's T_ARRAY ... T_TEXT. */
 enum { MX_ARRAY = 1, MX_TRAIL = 2, MX_ATLAS = 3, MX_TEXT = 4 };
 
+/* Added to a kind: the elements (an atlas's values) are texts, and an
+ * atlas's keys are texts. The same numbers as the compiler's TEXT_VALUES
+ * and TEXT_KEYS. */
+enum { MX_TEXT_VALUES = 0x100, MX_TEXT_KEYS = 0x200, MX_KIND_MASK = 0xff };
+
 /* An atlas never removes a key's place right away: pull marks it dead,
  * so the places of the other keys stay where they are (a repeat loop
  * going through the atlas keeps its position). The dead places are
@@ -52,8 +61,10 @@ typedef struct {
     int kind;
     int len;            /* elements (or live keys)                      */
     int cap;            /* room in values (and keys, dead)              */
-    int *values;
-    int *keys;          /* atlas only                                   */
+    long long *values;  /* a num, or a text (MxColl *) for text_values  */
+    long long *keys;    /* atlas only: a num, or a text for text_keys    */
+    int text_values;    /* the elements (values) are texts               */
+    int text_keys;      /* an atlas's keys are texts                     */
     unsigned char *dead;/* atlas only: 1 where a key was pulled         */
     int used;           /* atlas only: places in keys[] taken, dead
                          * ones included                                */
@@ -90,8 +101,25 @@ void mx_walk_start(MxColl *c);
 void mx_walk_end(MxColl *c);
 int mx_walk(MxColl *c, int *pos, int *item, int reversed);
 
+/* colltext.c: the same for collections with texts in them. A key or
+ * value is passed as a long long: a num, or a text's address. */
+long long mx_get_any(MxColl *c, long long key, int free_key, int line);
+void mx_set_any(MxColl *c, long long key, long long value, int flags, int line);
+int mx_push_any(MxColl *c, long long value, int value_is_temp);
+long long mx_pull_any(MxColl *c, int line);
+long long mx_pull_key_any(MxColl *c, long long key, int free_key);
+int mx_has_any(MxColl *c, long long x, int free_x);
+int mx_walk_any(MxColl *c, int *pos, MxColl *item, int reversed);
+MxColl *mx_text_split(MxColl *t, MxColl *sep, int flags, int line);
+MxColl *mx_text_joined(MxColl *list, MxColl *sep, int flags, int line);
+
+/* menu.c */
+int mx_menu(MxColl *options, int free_options, int line);
+
 /* text.c */
 MxColl *mx_text_from(const char *s, int n);
+const char *mx_text_chars(MxColl *t);
+MxColl *mx_text_from_c(const char *s);
 void mx_text_add(MxColl *t, const char *s, int n);
 void mx_text_add_int(MxColl *t, long long value, int base, int width, int zero_pad, int bits);
 void mx_text_add_dec(MxColl *t, double value, int width, int decimals, int zero_pad);
@@ -155,6 +183,13 @@ void *checked(void *p);
 /* collections.c */
 int places(MxColl *c);
 int is_dead(MxColl *c, int i);
+void reserve(MxColl *c, int need);
+int find_key(MxColl *c, long long key);
+void put(MxColl *c, long long key, long long value);
+void check_index(MxColl *c, int i, int line);
+void remove_key(MxColl *c, int at, int slot);
+int find_slot(MxColl *c, long long key);
+MxColl *own_text(MxColl *t);
 
 /* text.c */
 void text_append(MxColl *t, const char *s, long long n);

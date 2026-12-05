@@ -9,11 +9,72 @@
 
 /* ---------- parse functions ---------- */
 
-/*   type = "num" [ "(" ("8" | "16" | "32" | "64") ")" ] | "dec"
+/* Did the type just read say what its collection holds, like trail(text)?
+ * Without it, a declaration works it out from its value. */
+int type_given = 0;
+
+/* One kind of element: num or text. */
+static Type parse_element(void) {
+    if (peek().type == TOK_KEYWORD && is_text(peek(), "text")) {
+        advance();
+        return T_TEXT;
+    }
+    if (peek().type == TOK_KEYWORD && is_text(peek(), "num") &&
+        !(peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), "("))) {
+        advance();
+        return T_NUM;
+    }
+    fail(28, "num or text (a collection holds nums or texts)", peek());
+    return T_NUM;
+}
+
+/* After array, trail or atlas: what it holds, if given.
+ *   contents = "(" element ")"                (array, trail)
+ *            | "(" element ":" element ")"    (atlas: key: value)
+ * Gives TEXT_VALUES / TEXT_KEYS to add to the type. A "(" only starts it
+ * when num or text follows, so in "cell trail () {" the parser still
+ * reports the missing name. */
+static Type parse_contents(int atlas) {
+    if (!(peek().type == TOK_SYMBOL && is_text(peek(), "(") &&
+          peek_at(1).type == TOK_KEYWORD &&
+          (is_text(peek_at(1), "num") || is_text(peek_at(1), "text") ||
+           is_text(peek_at(1), "dec") || is_text(peek_at(1), "flag")))) {
+        return 0;
+    }
+    advance();
+    type_given = 1;
+    Type flags = 0;
+    Type first = parse_element();
+    if (atlas) {
+        if (!(peek().type == TOK_SYMBOL && is_text(peek(), ":"))) {
+            fail(1, ": between the key and the value, like atlas(text: num)", peek());
+        }
+        advance();
+        Type value = parse_element();
+        flags = (first == T_TEXT ? TEXT_KEYS : 0) | (value == T_TEXT ? TEXT_VALUES : 0);
+    } else {
+        if (peek().type == TOK_SYMBOL && is_text(peek(), ":")) {
+            fail(28, ") (only an atlas has keys: atlas(text: num))", peek());
+        }
+        flags = first == T_TEXT ? TEXT_VALUES : 0;
+    }
+    expect_symbol(")");
+    return flags;
+}
+
+/*   type = "num" [ "(" ("8" | "16" | "32" | "64") ")" ] | "flag" | "dec"
  *        | "array" | "trail" | "atlas" | "text"
- * *bits gets a num's width (32 for a bare num), else 0. */
+ * *bits gets a num's width (32 for a bare num, 1 for a flag), else 0. */
 Type parse_type(int *bits) {
     *bits = 0;
+    if (is_text(peek(), "flag") && peek().type == TOK_KEYWORD) {
+        advance();
+        if (is_text(peek(), "(") && peek_at(1).type == TOK_NUMBER) {
+            fail(3, "a name (flag has no size: it holds 0 or 1)", peek());
+        }
+        *bits = 1;                      /* a num that is 0 or 1 */
+        return T_NUM;
+    }
     if (is_text(peek(), "dec") && peek().type == TOK_KEYWORD) {
         advance();
         if (is_text(peek(), "(") && peek_at(1).type == TOK_NUMBER) {
@@ -21,17 +82,18 @@ Type parse_type(int *bits) {
         }
         return T_DEC;
     }
+    type_given = 0;
     if (is_text(peek(), "array") && peek().type == TOK_KEYWORD) {
         advance();
-        return T_ARRAY;
+        return T_ARRAY | parse_contents(0);
     }
     if (is_text(peek(), "trail") && peek().type == TOK_KEYWORD) {
         advance();
-        return T_TRAIL;
+        return T_TRAIL | parse_contents(0);
     }
     if (is_text(peek(), "atlas") && peek().type == TOK_KEYWORD) {
         advance();
-        return T_ATLAS;
+        return T_ATLAS | parse_contents(1);
     }
     if (is_text(peek(), "text") && peek().type == TOK_KEYWORD) {
         advance();
@@ -63,10 +125,16 @@ Type parse_type(int *bits) {
 
 /* The smallest and biggest number a num of this width holds. */
 static long long min_of(int bits) {
+    if (bits == 1) {
+        return 0;                       /* a flag */
+    }
     return bits >= 64 ? LLONG_MIN : -(1LL << (bits - 1));
 }
 
 static long long max_of(int bits) {
+    if (bits == 1) {
+        return 1;
+    }
     return bits >= 64 ? LLONG_MAX : (1LL << (bits - 1)) - 1;
 }
 
@@ -153,17 +221,61 @@ void need_num(int n) {
                  "drops the decimals)");
     } else if (e.kind == EXPR_VARIABLE) {
         snprintf(expected, sizeof expected, "a num (%.*s is a%s %s)",
-                 e.op.len, e.op.start, e.type == T_ARRAY || e.type == T_ATLAS
-                 ? "n" : "", type_name(e.type));
+                 e.op.len, e.op.start, BASE(e.type) == T_ARRAY ||
+                 BASE(e.type) == T_ATLAS ? "n" : "", type_name(e.type));
     } else if (e.kind == EXPR_LIST) {
         snprintf(expected, sizeof expected,
                  "a num ([...] can only be stored in an array, trail or atlas)");
     } else {
         snprintf(expected, sizeof expected, "a num (this gives a%s %s)",
-                 e.type == T_ARRAY || e.type == T_ATLAS ? "n" : "",
+                 BASE(e.type) == T_ARRAY || BASE(e.type) == T_ATLAS ? "n" : "",
                  type_name(e.type));
     }
     fail(28, expected, e.op);
+}
+
+/* Is node n always 0 or 1? Then it can go in a flag: a comparison, &&,
+ * || or !, another flag, a cell that gives a flag, a yes/no built-in
+ * (has, startswith, isdigit ...), scan(x), or & | ^ of two of those. */
+static int is_flag_value(int n) {
+    Expr e = nodes[n];
+    switch (e.kind) {
+    case EXPR_NUMBER:
+        return e.type != T_DEC && (e.value == 0 || e.value == 1);
+    case EXPR_VARIABLE:
+        return e.type == T_NUM && vars[e.value].bits == 1;
+    case EXPR_CALL:
+        return e.type == T_NUM && funcs[e.value].bits == 1;
+    case EXPR_UNARY:
+        return is_text(e.op, "!");
+    case EXPR_BINARY:
+        if (is_text(e.op, "&") || is_text(e.op, "|") || is_text(e.op, "^")) {
+            return is_flag_value(e.left) && is_flag_value(e.right);
+        }
+        return is_compare(e.op) || is_text(e.op, "&&") || is_text(e.op, "||");
+    case EXPR_BUILTIN:
+        return e.value == B_HAS;
+    case EXPR_SCAN:
+        return 1;
+    case EXPR_TEXTFN: {
+        const char *name = TEXT_FUNCTIONS[e.value].name;
+        return strncmp(name, "is", 2) == 0 || strcmp(name, "startswith") == 0 ||
+               strcmp(name, "endswith") == 0;
+    }
+    default:
+        return 0;
+    }
+}
+
+/* The node goes into a flag, so it must be 0 or 1 (see is_flag_value). */
+void need_flag(int n) {
+    if (is_flag_value(n)) {
+        return;
+    }
+    char expected[160];
+    snprintf(expected, sizeof expected, "a flag, 0 or 1 (turn a num into one "
+             "with flag(x) or x != 0)");
+    fail(28, expected, nodes[n].op);
 }
 
 void need_number(int n) {
@@ -178,7 +290,13 @@ void need_number(int n) {
  * that fit), a dec takes any number. */
 static int fits(Type target, int n) {
     Type t = nodes[n].type;
-    switch (target) {
+    /* A collection's contents must match, except for an empty []. */
+    if (is_collection(target) && BASE(t) != T_LITERAL_EMPTY &&
+        (t & TEXT_FLAGS) != (target & TEXT_FLAGS)) {
+        return 0;
+    }
+    t = BASE(t);
+    switch (BASE(target)) {
     case T_NUM: case T_NUM64:
         return is_int(t);
     case T_DEC:
@@ -211,18 +329,19 @@ void need_fit(Type target, int n) {
         fail(28, "a text (put a num into text with \"${...}\", like \"${n}\")",
              nodes[n].op);
     }
-    if (t == T_LITERAL_PAIRS) {
+    Type tb = BASE(t), targetb = BASE(target);
+    if (tb == T_LITERAL_PAIRS && targetb != T_ATLAS) {
         snprintf(expected, sizeof expected,
                  "a value for a%s %s (key: value pairs are only for an atlas)",
-                 target == T_ARRAY ? "n" : "", type_name(target));
-    } else if (t == T_LITERAL_LIST && target == T_ATLAS) {
+                 targetb == T_ARRAY ? "n" : "", type_name(target));
+    } else if (tb == T_LITERAL_LIST && targetb == T_ATLAS) {
         snprintf(expected, sizeof expected,
                  "key: value pairs for an atlas, like [1: 30, 2: 41]");
     } else {
         snprintf(expected, sizeof expected, "a value for a%s %s (this is a%s %s)",
-                 target == T_ARRAY || target == T_ATLAS ? "n" : "",
+                 targetb == T_ARRAY || targetb == T_ATLAS ? "n" : "",
                  type_name(target),
-                 t == T_ARRAY || t == T_ATLAS ? "n" : "", type_name(t));
+                 tb == T_ARRAY || tb == T_ATLAS ? "n" : "", type_name(t));
     }
     fail(28, expected, nodes[n].op);
 }
@@ -233,12 +352,21 @@ void need_fit(Type target, int n) {
 void need_fit_bits(Type target, int bits, int n) {
     need_fit(target, n);
     Expr e = nodes[n];
+    if (bits == 1 && e.kind == EXPR_NUMBER && (e.value == 0 || e.value == 1)) {
+        return;
+    }
+    if (bits == 1 && e.kind != EXPR_NUMBER) {
+        need_flag(n);
+        return;
+    }
     if (!is_int(target) || e.kind != EXPR_NUMBER || e.type == T_DEC) {
         return;
     }
     if (e.value < min_of(bits) || e.value > max_of(bits)) {
         char expected[160];
-        if (bits == 32) {
+        if (bits == 1) {
+            snprintf(expected, sizeof expected, "0 or 1 (a flag holds 0 or 1)");
+        } else if (bits == 32) {
             snprintf(expected, sizeof expected, "a number that fits in 32 bits "
                      "(%lld to %lld; num(64) holds bigger ones)", min_of(bits), max_of(bits));
         } else {
@@ -268,6 +396,7 @@ void need_collection_var(int n, const char *what) {
  * nothing to print it from: store it in a variable first). */
 void need_printable(int n) {
     Type t = nodes[n].type;
+    t = BASE(t);
     if (t == T_LITERAL_LIST || t == T_LITERAL_PAIRS || t == T_LITERAL_EMPTY) {
         fail(28, "a num or a collection variable (store the [...] in a "
              "variable first)", nodes[n].op);

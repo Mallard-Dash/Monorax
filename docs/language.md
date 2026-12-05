@@ -32,7 +32,7 @@ Keywords are **case-sensitive** and all lowercase. `stop` is a keyword but
 | `int` (integer) | `num` | A whole number; `num(8)`, `num(16)`, `num(32)` or `num(64)` sets its size in bits |
 | `float`, `double` | `dec` | A number with decimals: `dec price = 2.5` |
 | `char` | `sym` | A single character ("symbol") |
-| `bool` | `bin` | Short for "binary" |
+| `bool` | `flag` | 0 or 1: `flag done = 0`, then `if done { }` |
 | `null` | `none` | |
 | `break` | `stop` | Leave the loop |
 | `continue` | `skip` | Skip to the next round |
@@ -107,6 +107,7 @@ Invalid: `2player` (lexes as the number `2` followed by the name `player`)
 | `num` or `num(32)` | -2147483648 to 2147483647 | `int` |
 | `num(64)` | -9223372036854775808 to 9223372036854775807 | `long long` |
 | `dec` | numbers with decimals, about 15 digits exact | Python's `float`, C's `double` |
+| `flag` | `0` or `1`, a yes or no (see **Flags** below) | `bool` |
 
 ```
 num(8) level = 3
@@ -170,6 +171,27 @@ way needs `num(d)`, which drops the decimals (toward zero, like Python's
 dec, so `dec(7) / 2` is `3.5`. From text, `num(t)` and `dec(t)` read the
 number in it (see [Text functions](#text-functions)).
 
+**Flags.** A `flag` holds `0` or `1`, the answer to a yes/no question.
+Conditions take one as it is, so there's no need for `== 1`:
+
+```
+flag done                  ## 0
+flag big = x > 100         ## a comparison gives 0 or 1
+if !done && big {
+    done = 1
+}
+print(done)                ## 1
+```
+
+A flag only takes values that are always 0 or 1: `0`, `1`, a comparison,
+`&&`, `||`, `!`, another flag, a cell that gives a flag
+(`cell flag is_even(num n)`), the yes/no built-ins (`has`, `startswith`,
+`endswith`, `isdigit` and the other `is...`), or `&`, `|`, `^` of two of
+those. `flag f = 2` is an error (`ERROR 4`), and so is `flag f = x` with a
+num x (`ERROR 28`): write `flag(x)` (1 unless x is 0) or `x != 0`. In math
+a flag is a num that is 0 or 1, so `a + b + c` counts the flags that are
+set. There are no `true` and `false` words: use `1` and `0`.
+
 **Showing decs.** A dec is shown like Python shows a float: with as few
 digits as it takes (`3.14`, not `3.140000000000000124`), always with a dot
 (`2.0`), and with an exponent when it is very big or small (`1e+16`,
@@ -189,6 +211,39 @@ Still open:
 - **Literals.** Whether numbers can also be *written* in these bases in
   source code (such as `0b101010` or `0x2A`). That would need a lexer change,
   because today `0x2A` lexes as the number `0` followed by the name `x2A`.
+
+### Bitwise operators
+
+These work on the bits of whole numbers (any num, not a `dec`):
+
+| Operator | Meaning | `12 op 10` |
+|---|---|---|
+| `&` | and: bits set on both sides | `8` |
+| `\|` | or: bits set on either side | `14` |
+| `^` | xor: bits set on one side only | `6` |
+| `<<` | shift left: `x << n` is x times 2**n | `12 << 2` is `48` |
+| `>>` | shift right, keeping the sign: `-8 >> 1` is `-4` | `12 >> 1` is `6` |
+| `~` (in front) | flip every bit: `~x` is `-x - 1` | `~12` is `-13` |
+
+As in Python (and unlike C), they bind tighter than comparisons:
+`x & 1 == 0` is `(x & 1) == 0`, so it checks that x is even. From loosest
+to tightest: `|`, `^`, `&`, `<< >>`, then `+ -`.
+
+```
+num flags = 0
+flags = flags | 1 << 3              ## set bit 3
+if flags & 1 << 3 != 0 {            ## is bit 3 set?
+    print("${flags|08|b}")          ## 00001000
+}
+```
+
+Like the other operators on nums, shifts wrap: bits shifted out are gone,
+so shifting by the width (32 for a num, 64 for a `num(64)`) or more gives
+`0` for `<<`, and `0` or `-1` for `>>`. Shifting by a negative number is a
+runtime error (`ERROR 4` when the number is written in the code).
+
+Inside `${...}` a single `|` starts an option, so put a bitwise or in
+brackets: `"${(a | b)|b}"`. `"${a | b}"` shows `a` in binary.
 
 ## Text
 
@@ -225,6 +280,7 @@ A backslash starts an escape:
 | `\"` | `"` |
 | `\\` | `\` |
 | `\$` | `$` (so `\${` is shown as `${` instead of starting a value) |
+| `\e` | the ESC character (code 27), which starts terminal color codes: `"\e[31mred\e[0m"`; [`lib/color.mx`](library.md#color) does this for you |
 
 Any other backslash is an error (`ERROR 24`).
 
@@ -420,8 +476,7 @@ that reads from a file or pipe should use the second form.)
 
 ## Collections
 
-Monorax has three collections. They hold `num`s for now; collections of
-text are planned.
+Monorax has three collections. Each holds `num`s or `text`s.
 
 | Collection | Like | Length | Example |
 |---|---|---|---|
@@ -429,7 +484,34 @@ text are planned.
 | `trail` | a Python list | grows and shrinks | `trail t = [3, 1, 4]` |
 | `atlas` | a Python dict | grows and shrinks | `atlas ages = [1: 30, 2: 41]` |
 
-Atlas keys are `num`s for now.
+### What it holds
+
+What a collection holds goes in brackets after its name, as a num's size
+does: `trail(text)`, `array(num)`, and for an atlas the key and the value,
+`atlas(text: num)`. Plain `trail`, `array` and `atlas` hold nums (an atlas
+with num keys).
+
+```
+trail(text) names = []
+atlas(text: num) balance = ["ada": 20000]
+atlas(num: text) parts = [1: "Celeron", 2: "Ryzen"]
+atlas(text: text) words = ["red": "rot"]
+array(text) slots[3]                 ## 3 empty texts
+
+cell num count(trail(text) items) { ... }
+```
+
+When a variable starts with a value, the brackets can be left out: it
+holds what its value holds. `trail options = ["Status", "Exit"]` is a
+`trail(text)`, and so is `trail parts = split(line, ",")`. A `[...]`
+holds texts or nums, not both (`ERROR 28`), and the same goes for an
+atlas's keys and its values. Collections hold no `dec`s or `num(64)`s.
+
+Collections of text work like those of nums: a text element is read with
+`t[i]`, changed with `t[i] = "x"`, looked for with `has(t, "x")`, and a
+missing atlas key reads as `""`. Texts in a collection are its own copies,
+as everywhere in Monorax: changing a text you read from it doesn't change
+the collection. They print in quotes: `["Status", "Exit"]`.
 
 ### Making one
 
@@ -450,14 +532,21 @@ A `[...]` may span several lines; line breaks inside `[ ]` are ignored.
 |---|---|---|
 | `t[i]` | the element at position `i`, counting from 0 | array, trail |
 | `t[i] = 5` | change it | array, trail |
-| `a[k]` | the value of key `k`, or `0` if `k` isn't a key | atlas |
+| `a[k]` | the value of key `k`, or `0` (`""`) if `k` isn't a key | atlas |
 | `a[k] = 5` | set key `k`, adding it if it is new | atlas |
 | `len(t)` | how many elements (or keys) | all |
 | `push(t, 5)` | add 5 to the end; gives the new length | trail |
 | `pull(t)` | remove the last element and give it | trail |
-| `pull(a, k)` | remove key `k` and give its value (`0` if it wasn't there) | atlas |
+| `pull(a, k)` | remove key `k` and give its value (`0` or `""` if it wasn't there) | atlas |
 | `has(a, k)` | `1` if `k` is a key, else `0` | atlas |
 | `has(t, x)` | `1` if `x` is one of the values, else `0` | array, trail |
+| `split(t, sep)` | the pieces of text `t` between the `sep`s, as a `trail(text)` | text |
+| `join(t, sep)` | the texts of `t` with `sep` between them | array, trail of text |
+| `menu(t)` | let the user pick one of the texts; gives its position (see [Menus](#menus-menu)) | array, trail of text |
+
+`split` and `join` work like Python's `t.split(sep)` and `sep.join(t)`:
+`split("a,,b", ",")` is `["a", "", "b"]`, and `join(["x", "y"], ", ")` is
+`"x, y"`. A `sep` that is empty is a runtime error for `split`.
 
 An `array` keeps its length: `push` and `pull` only work on a `trail` (or
 `pull(a, k)` on an atlas). Assigning a whole new value (`a = [1, 2]`) is
@@ -485,6 +574,9 @@ repeat v in rev[t] {       ## right to left
 repeat k in ages {         ## an atlas gives its keys
     print("${k}: ${ages[k]}")
 }
+repeat name in names {     ## a trail(text) gives texts
+    print(upper(name))
+}
 ```
 
 `stop` and `skip` work as in other loops. Changing the collection inside
@@ -499,6 +591,7 @@ print(t)                  ## [3, 1, 4]
 print(rev[t])             ## [4, 1, 3]
 print(ages)               ## [1: 30, 2: 41]
 print("${t|x}")         ## [3, 1, 4] in hex; the options apply to every number
+print(names)              ## ["Ada", "Linus"]
 ```
 
 `rev[t]` also works to make a reversed copy: `trail back = rev[t]`.
@@ -531,6 +624,40 @@ These stop the program with a message on stderr and exit code `1`:
 [RUNTIME ERROR - can't pull from an empty trail on ln 9]
 [RUNTIME ERROR - an array can't have a negative size (-2) on ln 4]
 ```
+
+### Menus: `menu`
+
+`menu(options)` shows a list of texts and lets the user pick one. It gives
+the position of the option picked (`0` for the first), or `-1` when the
+user leaves without picking. What each choice does is up to the program,
+usually a `chase` loop with `if` / `else if`:
+
+```
+trail options = ["Status", "Reboot", "Exit"]
+num running = 1
+chase running {
+    num pick = menu(options)
+    if pick == 0 {
+        print("All good")
+    } else if pick == 1 {
+        print("Rebooting")
+    } else {
+        running = 0              ## Exit, or -1
+    }
+}
+```
+
+In a terminal, the options are picked with the **arrow keys** (or `j` / `k`,
+`w` / `s`) and **Enter**; `1` to `9` pick one at once, and `q` or **Esc**
+leave with `-1`. The chosen line is highlighted. **Ctrl+C** ends the
+program as usual, with the terminal put back the way it was.
+
+When the input isn't a terminal (a pipe, a file, a test), `menu` shows a
+numbered list instead and reads a number: `1` picks the first option.
+Another answer is asked again, and the end of the input gives `-1`.
+
+`options` is an `array(text)` or `trail(text)`, or a `[...]` of texts:
+`menu(["Yes", "No"])`. An empty one is a runtime error.
 
 ## Using other files: `fetch`
 
@@ -569,6 +696,57 @@ to your own: a collection is shared, a text copied.
 A mistake in a fetched file is reported with its name:
 `[ERROR 28 - Expected a num (this gives a text), Got "a" on ln 3 in shapes.mx]`.
 A missing file, or a file that wasn't fetched, is `ERROR 30`.
+
+## Calling C: `extern cell`
+
+A C function can be called like a cell once it is declared with
+`extern cell`: its header, without a body. Programs are linked with the C
+library (libc) and the math library (libm), so their functions are ready
+to use:
+
+```
+extern cell num system(text command)
+extern cell num usleep(num microseconds)
+extern cell text getenv(text name)
+extern cell dec cbrt(dec x)
+
+cell num main() {
+    system("clear")
+    print("Hello, ${getenv("USER")}")
+    usleep(500000)                  ## half a second
+    print(cbrt(27.0))               ## 3.0
+}
+```
+
+The cell's name is the C function's name, and the types tell Monorax how
+C passes each value:
+
+| Monorax | C |
+|---|---|
+| `num`, `num(8)`, `num(16)` | `int`, `char`, `short` (and `unsigned` ones of the same size) |
+| `num(64)` | `long`, `size_t`, a pointer kept as a number |
+| `dec` | `double` |
+| `flag` | `int` used as yes/no: a result is turned into `0` or `1` |
+| `text` | `const char *`: a parameter gets the text's characters; a result is copied into a new text (`NULL` gives `""`) |
+
+Collections can't go to C (`ERROR 28`). An extern cell can be used in the
+file that declares it, and through `fetch` like any cell (`file.name()`),
+so a library can wrap C functions in friendlier cells.
+
+Things to watch:
+
+- **Monorax trusts the declaration.** C has no way to check it: a wrong
+  type or number of parameters makes the call go wrong while the program
+  runs, as in C. Copy the types from the function's manual page
+  (`man 3 usleep`).
+- **A function that gives nothing** (`void`) can be declared as giving a
+  `num`; just don't use the result.
+- **`printf` and other functions with `...`** work: declare the
+  arguments you pass (`extern cell num printf(text format, num n)`).
+  C's output and `print` share the same buffer, so they appear in order.
+- **A text result** is copied, so it is safe to keep; C memory the
+  function expects you to free (`strdup`) isn't freed.
+- At most 6 parameters, as for any cell.
 
 ## Statements and line breaks
 
@@ -614,7 +792,7 @@ The lexer marks each statement end with a `NEWLINE` token. See
 Each of these is a **one-character** token:
 
 ```
-(  )  {  }  [  ]  <  >  *  +  =  -  |  /  !  ,  %  :
+(  )  {  }  [  ]  <  >  *  +  =  -  |  /  !  ,  %  :  &  ^  ~
 ```
 
 `%` is the remainder: `17 % 5` is `2`. `:` separates a key from its value
@@ -636,6 +814,8 @@ These **two-character** operators are each one token:
 | `->` | a range in `repeat`: `1->10` counts from 1 to 10 |
 | `&&` | and (both sides true) |
 | `\|\|` | or (either side true) |
+| `<<` | shift left (see [Bitwise operators](#bitwise-operators)) |
+| `>>` | shift right |
 
 The longest match wins: `==` is one token, but `= =` (with a space) is two
 `=` symbols. For what each operator does in an expression,
@@ -643,7 +823,7 @@ its precedence and how the math behaves, see
 [parser.md](parser.md#operators).
 
 Any character that is not whitespace and not listed above stops the lexer
-with an error, outside of text and comments. That includes `;`, a single `&`,
+with an error, outside of text and comments. That includes `;`,
 `.`, `$`, `'` and a single `#`. Inside text in `"quotes"`, every
 character is allowed.
 
@@ -665,13 +845,12 @@ Spaces, tabs and newlines separate tokens and are otherwise ignored.
 
 - Character literals (`'a'`) and the `sym` type (`t[i]` gives a
   one-character text instead)
-- Collections inside collections, and collections of text
-- `split` and `join` (they need collections of text)
+- Collections inside collections
 - Hex, binary or exponent number literals (`0x2A`, `0b101`, `1e9`)
-- Collections of `dec`s or `num(64)`s (collections hold `num`s)
+- Collections of `dec`s or `num(64)`s (collections hold `num`s or texts)
 - Block comments
 - Global variables and constants (a fetched file gives cells only)
-- The keywords `sym`, `bin`, `none`, `mass`, `route` and `shape`
+- The keywords `sym`, `none`, `mass`, `route` and `shape`
   (see [parser.md](parser.md) for what works today)
 
 ## Example

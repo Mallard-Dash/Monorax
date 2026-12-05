@@ -59,7 +59,7 @@
     },
     "cell-definition": {
       "comment": "cell num(32) main(  -> highlight the function name",
-      "match": "\\b(cell)\\s+(num|dec|sym|bin|none|array|trail|atlas|text)(?:\\s*\\(\\s*(\\d+)\\s*\\))?\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "match": "\\b(cell)\\s+(num|dec|flag|sym|none|array|trail|atlas|text)(?:\\s*\\(\\s*(\\d+)\\s*\\))?\\s+([A-Za-z_][A-Za-z0-9_]*)",
       "captures": {
         "1": { "name": "keyword.other.cell.monorax" },
         "2": { "name": "storage.type.monorax" },
@@ -90,11 +90,11 @@
         },
         {
           "name": "storage.type.monorax",
-          "match": "\\b(num|dec|sym|bin|array|trail|atlas|text)\\b"
+          "match": "\\b(num|dec|flag|sym|array|trail|atlas|text)\\b"
         },
         {
           "name": "keyword.other.monorax",
-          "match": "\\b(cell|shape|fetch|mass|rev)\\b"
+          "match": "\\b(cell|extern|shape|fetch|mass|rev)\\b"
         },
         {
           "name": "constant.language.monorax",
@@ -102,7 +102,7 @@
         },
         {
           "name": "support.function.builtin.monorax",
-          "match": "\\b(print|scan|push|pull|len|has|upper|lower|strip|lstrip|rstrip|find|count|startswith|endswith|replace|ord|chr|isdigit|isalpha|isalnum|isspace|isupper|islower|isnum)\\b"
+          "match": "\\b(print|scan|push|pull|len|has|upper|lower|strip|lstrip|rstrip|find|count|startswith|endswith|replace|ord|chr|isdigit|isalpha|isalnum|isspace|isupper|islower|isnum|split|join|menu)\\b"
         }
       ]
     },
@@ -112,6 +112,10 @@
     },
     "operators": {
       "patterns": [
+        {
+          "name": "keyword.operator.bitwise.monorax",
+          "match": "<<|>>"
+        },
         {
           "name": "keyword.operator.comparison.monorax",
           "match": "==|!=|>=|<=|<|>"
@@ -130,7 +134,11 @@
         },
         {
           "name": "keyword.operator.logical.monorax",
-          "match": "&&|\\|\\||[!|]"
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.bitwise.monorax",
+          "match": "[&|^~]"
         },
         {
           "name": "invalid.illegal.semicolon.monorax",

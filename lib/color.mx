@@ -1,0 +1,109 @@
+## color: colored and styled text in the terminal, with ANSI escape codes.
+##
+##     fetch color
+##
+##     cell num main() {
+##         print(color.red("Wrong password!"))
+##         print("DATABASE [${color.green("OK")}]")
+##     }
+##
+## Each cell gives the text back with a code in front that turns the color
+## (or style) on, and a code after it that turns every color and style off
+## again, like colorama with autoreset. So the colors don't spill into
+## the rest of the line, and they can be mixed in one text. Wrapping one in
+## another, color.bold(color.red("x")), works too; but a color inside a
+## colored text ends the outer one at its end.
+##
+## A terminal shows the codes as colors; a file or a pipe gets them as
+## they are (ESC [ 31 m ...).
+
+## Turn the codes in `on` on for t, then everything off: the cells below
+## all use this. `on` is a list of SGR numbers, like "31" or "1;31".
+cell text paint(text on, text t) {
+    return "\e[${on}m${t}\e[0m"
+}
+
+## ---------- the 8 basic colors ----------
+
+cell text black(text t) {
+    return paint("30", t)
+}
+
+cell text red(text t) {
+    return paint("31", t)
+}
+
+cell text green(text t) {
+    return paint("32", t)
+}
+
+cell text yellow(text t) {
+    return paint("33", t)
+}
+
+cell text blue(text t) {
+    return paint("34", t)
+}
+
+cell text magenta(text t) {
+    return paint("35", t)
+}
+
+cell text cyan(text t) {
+    return paint("36", t)
+}
+
+cell text white(text t) {
+    return paint("37", t)
+}
+
+## Dark gray: the bright version of black.
+cell text gray(text t) {
+    return paint("90", t)
+}
+
+## ---------- styles ----------
+
+cell text bold(text t) {
+    return paint("1", t)
+}
+
+## Fainter than normal (not shown by every terminal).
+cell text dim(text t) {
+    return paint("2", t)
+}
+
+cell text italic(text t) {
+    return paint("3", t)
+}
+
+cell text underline(text t) {
+    return paint("4", t)
+}
+
+## Swap the text and background colors: handy to highlight a line.
+cell text invert(text t) {
+    return paint("7", t)
+}
+
+## ---------- any of the 256 colors ----------
+##
+## 0-7 are the basic colors, 8-15 their bright versions, 16-231 a 6x6x6
+## cube of colors (16 + 36 * red + 6 * green + blue, each 0-5) and
+## 232-255 grays from dark to light.
+
+## The text in color n (0-255).
+cell text fg(num n, text t) {
+    return paint("38;5;${n}", t)
+}
+
+## The text on a background of color n (0-255).
+cell text bg(num n, text t) {
+    return paint("48;5;${n}", t)
+}
+
+## A color of the cube from red, green and blue, each 0-5, for fg and bg:
+## color.fg(color.rgb(5, 2, 0), "orange").
+cell num rgb(num red, num green, num blue) {
+    return 16 + 36 * red + 6 * green + blue
+}

@@ -14,10 +14,14 @@ static int parse_unary(void);
  *
  *   expr       = and { "||" and }
  *   and        = compare { "&&" compare }
- *   compare    = sum [ ("==" | "!=" | "<" | ">" | "<=" | ">=") sum ]
+ *   compare    = bit_or [ ("==" | "!=" | "<" | ">" | "<=" | ">=") bit_or ]
+ *   bit_or     = bit_xor { "|" bit_xor }
+ *   bit_xor    = bit_and { "^" bit_and }
+ *   bit_and    = shift { "&" shift }
+ *   shift      = sum { ("<<" | ">>") sum }
  *   sum        = product { ("+" | "-") product }
  *   product    = unary { ("*" | "/" | "%") unary }
- *   unary      = ("-" | "!") unary | power
+ *   unary      = ("-" | "!" | "~") unary | power
  *   power      = primary [ "**" unary ]
  *   primary    = NUMBER | "(" expr ")"
  *
@@ -25,7 +29,10 @@ static int parse_unary(void);
  * before the +. The loops in sum and product make - and / work left to
  * right: 10 - 3 - 2 is (10 - 3) - 2. power calls unary for its right side,
  * which calls power again, so 2 ** 3 ** 2 is 2 ** (3 ** 2). Each function
- * returns the index of the node it built. */
+ * returns the index of the node it built.
+ *
+ * The bitwise operators bind tighter than comparisons, as in Python (not
+ * C): x & 1 == 0 is (x & 1) == 0. */
 
 /* How deep code may nest. The parser and the code generator call
  * themselves once per level, so without a limit a deeply nested program
@@ -174,6 +181,20 @@ static int fold(Token op, long long a, long long b, int bits, long long *out) {
         return 1;
     }
     if (is_text(op, "**")) { *out = power(a, b, bits); return 1; }
+    if (is_text(op, "&"))  { *out = a & b; return 1; }
+    if (is_text(op, "|"))  { *out = a | b; return 1; }
+    if (is_text(op, "^"))  { *out = a ^ b; return 1; }
+    if (is_text(op, "<<") || is_text(op, ">>")) {
+        /* b is 0 or more (new_binary checks). Shifting by the width or
+         * more shifts every bit out: << gives 0, >> keeps only the sign. */
+        int left = is_text(op, "<<");
+        if (b >= bits) {
+            *out = left ? 0 : (a < 0 ? -1 : 0);
+        } else {
+            *out = left ? wrap(ua << b, bits) : a >> b;
+        }
+        return 1;
+    }
     if (is_text(op, "==")) { *out = a == b; return 1; }
     if (is_text(op, "!=")) { *out = a != b; return 1; }
     if (is_text(op, "<"))  { *out = a < b; return 1; }
@@ -185,14 +206,27 @@ static int fold(Token op, long long a, long long b, int bits, long long *out) {
     return 0;
 }
 
-static int new_binary(Token op, int left, int right) {
+/* & | ^ << >>: the operators on the bits of whole numbers. */
+int is_bitwise(Token op) {
+    static const char *ops[] = { "&", "|", "^", "<<", ">>" };
+    for (int i = 0; i < 5; i++) {
+        if (op.type == TOK_SYMBOL && is_text(op, ops[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int new_binary(Token op, int left, int right) {
     if (nodes[left].type == T_TEXT || nodes[right].type == T_TEXT) {
         return new_text_binary(op, left, right);
     }
-    /* && and || are for conditions: whole numbers (0 is false). Every
-     * other operator works on decimals too. */
+    /* && and || are for conditions, and the bitwise operators work on the
+     * bits of whole numbers: both want nums. Every other operator works on
+     * decimals too. */
     int logic = is_text(op, "&&") || is_text(op, "||");
-    if (logic) {
+    int bitwise = is_bitwise(op);
+    if (logic || bitwise) {
         need_num(left);
         need_num(right);
     } else {
@@ -202,11 +236,15 @@ static int new_binary(Token op, int left, int right) {
     /* A comparison gives 1 or 0; arithmetic gives the operands' type. */
     Type math = common_type(nodes[left].type, nodes[right].type);
     static const char *ARITH[] = { "+", "-", "*", "/", "%", "**" };
-    Type type = T_NUM;
+    Type type = bitwise ? math : T_NUM;
     for (int i = 0; i < 6; i++) {
         if (is_text(op, ARITH[i])) {
             type = math;
         }
+    }
+    if ((is_text(op, "<<") || is_text(op, ">>")) &&
+        nodes[right].kind == EXPR_NUMBER && nodes[right].value < 0) {
+        fail(4, "a shift count of 0 or more", nodes[right].op);
     }
     long long value;
     if (nodes[left].kind == EXPR_NUMBER && nodes[right].kind == EXPR_NUMBER &&
@@ -239,7 +277,9 @@ const char *SUM_OPS[]     = { "+", "-", NULL };
 
 const char *PRODUCT_OPS[] = { "*", "/", "%", NULL };
 
-static const char *UNARY_OPS[]   = { "-", "!", NULL };
+static const char *UNARY_OPS[]   = { "-", "!", "~", NULL };
+
+static const char *SHIFT_OPS[]   = { "<<", ">>", NULL };
 
 /* A number. With negated, a - was in front of it: that makes
  * -9223372036854775808 possible, the one negative num(64) whose number
@@ -292,9 +332,10 @@ static int parse_primary(void) {
     if (peek().type == TOK_KEYWORD && is_text(peek(), "scan")) {
         return parse_scan();
     }
-    /* num(t), dec(t) and text(x): a type name used like a cell converts. */
+    /* num(t), dec(t), flag(n) and text(x): a type name used like a cell
+     * converts. */
     if (peek().type == TOK_KEYWORD &&
-        (is_text(peek(), "num") || is_text(peek(), "dec")) &&
+        (is_text(peek(), "num") || is_text(peek(), "dec") || is_text(peek(), "flag")) &&
         peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), "(")) {
         return parse_conversion(advance());
     }
@@ -324,9 +365,18 @@ static int parse_primary(void) {
         if (peek().type == TOK_SYMBOL && is_text(peek(), ":")) {
             fail(28, "] (slices like [1:3] are only for text, for now)", peek());
         }
-        need_num(index);
+        /* A position, or an atlas's key: a num, or a text for
+         * atlas(text: ...). The element is a num or a text. */
+        Type type = vars[var].type;
+        if (key_type(type) == T_TEXT) {
+            need_fit(T_TEXT, index);
+        } else {
+            need_num(index);
+        }
         expect_symbol("]");
-        Expr e = { EXPR_INDEX, 0, name, var, index, T_NUM, 0 };
+        /* value: the collection's type, for the code (vars[] is reused
+         * by later variables by then); 0 marks t[i] of a text. */
+        Expr e = { EXPR_INDEX, type, name, var, index, elem_type(type), 0 };
         return new_node(e);
     }
     if (is_call_start()) {
@@ -346,6 +396,12 @@ static int parse_primary(void) {
         int var = find_var(name);
         if (var < 0 && is_text(name, "not")) {
             fail(27, "a value (did you mean '!' instead?)", name);
+        }
+        if (var < 0 && (is_text(name, "true") || is_text(name, "True"))) {
+            fail(27, "a value (did you mean 1? a flag holds 0 or 1)", name);
+        }
+        if (var < 0 && (is_text(name, "false") || is_text(name, "False"))) {
+            fail(27, "a value (did you mean 0? a flag holds 0 or 1)", name);
         }
         if (var < 0) {
             fail(12, "a declared variable", name);
@@ -391,16 +447,19 @@ static int parse_unary(void) {
         Token op = advance();
         int operand = parse_unary();
         int negate = is_text(op, "-");
+        int invert = is_text(op, "~");
         if (negate) {
             need_number(operand);           /* -x */
         } else {
-            need_num(operand);              /* !x: a condition */
+            need_num(operand);              /* !x: a condition; ~x: bits */
         }
-        Type type = negate ? nodes[operand].type : T_NUM;
-        if (nodes[operand].kind == EXPR_NUMBER) {    /* -(2 ** 3), !0 */
+        Type type = negate || invert ? nodes[operand].type : T_NUM;
+        if (nodes[operand].kind == EXPR_NUMBER) {    /* -(2 ** 3), !0, ~5 */
             long long v = nodes[operand].value;
             long long folded;
-            if (!negate) {
+            if (invert) {
+                folded = ~v;
+            } else if (!negate) {
                 folded = v == 0;
             } else if (type == T_DEC) {
                 folded = dec_bits(-bits_dec(v));
@@ -438,14 +497,50 @@ static int parse_sum(void) {
     return left;
 }
 
+static int parse_shift(void) {
+    int left = parse_sum();
+    while (at_symbol(SHIFT_OPS)) {
+        Token op = advance();
+        left = new_binary(op, left, parse_sum());
+    }
+    return left;
+}
+
+static int parse_bit_and(void) {
+    int left = parse_shift();
+    while (peek().type == TOK_SYMBOL && is_text(peek(), "&")) {
+        Token op = advance();
+        left = new_binary(op, left, parse_shift());
+    }
+    return left;
+}
+
+static int parse_bit_xor(void) {
+    int left = parse_bit_and();
+    while (peek().type == TOK_SYMBOL && is_text(peek(), "^")) {
+        Token op = advance();
+        left = new_binary(op, left, parse_bit_and());
+    }
+    return left;
+}
+
+static int parse_bit_or(void) {
+    int left = parse_bit_xor();
+    while (peek().type == TOK_SYMBOL && is_text(peek(), "|")) {
+        Token op = advance();
+        left = new_binary(op, left, parse_bit_xor());
+    }
+    return left;
+}
+
 /* At most one comparison: 1 < 2 < 3 is an error, because it would not
  * mean what it looks like (it would compare the result of 1 < 2, a 1 or
  * a 0, with 3). Join comparisons with && instead: 1 < 2 && 2 < 3. */
 static int parse_compare(void) {
-    int left = parse_sum();
+    int left = parse_bit_or();
     if (at_symbol(COMPARE_OPS)) {
         Token op = advance();
-        left = new_binary(op, left, parse_sum());
+        left = new_binary(op, left, parse_bit_or());
         if (at_symbol(COMPARE_OPS)) {
             fail(10, "one comparison at a time (join them with &&)", peek());
         }

@@ -1,44 +1,10 @@
 /* gen_expr.c: code for expressions.
  *
  * gen_expr leaves a value in %eax (num), %rax (num(64), or the address of
- * a text or collection) or %xmm0 (dec). Also calls to cells (gen_call) and
- * the code for text (gen_text). */
+ * a text or collection) or %xmm0 (dec). Also the code for text (gen_text).
+ * Calls and the collection built-ins are in gen_call.c. */
 
 #include "monorax.h"
-
-void gen_call(Expr e, FILE *out) {
-    for (int i = 0; i < e.right; i++) {
-        Type want = funcs[e.value].param_types[i];
-        if (want == T_TEXT) {
-            gen_text_owned(args[e.left + i], out);   /* the cell frees it */
-        } else if (is_number(want)) {
-            gen_as(args[e.left + i], want, out);
-            number_to_rax(want, out);
-        } else {
-            gen_expr(args[e.left + i], out);
-        }
-        fprintf(out, "    pushq %%rax\n");
-        push_depth++;
-    }
-    for (int i = e.right - 1; i >= 0; i--) {
-        fprintf(out, "    popq %%%s\n", ARG_REGS64[i]);
-        push_depth--;
-    }
-
-    int misaligned = push_depth % 2 != 0;
-    if (misaligned) {
-        fprintf(out, "    subq $8, %%rsp\n");
-    }
-    fprintf(out, "    call ");
-    put_func_name((int)e.value, out);
-    fprintf(out, "\n");
-    if (misaligned) {
-        fprintf(out, "    addq $8, %%rsp\n");
-    }
-    if (e.type == T_DEC) {
-        fprintf(out, "    movq %%rax, %%xmm0\n");
-    }
-}
 
 /* Two texts: left in %rdi, right in %rsi, their flags in %edx and %ecx. */
 static void gen_two_texts(int left, int right, FILE *out) {
@@ -100,8 +66,8 @@ static void gen_text_value(Expr e, FILE *out) {
             /* flags: 1 = back to front (rev[t]), 2 = free it afterwards (a
              * cell's result) */
             int flags = 0;
-            if (v.kind == EXPR_CALL) {
-                gen_call(v, out);
+            if (is_fresh(p.expr)) {
+                gen_fresh(p.expr, out);
                 fprintf(out, "    movq %%rax, %%rsi\n");
                 flags = 2;
             } else {
@@ -148,10 +114,16 @@ static void gen_text_function(Expr e, FILE *out) {
     const TextFunction *fn = &TEXT_FUNCTIONS[e.value];
     int flags = 0;
     for (int i = 0; i < e.right; i++) {
+        int arg = args[e.left + i];
         if (fn->args[i] == T_TEXT) {
-            flags |= gen_text(args[e.left + i], out) << i;
+            flags |= gen_text(arg, out) << i;
+        } else if (is_collection(fn->args[i]) && nodes[arg].kind == EXPR_VARIABLE) {
+            gen_load_collection(nodes[arg].value, "rax", out);    /* join(t, ...) */
+        } else if (is_collection(fn->args[i])) {
+            gen_new_collection(arg, fn->args[i], out);   /* a [...] or a result */
+            flags |= 1 << i;
         } else {
-            gen_expr(args[e.left + i], out);
+            gen_expr(arg, out);
         }
         fprintf(out, "    pushq %%rax\n");
         push_depth++;
@@ -165,9 +137,34 @@ static void gen_text_function(Expr e, FILE *out) {
     gen_runtime_call(fn->runtime, out);
 }
 
+/* A collection nobody else has (see is_fresh): a cell's result or
+ * split(...). Leaves its address in %rax. */
+void gen_fresh(int n, FILE *out) {
+    if (nodes[n].kind == EXPR_CALL) {
+        gen_call(nodes[n], out);
+    } else {
+        gen_text_function(nodes[n], out);
+    }
+}
+
+/* t[key] of a collection with texts in it: mx_get_any(t, key, free_key,
+ * line). Leaves the element in %rax: a num, or a new text. */
+static void gen_get_any(Expr e, FILE *out) {
+    Type type = (Type)e.value;          /* the collection's type */
+    int free_key = gen_any(e.right, key_type(type), out);
+    fprintf(out, "    movq %%rax, %%rsi\n");
+    fprintf(out, "    movl $%d, %%edx\n", free_key);
+    gen_load_collection(e.left, "rdi", out);
+    fprintf(out, "    movl $%d, %%ecx\n", e.op.line);
+    gen_runtime_call("mx_get_any", out);
+}
+
 int gen_text(int n, FILE *out) {
     Expr e = nodes[n];
     switch (e.kind) {
+    case EXPR_BUILTIN:                      /* pull(t): a text of one's own */
+        gen_expr(n, out);
+        return 1;
     case EXPR_TEXTFN:                       /* upper(t), replace(...) ... */
         gen_text_function(e, out);
         return 1;
@@ -181,6 +178,10 @@ int gen_text(int n, FILE *out) {
         gen_call(e, out);
         return 1;
     case EXPR_INDEX:                        /* t[i] */
+        if (e.value != 0) {
+            gen_get_any(e, out);            /* an element of a trail(text) */
+            return 1;
+        }
         gen_expr(e.right, out);
         fprintf(out, "    movl %%eax, %%esi\n");
         fprintf(out, "    movq %d(%%rbp), %%rdi\n", slot(e.left));
@@ -325,6 +326,11 @@ void gen_expr(int n, FILE *out) {
         return;
     }
 
+    if (e.kind == EXPR_INDEX && (e.value & TEXT_FLAGS)) {
+        gen_get_any(e, out);                /* a["key"] of an atlas(text: num) */
+        return;
+    }
+
     if (e.kind == EXPR_INDEX) {
         /* t[i]: mx_get(t, i, line) checks the index (or finds the key). */
         gen_expr(e.right, out);
@@ -336,30 +342,7 @@ void gen_expr(int n, FILE *out) {
     }
 
     if (e.kind == EXPR_BUILTIN) {
-        int target = nodes[args[e.left]].value;    /* the collection's slot */
-        if (e.right == 2) {
-            gen_expr(args[e.left + 1], out);
-            fprintf(out, "    movl %%eax, %%esi\n");
-        }
-        gen_load_collection(target, "rdi", out);
-        switch (e.value) {
-        case B_PUSH:
-            gen_runtime_call("mx_push", out);
-            break;
-        case B_PULL:
-            if (e.right == 2) {
-                gen_runtime_call("mx_pull_key", out);
-            } else {
-                fprintf(out, "    movl $%d, %%esi\n", e.op.line);
-                gen_runtime_call("mx_pull", out);
-            }
-            break;
-        case B_LEN:
-            gen_runtime_call("mx_len", out);
-            break;
-        default:
-            gen_runtime_call("mx_has", out);
-        }
+        gen_builtin(e, out);                /* push, pull, len, has, menu */
         return;
     }
 
@@ -406,6 +389,8 @@ void gen_expr(int n, FILE *out) {
             fprintf(out, "    movq %%rax, %%xmm0\n");
         } else if (is_text(e.op, "-")) {
             fprintf(out, t == T_NUM64 ? "    negq %%rax\n" : "    negl %%eax\n");
+        } else if (is_text(e.op, "~")) {         /* flip every bit */
+            fprintf(out, t == T_NUM64 ? "    notq %%rax\n" : "    notl %%eax\n");
         } else {                                  /* "!": 1 if zero, else 0 */
             test_zero(t, out);
             fprintf(out, "    sete %%al\n");
@@ -478,6 +463,8 @@ void gen_expr(int n, FILE *out) {
             }
             gen_division(e, out);
         }
+    } else if (is_bitwise(e.op)) {
+        gen_bitwise(e, right, 0, out);
     } else if (is_text(e.op, "**")) {
         if (strcmp(right, "%ecx") != 0) {
             fprintf(out, "    movl %s, %%ecx\n", right);

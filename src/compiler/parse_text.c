@@ -136,16 +136,23 @@ int value_bits(int n) {
  * program, then the parser goes back to where it was. */
 static void parse_value(const char *inside, int len, Token text, Part *p) {
     /* The value ends at the first | that starts an option. A || (or) in
-     * the value is two |s next to each other, so skip over those, and over
-     * texts in the value ("${replace(t, "|", "/")}"). */
+     * the value is two |s next to each other, so skip over those, over
+     * texts in the value ("${replace(t, "|", "/")}"), and over a bitwise |
+     * inside brackets: "${(a | b)|x}". */
     int expr_len = 0;
+    int depth = 0;
     while (expr_len < len) {
         if (inside[expr_len] == '"') {
             const char *after = skip_text(inside + expr_len);
             expr_len = after != NULL ? (int)(after - inside) : len;
             continue;
         }
-        if (inside[expr_len] == '|') {
+        if (inside[expr_len] == '(' || inside[expr_len] == '[') {
+            depth++;
+        } else if ((inside[expr_len] == ')' || inside[expr_len] == ']') && depth > 0) {
+            depth--;
+        }
+        if (inside[expr_len] == '|' && depth == 0) {
             if (expr_len + 1 < len && inside[expr_len + 1] == '|') {
                 expr_len += 2;
                 continue;
@@ -252,8 +259,9 @@ static int parse_text(Token t, int *count) {
             if (c == '"')  decoded = '"';
             if (c == '\\') decoded = '\\';
             if (c == '$')  decoded = '$';
+            if (c == 'e')  decoded = 27;    /* ESC, for terminal colors */
             if (decoded == 0) {
-                fail_text(24, "an escape: \\n, \\t, \\\", \\\\ or \\$", s, 2,
+                fail_text(24, "an escape: \\n, \\t, \\e, \\\", \\\\ or \\$", s, 2,
                           t.line);
             }
             buf[n++] = decoded;

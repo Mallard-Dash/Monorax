@@ -19,7 +19,22 @@
  * (a C double, like Python's float); a num mixed with a dec gives a dec. */
 
 const char *type_name(Type t) {
-    switch (t) {
+    /* A few names at a time, so two can go into one message. */
+    static char names[4][40];
+    static int next = 0;
+    if (BASE(t) == T_ATLAS && (t & TEXT_FLAGS)) {
+        char *name = names[next++ % 4];
+        snprintf(name, sizeof names[0], "atlas(%s: %s)",
+                 t & TEXT_KEYS ? "text" : "num", t & TEXT_VALUES ? "text" : "num");
+        return name;
+    }
+    if ((BASE(t) == T_ARRAY || BASE(t) == T_TRAIL) && (t & TEXT_VALUES)) {
+        return BASE(t) == T_ARRAY ? "array(text)" : "trail(text)";
+    }
+    if (BASE(t) == T_LITERAL_LIST && (t & TEXT_VALUES)) {
+        return "[...] of texts";
+    }
+    switch (BASE(t)) {
     case T_NUM:   return "num";
     case T_NUM64: return "num(64)";
     case T_DEC:   return "dec";
@@ -51,7 +66,27 @@ Type common_type(Type a, Type b) {
 }
 
 int is_collection(Type t) {
+    t = BASE(t);
     return t == T_ARRAY || t == T_TRAIL || t == T_ATLAS;
+}
+
+/* What one element of a collection (or [...]) is: a text or a num. For
+ * an atlas, its values. */
+Type elem_type(Type t) {
+    return t & TEXT_VALUES ? T_TEXT : T_NUM;
+}
+
+/* What indexes a collection: an atlas's keys (text or num); a position
+ * (a num) for the others. */
+Type key_type(Type t) {
+    return t & TEXT_KEYS ? T_TEXT : T_NUM;
+}
+
+/* A collection that nobody else has: the result of a cell or of a
+ * built-in like split(t, sep). Whoever uses it must free it. */
+int is_fresh(int n) {
+    return is_collection(nodes[n].type) &&
+           (nodes[n].kind == EXPR_CALL || nodes[n].kind == EXPR_TEXTFN);
 }
 
 /* Values that live on the heap: a variable holds their address, and the

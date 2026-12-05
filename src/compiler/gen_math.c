@@ -130,25 +130,80 @@ void gen_divide_by_constant(int d, int remainder, FILE *out) {
     }
 }
 
-/* .Lmx_div_zero(line %edi): print what has been printed so far, then the
- * runtime error on stderr, and end the program with exit code 1. It may be
- * called in the middle of an expression, with %rsp anywhere, so it first
- * lines %rsp up to 16 bytes itself; it never returns, so that's safe. */
-void gen_div_zero_helper(FILE *out) {
+/* .Lmx_div_zero(line %edi) and .Lmx_shift_negative(line %edi): print what
+ * has been printed so far, then the runtime error (.L<name>_message) on
+ * stderr, and end the program with exit code 1. It may be called in the
+ * middle of an expression, with %rsp anywhere, so it first lines %rsp up
+ * to 16 bytes itself; it never returns, so that's safe. */
+void gen_error_helper(const char *name, FILE *out) {
     fprintf(out,
         "\n"
-        ".Lmx_div_zero:\n"
+        ".L%s:\n"
         "    andq $-16, %%rsp\n"
         "    movl %%edi, %%ebx\n"                /* keep the line      */
         "    movl $0, %%edi\n"
         "    call fflush@PLT\n"                  /* fflush(NULL): all  */
         "    movl $2, %%edi\n"                   /* stderr             */
-        "    leaq .Lmx_div_zero_message(%%rip), %%rsi\n"
+        "    leaq .L%s_message(%%rip), %%rsi\n"
         "    movl %%ebx, %%edx\n"
         "    movl $0, %%eax\n"
         "    call dprintf@PLT\n"
         "    movl $1, %%edi\n"
-        "    call exit@PLT\n");
+        "    call exit@PLT\n", name, name);
+}
+
+/* & | ^ << >> on two nums (wide = 0: the left one in %eax, the right one
+ * in `right`, see gen_operands) or two num(64)s (wide = 1: %rax and %rcx).
+ * Leaves the result in %eax / %rax.
+ *
+ * Shifts work like the other operators on whole numbers, which wrap: bits
+ * shifted out are gone, so shifting by the width or more gives 0 for <<,
+ * and for >> (which keeps the sign, like Python) 0 or -1. The processor
+ * would only use the lowest 5 or 6 bits of the count, so bigger counts are
+ * handled here. A negative count is a runtime error. */
+void gen_bitwise(Expr e, const char *right, int wide, FILE *out) {
+    char q = wide ? 'q' : 'l';
+    const char *acc = wide ? "%rax" : "%eax";
+    if (is_text(e.op, "&") || is_text(e.op, "|") || is_text(e.op, "^")) {
+        const char *name = is_text(e.op, "&") ? "and" : is_text(e.op, "|") ? "or" : "xor";
+        fprintf(out, "    %s%c %s, %s\n", name, q, right, acc);
+        return;
+    }
+    int width = wide ? 64 : 32;
+    int is_left = is_text(e.op, "<<");
+    const char *shift = is_left ? "sal" : "sar";
+    if (nodes[e.right].kind == EXPR_NUMBER) {       /* x << 3 */
+        long long k = nodes[e.right].value;         /* never negative */
+        if (k < width) {
+            fprintf(out, "    %s%c $%lld, %s\n", shift, q, k, acc);
+        } else if (is_left) {
+            fprintf(out, "    movl $0, %%eax\n");
+        } else {
+            fprintf(out, "    sar%c $%d, %s\n", q, width - 1, acc);
+        }
+        return;
+    }
+    if (!wide && strcmp(right, "%ecx") != 0) {
+        fprintf(out, "    movl %s, %%ecx\n", right);
+    }
+    int id = label_count++;
+    uses_shift_check = 1;
+    fprintf(out, "    test%c %s, %s\n", q, wide ? "%rcx" : "%ecx", wide ? "%rcx" : "%ecx");
+    fprintf(out, "    jns .Lshift_ok_%d\n", id);
+    fprintf(out, "    movl $%d, %%edi\n", e.op.line);
+    fprintf(out, "    call .Lmx_shift_negative\n");
+    fprintf(out, ".Lshift_ok_%d:\n", id);
+    fprintf(out, "    cmp%c $%d, %s\n", q, width - 1, wide ? "%rcx" : "%ecx");
+    fprintf(out, "    jbe .Lshift_do_%d\n", id);
+    if (is_left) {
+        fprintf(out, "    movl $0, %%eax\n");
+        fprintf(out, "    jmp .Lshift_done_%d\n", id);
+    } else {
+        fprintf(out, "    movl $%d, %%ecx\n", width - 1);
+    }
+    fprintf(out, ".Lshift_do_%d:\n", id);
+    fprintf(out, "    %s%c %%cl, %s\n", shift, q, acc);
+    fprintf(out, ".Lshift_done_%d:\n", id);
 }
 
 /* The two sides of a num operator: the left one in %eax, the right one in
@@ -296,6 +351,8 @@ void gen_binary64(Expr e, FILE *out) {
             fprintf(out, "    movq %%rdx, %%rax\n");
         }
         fprintf(out, ".Ldiv_done_%d:\n", id);
+    } else if (is_bitwise(e.op)) {
+        gen_bitwise(e, "%rcx", 1, out);
     } else if (is_text(e.op, "**")) {
         /* Square-and-multiply, as for 32 bits (see gen_expr). */
         int id = label_count++;

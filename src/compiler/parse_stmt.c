@@ -123,11 +123,12 @@ static int parse_declare(void) {
     int s = new_stmt(STMT_DECLARE);
     int bits;
     Type type = parse_type(&bits);
+    int given = type_given;
     Token name = expect_type(TOK_NAME, "a name");
     if (find_var(name) >= 0) {
         fail(13, "a new variable name", name);
     }
-    if ((type == T_ARRAY || type == T_TRAIL) &&
+    if ((BASE(type) == T_ARRAY || BASE(type) == T_TRAIL) &&
         peek().type == TOK_SYMBOL && is_text(peek(), "[")) {
         advance();
         stmts[s].end = parse_expr();
@@ -138,6 +139,11 @@ static int parse_declare(void) {
         /* Parse the value before adding the name, so `num x = x + 1`
          * reports x as undeclared instead of reading an empty slot. */
         stmts[s].value = parse_expr();
+        /* trail t = ["a", "b"] or = split(...): without trail(text), what
+         * it holds comes from its value. */
+        if (is_collection(type) && !given) {
+            type |= nodes[stmts[s].value].type & TEXT_FLAGS;
+        }
         need_fit_bits(type, bits, stmts[s].value);
     }
     stmts[s].name = name;
@@ -169,13 +175,23 @@ static int parse_assign(void) {
                  "t = t[:1] + \"x\" + t[2:])", name);
         }
         stmts[s].var = collection_var(name);
+        Type type = vars[stmts[s].var].type;
         advance();
         stmts[s].end = parse_expr();
-        need_num(stmts[s].end);
+        if (key_type(type) == T_TEXT) {
+            need_fit(T_TEXT, stmts[s].end);
+        } else {
+            need_num(stmts[s].end);
+        }
         expect_symbol("]");
         expect_symbol("=");
         stmts[s].value = parse_expr();
-        need_num(stmts[s].value);
+        if (elem_type(type) == T_TEXT) {
+            need_fit(T_TEXT, stmts[s].value);
+        } else {
+            need_num(stmts[s].value);
+        }
+        stmts[s].type = type;
         return s;
     }
     stmts[s].var = find_var(name);
@@ -238,9 +254,13 @@ static int parse_repeat(void) {
         }
         int saved_vars = var_count;
         stmts[s].name = name;
-        /* Each element of a collection is a num; of a text, a one-character
-         * text. */
-        stmts[s].var = add_var(name, nodes[stmts[s].value].type == T_TEXT ? T_TEXT : T_NUM, 0);
+        /* Each element of a collection (each key of an atlas) is a num or
+         * a text; each character of a text a one-character text. */
+        Type of = nodes[stmts[s].value].type;
+        Type item = of == T_TEXT ? T_TEXT
+                  : BASE(of) == T_ATLAS ? key_type(of) : elem_type(of);
+        stmts[s].var = add_var(name, item, 0);
+        stmts[s].type = item;                   /* for the code */
         stmts[s].hidden = new_hidden_var();     /* the position */
         ban_slot(stmts[s].var);                 /* mx_walk gets their */
         ban_slot(stmts[s].hidden);              /* addresses          */
@@ -300,6 +320,7 @@ static void hint_other_language(Token start) {
         { "printf", "print" }, { "list", "trail" }, { "dict", "atlas" },
         { "string", "text" }, { "str", "text" }, { "input", "scan" },
         { "float", "dec" }, { "double", "dec" }, { "long", "num(64)" },
+        { "bool", "flag" }, { "boolean", "flag" },
         { NULL, NULL }
     };
     if (peek_at(1).type == TOK_SYMBOL &&
@@ -331,6 +352,7 @@ static int parse_statement(void) {
     int s;
 
     if (is_keyword(start, "num") || is_keyword(start, "dec") ||
+        is_keyword(start, "flag") ||
         is_keyword(start, "array") || is_keyword(start, "trail") ||
         is_keyword(start, "atlas") || is_keyword(start, "text")) {
         s = parse_declare();

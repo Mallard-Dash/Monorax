@@ -30,14 +30,21 @@ static void use_module(int m) {
                           : NULL;
 }
 
-/*   header = "cell" type NAME "(" [ param { "," param } ] ")"
+/*   header = [ "extern" ] "cell" type NAME "(" [ param { "," param } ] ")"
  *   param  = type NAME
  * Read one cell's header into funcs[], then skip its body: the first pass
- * (read_signatures) only collects what each cell takes and returns. */
+ * (read_signatures) only collects what each cell takes and returns. An
+ * extern cell is a C function (from libc): it has no body, and takes and
+ * gives only numbers, flags and texts. */
 static void read_header(void) {
     Function f;
     memset(&f, 0, sizeof f);
+    if (is_keyword(peek(), "extern")) {
+        advance();
+        f.external = 1;
+    }
     expect_keyword("cell");
+    Token type_at = peek();
     f.type = parse_type(&f.bits);
     f.name = expect_type(TOK_NAME, "a name");
     f.module = current_module;
@@ -50,6 +57,13 @@ static void read_header(void) {
     /* Only the program's own main is where it starts. A fetched file may
      * have a cell called main too; it is an ordinary cell there. */
     int is_main = is_text(f.name, "main") && current_module == 0;
+    if (f.external && is_collection(f.type)) {
+        fail(28, "num, flag, dec or text for an extern cell (C has no "
+             "collections)", type_at);
+    }
+    if (f.external && is_main) {
+        fail(17, "a new cell name (main is where the program starts)", f.name);
+    }
     if (is_main && f.type != T_NUM) {
         fail(28, "num as the type of main (its result is the exit code)",
              f.name);
@@ -65,7 +79,12 @@ static void read_header(void) {
                 fail(18, "at most 6 parameters", peek());
             }
             int bits;
+            Token param_at = peek();
             Type type = parse_type(&bits);
+            if (f.external && is_collection(type)) {
+                fail(28, "num, flag, dec or text for an extern cell's "
+                     "parameter (C has no collections)", param_at);
+            }
             Token name = expect_type(TOK_NAME, "a name");
             for (int i = 0; i < f.param_count; i++) {
                 if (same_name(f.params[i], name)) {
@@ -82,6 +101,16 @@ static void read_header(void) {
         }
     }
     expect_symbol(")");
+    if (f.external) {
+        /* No body: the line ends here. */
+        if (peek().type == TOK_SYMBOL && is_text(peek(), "{")) {
+            fail(2, "the end of the line (an extern cell has no body: it "
+                 "is a C function)", peek());
+        }
+        f.body = -1;
+        funcs[func_count++] = f;
+        return;
+    }
 
     /* Skip the body: find the } that matches its {. */
     if (peek().type == TOK_NEWLINE) {
@@ -167,7 +196,7 @@ static void parse_program(void) {
             if (is_keyword(peek(), "fetch")) {
                 fail(30, "fetch at the top of the file, before the first cell", peek());
             }
-            if (!is_keyword(peek(), "cell")) {
+            if (!is_keyword(peek(), "cell") && !is_keyword(peek(), "extern")) {
                 fail(5, "cell or end of file", peek());
             }
             read_header();
@@ -184,7 +213,9 @@ static void parse_program(void) {
         fail(6, "a cell called main", peek());
     }
     for (int i = 0; i < func_count; i++) {
-        parse_function(i);
+        if (!funcs[i].external) {
+            parse_function(i);
+        }
     }
 }
 

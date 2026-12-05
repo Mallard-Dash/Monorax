@@ -50,20 +50,22 @@ split by topic the same way.
 | `compiler/token.h`, `lexer.c` | tokens, and the [lexer](lexer.md) |
 | `compiler/monorax.h` | the types (`Type`, `Expr`, `Stmt`, `Var`, `Function` ...), the shared tables, and every function used by more than one file |
 | `compiler/tables.c` | the tables, token helpers (`peek`, `advance`, `expect_*`), errors (`fail`) |
-| `compiler/types.c` | `parse_type`, type checks (`need_num`, `need_fit`, `need_fit_bits` ...), variables and register counts |
+| `compiler/types.c` | `parse_type`, type checks (`need_num`, `need_fit`, `need_fit_bits`, `need_flag` ...), variables and register counts |
 | `compiler/parse_expr.c` | expressions by precedence, `new_binary`, constant folding (`fold`), `parse_number` |
 | `compiler/parse_call.c` | calls, built-in cells, text functions, `num()` / `dec()` / `text()`, `scan`, lists, `rev`, indexes |
 | `compiler/parse_text.c` | text in quotes and `${...}` with its options |
 | `compiler/parse_stmt.c` | statements, blocks, `if`, declarations, assignments, `repeat` |
 | `compiler/program.c` | reading files and `fetch`, the two passes, registers per cell, `main()` |
 | `compiler/gen_util.c` | stack slots and registers, number conversions, runtime calls, collection helpers |
-| `compiler/gen_math.c` | operands, conditions (`gen_branch`), division, `num(64)` and `dec` operators |
-| `compiler/gen_expr.c` | `gen_expr`, calls (`gen_call`), text (`gen_text`) |
+| `compiler/gen_math.c` | operands, conditions (`gen_branch`), division, bitwise operators and shifts (`gen_bitwise`), runtime-error helpers, `num(64)` and `dec` operators |
+| `compiler/gen_expr.c` | `gen_expr`, text (`gen_text`), text functions |
+| `compiler/gen_call.c` | calls to cells (`gen_call`) and to C functions (`gen_extern_call`), the collection built-ins and `menu` (`gen_builtin`) |
 | `compiler/gen_loops.c` | `repeat` loops (`gen_repeat`, `gen_each`) |
 | `compiler/gen_stmt.c` | `gen_stmt`, blocks, a cell's start and end, `generate()` |
 | `compiler/tree.c` | the tree printout |
 | `runtime/runtime.h` | `MxColl` and every `mx_*` function the generated code calls |
 | `runtime/errors.c`, `collections.c`, `text.c`, `textfn.c`, `io.c` | runtime errors; array, trail and atlas; text; the text functions; print and scan |
+| `runtime/colltext.c`, `menu.c` | collections with texts in them, `split` and `join`; the built-in `menu` |
 
 ## What it accepts
 
@@ -73,10 +75,15 @@ The grammar so far, one rule per parse function:
 program    = NEWLINE* { "fetch" NAME NEWLINE NEWLINE* }
              function { NEWLINE* function } NEWLINE* EOF
 function   = "cell" type NAME "(" [ param { "," param } ] ")" block
+           | "extern" "cell" type NAME "(" [ param { "," param } ] ")"
+                                     (a C function: no body)
 param      = type NAME
 block      = "{" NEWLINE* statement* "}"
 type       = "num" [ "(" NUMBER ")" ]     (8, 16, 32 or 64; num is num(32))
-           | "dec" | "array" | "trail" | "atlas" | "text"
+           | "flag" | "dec" | "text"
+           | ( "array" | "trail" ) [ "(" element ")" ]
+           | "atlas" [ "(" element ":" element ")" ]   (key: value)
+element    = "num" | "text"
 statement  = ( "return" expr
              | type NAME [ "=" expr ]      (declare a new variable; without
                                             a value it is 0, 0.0, "" or [])
@@ -99,10 +106,14 @@ repeat     = "repeat" NAME "in" expr "->" expr [ "by" expr ] block
 
 expr       = and { "||" and }
 and        = compare { "&&" compare }
-compare    = sum [ ("==" | "!=" | "<" | ">" | "<=" | ">=") sum ]
+compare    = bit_or [ ("==" | "!=" | "<" | ">" | "<=" | ">=") bit_or ]
+bit_or     = bit_xor { "|" bit_xor }
+bit_xor    = bit_and { "^" bit_and }
+bit_and    = shift { "&" shift }
+shift      = sum { ("<<" | ">>") sum }
 sum        = product { ("+" | "-") product }
 product    = unary { ("*" | "/" | "%") unary }
-unary      = ("-" | "!") unary | power
+unary      = ("-" | "!" | "~") unary | power
 power      = primary [ "**" unary ]
 primary    = NUMBER | STRING | call | scan | NAME | rev | list
            | NAME "[" expr "]"                 (an element or a character)
@@ -111,7 +122,7 @@ primary    = NUMBER | STRING | call | scan | NAME | rev | list
 call       = [ NAME "." ] NAME "(" [ expr { "," expr } ] ")"
                                      (also push, pull, len, has, the text
                                       functions upper, find, replace ...,
-                                      num(x), dec(x) and text(x); NAME "." is a
+                                      num(x), dec(x), flag(x) and text(x); NAME "." is a
                                       fetched file: math.abs(x))
 scan       = "scan" "(" [ expr "," ] NAME ")"       (prompt, then the variable)
 rev        = "rev" "[" NAME "]"
@@ -151,6 +162,12 @@ On top of that grammar:
   a number written in the code must fit that num's width
   (`num(8) x = 300` is `ERROR 4`); a value computed while the program
   runs wraps around instead. Leading zeros don't count, so `0042` is fine.
+- A `flag` is a num that is `0` or `1` (width 1). It only takes values
+  that are always 0 or 1: `0`, `1`, a comparison, `&&`, `||`, `!`, a flag
+  variable or a cell that gives one, `has`, `startswith`, `endswith`, the
+  `is...` text functions, `scan(...)`, `&` `|` `^` of two of those, or
+  `flag(x)` (which is `x != 0`). Another number written in the code is
+  `ERROR 4`; any other value is `ERROR 28`. `scan` can't read into a flag.
 - After `num`, a `(` only starts a size when a number follows it. So in
   `cell num () {` the parser reports the missing name (`ERROR 2`) instead
   of complaining about the size.
@@ -262,9 +279,9 @@ on stderr in the same style:
 |---|---|---|---|
 | 1 | parser | A specific keyword or symbol was missing | `Expected }, Got end of file` |
 | 2 | parser | A token of the wrong kind (name, number, newline) | `Expected a name, Got 5` |
-| 3 | parser | The size in `num(...)` was not 8, 16, 32 or 64, or `dec` was given one | `Expected 8, 16, 32 or 64 bits, Got 12` |
-| 4 | parser | A number too big for its num (64 bits for a number alone) | `Expected a number that fits in num(8) (-128 to 127), Got 300` |
-| 5 | parser | Something other than a `cell` at the top level | `Expected cell or end of file, Got num` |
+| 3 | parser | The size in `num(...)` was not 8, 16, 32 or 64, or `dec` or `flag` was given one | `Expected 8, 16, 32 or 64 bits, Got 12` |
+| 4 | parser | A number too big for its num (64 bits for a number alone), not 0 or 1 for a flag, or a negative shift count | `Expected a number that fits in num(8) (-128 to 127), Got 300` |
+| 5 | parser | Something other than a `cell` or `extern cell` at the top level | `Expected cell or end of file, Got num` |
 | 6 | parser | No `cell` called `main` | `Expected a cell called main, Got end of file` |
 | 7 | — | No longer used (there was a limit of 64 statements per `cell`) | |
 | 8 | lexer | A character Monorax doesn't know | `Expected a valid character, Got ;` |
@@ -294,7 +311,7 @@ on stderr in the same style:
 Runtime errors (while the program runs) have no number. They are printed
 on stderr as `[RUNTIME ERROR - <what> on ln <n>]`, after everything printed
 so far, and the program stops with exit code `1`: division by zero (also
-of a `dec`), `num(t)` or `dec(t)` of a text that isn't a number, an
+of a `dec`), a shift by a negative number, `num(t)` or `dec(t)` of a text that isn't a number, an
 index outside an array or trail, pulling from an empty trail, and a
 negative array size.
 
@@ -502,7 +519,12 @@ GNU assembler's AT&T syntax; `gcc` recognises it.)
 Every variable, expression node and cell has a `Type`: `T_NUM`,
 `T_NUM64`, `T_DEC`, `T_ARRAY`, `T_TRAIL`, `T_ATLAS` or `T_TEXT`, plus three
 kinds for a `[...]` whose collection isn't known yet (`[1, 2]`, `[1: 2]`,
-`[]`). A `num(8)`, `num(16)` and `num(32)` are all `T_NUM`: the width is
+`[]`). What a collection (or `[...]`) holds is added to its type as two
+flags, `TEXT_VALUES` (its elements, or an atlas's values, are texts) and
+`TEXT_KEYS` (an atlas's keys are texts); `BASE(t)` takes them off, and
+`elem_type()` / `key_type()` read them. They have the numbers of the
+runtime's `MX_TEXT_VALUES` / `MX_TEXT_KEYS`, so the type still goes to
+`mx_new` as it is. A `num(8)`, `num(16)` and `num(32)` are all `T_NUM`: the width is
 kept next to the type (`Var.bits`, `Stmt.bits`), since it only matters
 when a value is stored. `T_ARRAY` to
 `T_TEXT` have the same numbers as the runtime's `MX_ARRAY` to `MX_TEXT`. The parse functions check types
@@ -525,9 +547,21 @@ everything a collection does: `mx_new`, `mx_get`, `mx_set`, `mx_push`,
 more. Like any call, these need `%rsp` to be a multiple of 16, so
 `gen_runtime_call()` lines it up the same way `gen_call()` does.
 
-- An `array` or `trail` is an `int` array that doubles in size when full.
+- An `array` or `trail` is an array of 64-bit places that doubles in size
+  when full. A place holds a num, or for a `trail(text)` the address of a
+  text that belongs to the collection (NULL is `""`, so `array(text) a[n]`
+  costs nothing up front). Freeing or copying the collection frees or
+  copies its texts.
+- Collections with texts use their own runtime functions
+  (`runtime/colltext.c`: `mx_get_any`, `mx_set_any`, `mx_push_any` ...),
+  which take a key or value as a 64-bit number or text address, plus a
+  flag saying whether a text is temporary (then the collection takes it
+  over instead of copying it). A text read from a collection is always a
+  new text for the caller. Collections of nums keep calling `mx_get`,
+  `mx_set` ..., so their code is the same as before.
 - An `atlas` keeps keys and values in two arrays, in the order the keys
-  were added, plus a hash table (open addressing) from key to position, so
+  were added, plus a hash table (open addressing) from key to position
+  (a text key is hashed and compared by its characters), so
   finding a key is fast however many there are. `pull(a, k)` doesn't move
   the later keys: it marks the key's place as removed, so removing is fast
   too. The removed places are cleared out when the hash table is rebuilt.
@@ -573,9 +607,13 @@ precedence.
 | `\|\|` | or: `1` if either side isn't `0`, else `0` | left to right |
 | `&&` | and: `1` if both sides aren't `0`, else `0` | left to right |
 | `==` `!=` `<` `>` `<=` `>=` | comparison: `1` if true, `0` if false | only one per side of `&&` / `\|\|` |
+| `\|` | bitwise or | left to right |
+| `^` | bitwise xor | left to right |
+| `&` | bitwise and | left to right |
+| `<<` `>>` | shift left, shift right (keeping the sign) | left to right |
 | `+` `-` | add, subtract | left to right: `10 - 3 - 2` is `5` |
 | `*` `/` `%` | multiply, divide, remainder | left to right: `100 / 10 / 2` is `5` |
-| `-` `!` (in front) | negate; "not" (`!0` is `1`, `!x` is `0` for any other `x`) | |
+| `-` `!` `~` (in front) | negate; "not" (`!0` is `1`, `!x` is `0` for any other `x`); flip every bit | |
 | `**` | power | right to left: `2 ** 3 ** 2` is `2 ** 9` |
 
 `**` binds tighter than a `-` in front of it, as in maths and Python:
@@ -622,6 +660,15 @@ How the math behaves:
   `1`.
 - With a `dec`, `%` is C's `fmod` (the sign of the left side, like for
   nums) and `**` is C's `pow`, so programs are linked with `-lm`.
+- The bitwise operators `& | ^ << >> ~` take whole numbers only (a `dec`
+  or text is `ERROR 28`). They bind tighter than comparisons, as in Python
+  and unlike C: `x & 1 == 0` is `(x & 1) == 0`.
+- Shifts wrap like everything else: shifting by the width (32, or 64 for a
+  `num(64)`) or more gives `0` for `<<` and `0` or `-1` for `>>`. The CPU
+  only looks at the lowest 5 or 6 bits of a shift count, so `gen_bitwise()`
+  checks bigger counts itself. A negative count is a runtime error
+  (`.Lmx_shift_negative`, like `.Lmx_div_zero`), or `ERROR 4` when it is
+  written in the code.
 
 ### How the assembly works
 
@@ -659,6 +706,16 @@ cell num f(num x, num y) {       movq %rbx, -24(%rbp)   ## save the caller's
 ```
 
 `**` is a small loop (square-and-multiply) with labels named `.Lpow_*_N`.
+
+A call to an `extern cell` (`gen_extern_call()`) follows C's own rules
+instead (the System V x86-64 convention): each argument is computed and
+pushed, a text as its C string (`mx_text_chars`); then whole numbers go
+into `%rdi`, `%rsi`, `%rdx`, `%rcx`, `%r8`, `%r9` in order and decs into
+`%xmm0` ... `%xmm7`, `%al` gets the number of `%xmm` registers used (for
+variadic functions like `printf`), and the call goes to the C name through
+the PLT. A `dec` comes back in `%xmm0`, a `flag` is turned into 0 or 1, a
+text result is copied with `mx_text_from_c`, and texts made only for the
+call are freed after it.
 
 ### Making the code fast
 
@@ -743,8 +800,8 @@ Helpers that walk through `tokens[]`:
 
 ## Known limitations
 
-- Collections hold `num`s only, and atlas keys are `num`s. No
-  collections inside collections. At most 6 parameters per cell.
+- Collections hold `num`s or texts, and atlas keys are `num`s or texts.
+  No collections inside collections. At most 6 parameters per cell.
 - A collection passed to a cell must be a variable; `f([1, 2])` or
   `f(g())` is an error. Store it in a variable first.
 - No variables shared between cells (no globals).
@@ -756,9 +813,8 @@ Helpers that walk through `tokens[]`:
   No shortcuts like `x += 1` (`+=` isn't a token).
 - A runtime error in a fetched file gives the line in that file, but not
   the file's name.
-- No collections of text, and no `sym` (character) type: `t[i]` gives a
-  one-character text.
-- Collections hold `num(32)`s: no collections of `dec`s or `num(64)`s.
+- No `sym` (character) type: `t[i]` of a text gives a one-character text.
+- Collections hold `num(32)`s or texts: no collections of `dec`s or `num(64)`s.
   `num(t)` reads a `num(32)`; `scan` can read into a `num(64)`.
 - No exponents in numbers written in the code (`1e9`), though `dec(t)` and
   `scan` read them.
@@ -767,15 +823,15 @@ Helpers that walk through `tokens[]`:
 
 ## Suggested next steps
 
-1. Global variables and constants, so a fetched file can keep state and
-   offer values like `math.PI`; with a clock, a `random` library. Show the
-   file's name in runtime errors from fetched files.
-2. Bitwise operators (`&`, `|`, `^`, `<<`, `>>`), which fit the binary
-   display options (and help `random`).
-3. More for text: collections of text, with `split` and `join`. Then
-   perhaps `sym`, a separate character type with `'a'` literals (today a
+1. Files: reading and writing text files, for example a file's lines as
+   a `trail(text)`, now that collections of text exist.
+2. Global variables and constants, so a fetched file can keep state and
+   offer values like `math.PI`; with a clock, a `random` library (the
+   bitwise operators help there). Show the file's name in runtime errors
+   from fetched files.
+3. `sym`, a separate character type with `'a'` literals (today a
    character is a one-character text, as in Python).
-4. `bin` (true/false) and `route` (switch).
+4. `route` (switch).
 5. More control over memory: `free x` to free a value early, `keep` for a
    value that is never freed automatically, `mass(x)` for a value's size,
    and an `@memory trace` setting that prints every allocation.

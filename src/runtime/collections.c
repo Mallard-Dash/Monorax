@@ -1,12 +1,14 @@
 /* collections.c: array, trail and atlas.
  *
  * Making, growing, copying and freeing collections, the atlas hash table,
- * reading and changing elements (t[i], push, pull, has), and walking
- * through one in repeat x in t. */
+ * reading and changing elements of collections of nums (t[i], push, pull,
+ * has), and walking through one in repeat x in t. Collections with texts
+ * in them use the same table; their own functions are in colltext.c. */
 
 #include "runtime.h"
 
 static const char *kind_name(int kind) {
+    kind &= MX_KIND_MASK;
     return kind == MX_ARRAY ? "array" : kind == MX_TRAIL ? "trail"
          : kind == MX_ATLAS ? "atlas" : "text";
 }
@@ -24,7 +26,7 @@ int is_dead(MxColl *c, int i) {
 
 /* Make sure there is room for at least `need` elements. The size doubles,
  * counted in a long long so it can't wrap around, and stops at INT_MAX. */
-static void reserve(MxColl *c, int need) {
+void reserve(MxColl *c, int need) {
     if (need <= c->cap) {
         return;
     }
@@ -35,30 +37,33 @@ static void reserve(MxColl *c, int need) {
     if (cap > INT_MAX) {
         cap = INT_MAX;
     }
-    c->values = checked(realloc(c->values, sizeof(int) * (size_t)cap));
+    c->values = checked(realloc(c->values, sizeof(long long) * (size_t)cap));
     if (c->kind == MX_ATLAS) {
-        c->keys = checked(realloc(c->keys, sizeof(int) * (size_t)cap));
+        c->keys = checked(realloc(c->keys, sizeof(long long) * (size_t)cap));
         c->dead = checked(realloc(c->dead, (size_t)cap));
     }
     c->cap = (int)cap;
 }
 
-/* A new collection of `len` zeros (len must be 0 for an atlas). calloc
- * gives zeros without touching the memory, so a big array is quick to
- * make. */
+/* A new collection of `len` zeros (len must be 0 for an atlas), or of
+ * `len` empty texts (NULL is ""). calloc gives zeros without touching the
+ * memory, so a big array is quick to make. kind may have MX_TEXT_VALUES
+ * and MX_TEXT_KEYS added. */
 MxColl *mx_new(int kind, int len, int line) {
     if (len < 0) {
         runtime_error(line, "an %s can't have a negative size (%d)",
                       kind_name(kind), len);
     }
     MxColl *c = checked(calloc(1, sizeof *c));
-    c->kind = kind;
-    if (kind == MX_TEXT) {
+    c->kind = kind & MX_KIND_MASK;
+    c->text_values = (kind & MX_TEXT_VALUES) != 0;
+    c->text_keys = (kind & MX_TEXT_KEYS) != 0;
+    if (c->kind == MX_TEXT) {
         c->chars = checked(calloc(1, 1));       /* "" */
         return c;
     }
     if (len > 0) {
-        c->values = checked(calloc((size_t)len, sizeof(int)));
+        c->values = checked(calloc((size_t)len, sizeof(long long)));
         c->cap = len;
     }
     c->len = len;
@@ -69,6 +74,20 @@ void mx_free(MxColl *c) {
     if (c == NULL) {
         return;
     }
+    if (c->text_values || c->text_keys) {
+        int n = places(c);
+        for (int i = 0; i < n; i++) {
+            if (is_dead(c, i)) {
+                continue;               /* freed when it was pulled */
+            }
+            if (c->text_values) {
+                mx_free((MxColl *)c->values[i]);
+            }
+            if (c->text_keys) {
+                mx_free((MxColl *)c->keys[i]);
+            }
+        }
+    }
     free(c->values);
     free(c->keys);
     free(c->dead);
@@ -77,14 +96,38 @@ void mx_free(MxColl *c) {
     free(c);
 }
 
+/* A text of the collection's own: a copy of t (NULL stays NULL, "" too). */
+MxColl *own_text(MxColl *t) {
+    return t == NULL ? NULL : text_make(t->chars, t->len);
+}
+
 /* ---------- the atlas hash table ---------- */
 
-static unsigned hash(int key) {
-    unsigned h = (unsigned)key;
+static unsigned hash(MxColl *c, long long key) {
+    if (c->text_keys) {
+        /* FNV-1a over the characters; NULL is "". */
+        MxColl *t = (MxColl *)key;
+        unsigned h = 2166136261u;
+        for (int i = 0; t != NULL && i < t->len; i++) {
+            h = (h ^ (unsigned char)t->chars[i]) * 16777619u;
+        }
+        return h;
+    }
+    unsigned h = (unsigned)(int)key;
     h ^= h >> 16;
     h *= 0x45d9f3bu;
     h ^= h >> 16;
     return h;
+}
+
+/* Are two keys the same? Texts are compared by their characters. */
+static int same_key(MxColl *c, long long a, long long b) {
+    if (!c->text_keys) {
+        return (int)a == (int)b;
+    }
+    MxColl *x = (MxColl *)a, *y = (MxColl *)b;
+    int lx = x != NULL ? x->len : 0, ly = y != NULL ? y->len : 0;
+    return lx == ly && (lx == 0 || memcmp(x->chars, y->chars, (size_t)lx) == 0);
 }
 
 /* Build the hash table again from keys[]: when it gets too full. When no
@@ -116,7 +159,7 @@ static void rebuild(MxColl *c) {
         if (c->dead[i]) {
             continue;
         }
-        unsigned s = hash(c->keys[i]) & (unsigned)(count - 1);
+        unsigned s = hash(c, c->keys[i]) & (unsigned)(count - 1);
         while (c->slots[s] != 0) {
             s = (s + 1) & (unsigned)(count - 1);
         }
@@ -126,15 +169,15 @@ static void rebuild(MxColl *c) {
 }
 
 /* The slot that holds key, or -1 if it isn't there. */
-static int find_slot(MxColl *c, int key) {
+int find_slot(MxColl *c, long long key) {
     if (c->slot_count == 0) {
         return -1;
     }
     unsigned mask = (unsigned)(c->slot_count - 1);
-    unsigned s = hash(key) & mask;
+    unsigned s = hash(c, key) & mask;
     while (c->slots[s] != 0) {
         int i = c->slots[s] - 1;
-        if (i >= 0 && c->keys[i] == key) {
+        if (i >= 0 && same_key(c, c->keys[i], key)) {
             return (int)s;
         }
         s = (s + 1) & mask;
@@ -143,14 +186,22 @@ static int find_slot(MxColl *c, int key) {
 }
 
 /* The position of key in keys[], or -1 if it isn't there. */
-static int find_key(MxColl *c, int key) {
+int find_key(MxColl *c, long long key) {
     int s = find_slot(c, key);
     return s < 0 ? -1 : c->slots[s] - 1;
 }
 
-static void put(MxColl *c, int key, int value) {
+/* a[key] = value. The atlas takes over a text key and a text value (they
+ * must be its own: copies, or temporary texts nobody else uses). */
+void put(MxColl *c, long long key, long long value) {
     int i = find_key(c, key);
     if (i >= 0) {
+        if (c->text_keys) {
+            mx_free((MxColl *)key);         /* it has this key already */
+        }
+        if (c->text_values) {
+            mx_free((MxColl *)c->values[i]);
+        }
         c->values[i] = value;
         return;
     }
@@ -168,7 +219,7 @@ static void put(MxColl *c, int key, int value) {
         return;
     }
     unsigned mask = (unsigned)(c->slot_count - 1);
-    unsigned s = hash(key) & mask;
+    unsigned s = hash(c, key) & mask;
     while (c->slots[s] > 0) {   /* a pulled key's slot (-1) can be reused */
         s = (s + 1) & mask;
     }
@@ -182,9 +233,11 @@ static void put(MxColl *c, int key, int value) {
 
 /* A copy of src as a collection of `kind`: an array can become a trail
  * and the other way round. With reversed, the elements are in the
- * opposite order. */
+ * opposite order. Texts in it are copied too. */
 MxColl *mx_copy(MxColl *src, int kind, int reversed) {
     MxColl *c = mx_new(kind, 0, 0);
+    c->text_values = src->text_values;
+    c->text_keys = c->kind == MX_ATLAS && src->kind == MX_ATLAS && src->text_keys;
     int n = places(src);
     if (kind != MX_ATLAS) {
         reserve(c, src->len);
@@ -194,11 +247,18 @@ MxColl *mx_copy(MxColl *src, int kind, int reversed) {
         if (is_dead(src, from)) {
             continue;
         }
-        if (kind == MX_ATLAS) {
-            put(c, src->kind == MX_ATLAS ? src->keys[from] : from,
-                src->values[from]);
+        long long value = src->values[from];
+        if (src->text_values) {
+            value = (long long)own_text((MxColl *)value);
+        }
+        if (c->kind == MX_ATLAS) {
+            long long key = src->kind == MX_ATLAS ? src->keys[from] : from;
+            if (c->text_keys) {
+                key = (long long)own_text((MxColl *)key);
+            }
+            put(c, key, value);
         } else {
-            c->values[c->len++] = src->values[from];
+            c->values[c->len++] = value;
         }
     }
     return c;
@@ -211,11 +271,15 @@ void mx_assign(MxColl *dst, MxColl *src) {
         return;
     }
     MxColl *copy = mx_copy(src, dst->kind, 0);
-    free(dst->values);
-    free(dst->keys);
-    free(dst->dead);
-    free(dst->slots);
+    /* dst's own elements go: free them as mx_free would, keeping dst. */
+    MxColl old = *dst;
+    old.chars = NULL;
+    MxColl *gone = checked(malloc(sizeof *gone));
+    *gone = old;
+    mx_free(gone);
     copy->kind = dst->kind;
+    copy->text_values = dst->text_values;   /* src may be an empty [] */
+    copy->text_keys = dst->text_keys;
     copy->walking = dst->walking;   /* loops going through dst go on */
     *dst = *copy;
     free(copy);
@@ -231,8 +295,15 @@ void mx_assign_free(MxColl *dst, MxColl *src) {
 /* A cell's result or a [...] becomes an array or a trail: they are stored
  * the same way, so only the label changes. */
 MxColl *mx_take(MxColl *c, int kind) {
-    if (kind != MX_ATLAS && c->kind != MX_ATLAS) {
-        c->kind = kind;
+    if ((kind & MX_KIND_MASK) != MX_ATLAS && c->kind != MX_ATLAS) {
+        c->kind = kind & MX_KIND_MASK;
+    }
+    /* An empty [] gets the kind of texts it will hold. */
+    if (kind & MX_TEXT_VALUES) {
+        c->text_values = 1;
+    }
+    if (kind & MX_TEXT_KEYS) {
+        c->text_keys = 1;
     }
     return c;
 }
@@ -243,7 +314,7 @@ int mx_len(MxColl *c) {
     return c->len;
 }
 
-static void check_index(MxColl *c, int i, int line) {
+void check_index(MxColl *c, int i, int line) {
     if (i < 0 || i >= c->len) {
         if (c->len == 0) {
             runtime_error(line, "index %d is outside the %s (it is empty)",
@@ -258,10 +329,10 @@ static void check_index(MxColl *c, int i, int line) {
 int mx_get(MxColl *c, int i, int line) {
     if (c->kind == MX_ATLAS) {
         int at = find_key(c, i);
-        return at < 0 ? 0 : c->values[at];
+        return at < 0 ? 0 : (int)c->values[at];
     }
     check_index(c, i, line);
-    return c->values[i];
+    return (int)c->values[i];
 }
 
 /* c[i] = value. For an atlas this adds the key if it is new. */
@@ -289,7 +360,23 @@ int mx_pull(MxColl *c, int line) {
     if (c->len == 0) {
         runtime_error(line, "can't pull from an empty trail");
     }
-    return c->values[--c->len];
+    return (int)c->values[--c->len];
+}
+
+/* Take the key at place `at` (found in hash slot `slot`) out of an atlas:
+ * its place is marked dead, its text key (if any) freed. Its value is
+ * left for the caller. */
+void remove_key(MxColl *c, int at, int slot) {
+    if (c->text_keys) {
+        mx_free((MxColl *)c->keys[at]);
+        c->keys[at] = 0;
+    }
+    c->dead[at] = 1;
+    c->slots[slot] = -1;
+    c->len--;
+    if (c->walking == 0 && c->used > 16 && c->used - c->len > c->len) {
+        rebuild(c);
+    }
 }
 
 /* pull(c, key): remove a key from an atlas and give its value (0 if it
@@ -302,13 +389,8 @@ int mx_pull_key(MxColl *c, int key) {
         return 0;
     }
     int at = c->slots[s] - 1;
-    int value = c->values[at];
-    c->dead[at] = 1;
-    c->slots[s] = -1;
-    c->len--;
-    if (c->walking == 0 && c->used > 16 && c->used - c->len > c->len) {
-        rebuild(c);
-    }
+    int value = (int)c->values[at];
+    remove_key(c, at, s);
     return value;
 }
 
@@ -318,7 +400,7 @@ int mx_has(MxColl *c, int x) {
         return find_key(c, x) >= 0;
     }
     for (int i = 0; i < c->len; i++) {
-        if (c->values[i] == x) {
+        if ((int)c->values[i] == x) {
             return 1;
         }
     }
@@ -356,7 +438,7 @@ int mx_walk(MxColl *c, int *pos, int *item, int reversed) {
         if (*pos >= n) {
             return 0;
         }
-        *item = c->kind == MX_ATLAS ? c->keys[*pos] : c->values[*pos];
+        *item = (int)(c->kind == MX_ATLAS ? c->keys[*pos] : c->values[*pos]);
         (*pos)++;
     } else {
         if (*pos >= n) {
@@ -368,7 +450,7 @@ int mx_walk(MxColl *c, int *pos, int *item, int reversed) {
         if (*pos < 0) {
             return 0;
         }
-        *item = c->kind == MX_ATLAS ? c->keys[*pos] : c->values[*pos];
+        *item = (int)(c->kind == MX_ATLAS ? c->keys[*pos] : c->values[*pos]);
         (*pos)--;
     }
     return 1;
