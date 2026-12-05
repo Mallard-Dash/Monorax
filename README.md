@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="media/monorax-flat.svg" alt="Monorax logo" width="300">
+</p>
+
 # Monorax
 
 Monorax is a small compiled programming language. Its programs use a
@@ -91,6 +95,7 @@ src/runtime/      The runtime library linked into every program
 lib/              The standard library (.mx files programs can fetch)
 docs/             Documentation
 editors/vscode/   Editor extension for .mx files
+media/            The Monorax logo
 ```
 
 ## License
