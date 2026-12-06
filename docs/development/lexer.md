@@ -1,8 +1,9 @@
-# The Monorax Lexer
+# Lexer
 
-Source: [`src/compiler/lexer.c`](../src/compiler/lexer.c)
+Source: [`src/compiler/lexer.c`](../../src/compiler/lexer.c)
 
-The lexer is the first stage of the compiler. It reads Monorax source text and
+The lexer is the first stage of the compiler (see
+[The compiler pipeline](../concepts/compiler.md)). It reads Monorax source text and
 splits it into **tokens**, the smallest meaningful pieces such as keywords,
 names, numbers and symbols. It stores them in an array of `Token`s that the
 [parser](parser.md) reads. Built on its own (see below) it prints them instead.
@@ -16,25 +17,25 @@ mkdir -p build
 
 # The parser (uses the lexer through token.h)
 gcc -Wall -Wextra -o build/parser src/compiler/*.c
-build/parser main.mx
+build/parser program.mx
 
 # The lexer on its own: prints one line per token
 gcc -Wall -Wextra -DLEXER_MAIN -o build/lexer src/compiler/lexer.c
-build/lexer main.mx
+build/lexer program.mx
 ```
 
 `lex()` stores its tokens in a `Token` array (see
-[`token.h`](../src/compiler/token.h)) and ends it with an `EOF` token. The
+[`token.h`](../../src/compiler/token.h)) and ends it with an `EOF` token. The
 `main` that prints them is only compiled in with `-DLEXER_MAIN`.
 
 The lexer takes exactly one argument: the path to a Monorax source file
 (`.mx`). It reads the whole file into memory and tokenizes it.
 
-Example input, `main.mx`:
+Example input:
 
 ```
-cell num(32) main() {
-    return 42   ## the exit code
+cell num(32) main{
+    return 42 ## the program's exit code
 }
 ```
 
@@ -47,15 +48,12 @@ SYMBOL   (
 NUMBER   32
 SYMBOL   )
 NAME     main
-SYMBOL   (
-SYMBOL   )
 SYMBOL   {
 KEYWORD  return
 NUMBER   42
 NEWLINE
 SYMBOL   }
 NEWLINE
-EOF
 ```
 
 The comment produces no output. The two `NEWLINE` tokens mark where the
@@ -74,7 +72,7 @@ The comment produces no output. The two `NEWLINE` tokens mark where the
 | Text without a closing `"` on its line | `[ERROR 21 - Expected " to close the text, Got end of line on ln <n>]` | `1` |
 
 Error codes 8, 9 and 21 belong to the lexer, the others to the parser. See
-[parser.md](parser.md#error-codes) for the full list.
+[Errors](../reference/errors.md) for the full list.
 
 ## Token kinds
 
@@ -89,7 +87,7 @@ Error codes 8, 9 and 21 belong to the lexer, the others to the parser. See
 | End of file | `EOF` | `EOF` |
 
 Every token is stored as a `Token` (see
-[`token.h`](../src/compiler/token.h)): its kind (`TOK_KEYWORD`, `TOK_NAME`,
+[`token.h`](../../src/compiler/token.h)): its kind (`TOK_KEYWORD`, `TOK_NAME`,
 `TOK_NUMBER`, `TOK_SYMBOL`, `TOK_STRING`, `TOK_NEWLINE` or `TOK_EOF`), a pointer to where it
 starts in the source text, its length and its line number. The text is not
 copied, so the source buffer must stay alive while the tokens are in use. The
@@ -202,8 +200,8 @@ Change the language there and leave "THE MACHINERY" below it alone.
 | `ENDING_SYMBOLS` | Symbols after which a line break ends a statement | Remove `}` to let a statement continue after a block |
 | `OPEN_BRACKETS` / `CLOSE_BRACKETS` | Brackets inside which line breaks are ignored | Add `{` / `}` (but then blocks lose their line endings) |
 
-Keep `KEYWORDS[]` in step with the keyword table in
-[language.md](language.md).
+Keep `KEYWORDS[]` in step with the keyword table in the
+[Language specification](../reference/language.md#keywords).
 
 ## Known limitations
 

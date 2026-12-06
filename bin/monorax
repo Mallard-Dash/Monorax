@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # monorax: compile a Monorax program into a runnable program in one step.
 #
-#   monorax [-v] [--check-memory] [--] <program.mx> [output]
+#   monorax [-v] [--stats] [--check-memory] [--] <program.mx> [output]
 #
-#   -v        verbose: show each step, the syntax tree and the commands run
+#   -v        verbose: show each step, the syntax tree and the commands run,
+#             and end with a summary (times, memory, size)
+#   --stats   show the summary, then run the program and show what it
+#             used: run time, peak memory, collections and texts made
+#             and freed. monorax then exits with the program's exit code
 #   --check-memory
 #             build the program with AddressSanitizer: when it runs, it
 #             reports memory that is never freed, freed twice, or used
@@ -19,11 +23,12 @@
 set -euo pipefail
 
 usage() {
-    echo "usage: monorax [-v] [--check-memory] [--] <program.mx> [output]" >&2
+    echo "usage: monorax [-v] [--stats] [--check-memory] [--] <program.mx> [output]" >&2
     exit 1
 }
 
 verbose=0
+stats=0
 check_memory=0
 args=()
 options_done=0
@@ -35,6 +40,7 @@ for arg in "$@"; do
     case "$arg" in
         --)       options_done=1 ;;     # what follows is a file name
         -v)       verbose=1 ;;
+        --stats)  stats=1 ;;
         --check-memory) check_memory=1 ;;
         -h|--help) usage ;;
         -*)       echo "monorax: unknown option $arg" >&2; usage ;;
@@ -46,6 +52,10 @@ done
 input="${args[0]}"
 output="${args[1]:-$(basename -- "${input%.mx}")}"
 
+# The summary is shown with -v and with --stats.
+summary=0
+if [ "$verbose" = 1 ] || [ "$stats" = 1 ]; then summary=1; fi
+
 say() { if [ "$verbose" = 1 ]; then echo "monorax: $*"; fi; }
 
 # Run a command; in verbose mode, show it first.
@@ -53,6 +63,16 @@ run() {
     if [ "$verbose" = 1 ]; then echo "  \$ $*"; fi
     "$@"
 }
+
+# The time now in microseconds, into variable $1.
+clock() {
+    if [ -n "${EPOCHREALTIME:-}" ]; then
+        printf -v "$1" '%s' "${EPOCHREALTIME/[.,]/}"
+    else
+        printf -v "$1" '%s' "$(date +%s%6N)"
+    fi
+}
+clock started
 
 if [ ! -f "$input" ]; then
     echo "monorax: can't find $input" >&2
@@ -77,6 +97,8 @@ outdated() {
     [ ! -f "$1" ] || [ -n "$(find "$2" -type f -newer "$1" -print -quit)" ]
 }
 
+rebuilt=0   # the total time then includes building monorax itself
+
 # 1. Build the compiler (src/compiler/) if it is missing or older than its
 #    source. It is built under another name and then moved into place, so
 #    a build that fails or is interrupted never leaves half a compiler.
@@ -84,6 +106,7 @@ if outdated "$compiler" "$src/compiler"; then
     say "building the compiler"
     run gcc -Wall -Wextra -o "$compiler.new" "$src"/compiler/*.c
     mv -f "$compiler.new" "$compiler"
+    rebuilt=1
 else
     say "compiler is up to date ($compiler)"
 fi
@@ -103,6 +126,17 @@ if outdated "$runtime" "$src/runtime"; then
     run ld -r -o "$runtime.new" "$objects"/*.o
     rm -rf "$objects"
     mv -f "$runtime.new" "$runtime"
+    rebuilt=1
+fi
+
+# The summary times the steps with build/measure (src/tools/measure.c),
+# which also reports the peak memory a command used.
+measure="$build/measure"
+if [ "$summary" = 1 ] && outdated "$measure" "$src/tools"; then
+    say "building the measuring tool"
+    run gcc -Wall -Wextra -O2 -o "$measure.new" "$src/tools/measure.c"
+    mv -f "$measure.new" "$measure"
+    rebuilt=1
 fi
 
 # The assembly goes in a temporary folder that is removed at the end.
@@ -110,30 +144,234 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 asm="$tmp/$(basename -- "${input%.mx}").s"
 
+# Run a step, timed by build/measure when there is a summary: its
+# numbers go in $tmp/<name>.time (see measure.c).
+step() {
+    local name="$1"
+    shift
+    if [ "$verbose" = 1 ]; then echo "  \$ $*"; fi
+    if [ "$summary" = 1 ]; then
+        "$measure" "$tmp/$name.time" "$@"
+    else
+        "$@"
+    fi
+}
+
+shown=0     # µs spent showing the tree and assembly: not part of the total
+
 # 2. Monorax -> assembly. Errors from the compiler are printed as they are.
 if [ "$verbose" = 1 ]; then
+    clock t0
     say "syntax tree of $input:"
     "$compiler" "$input" | sed 's/^/    /'
+    clock t1
+    shown=$((shown + t1 - t0))
 fi
 say "generating assembly"
-run "$compiler" "$input" -o "$asm"
+step compile "$compiler" "$input" -o "$asm"
 if [ "$verbose" = 1 ]; then
+    clock t0
     say "assembly ($(wc -l < "$asm") lines):"
     sed 's/^/    /' "$asm"
+    clock t1
+    shown=$((shown + t1 - t0))
 fi
 
 # 3. Assembly -> program.
 say "assembling and linking"
 if [ "$check_memory" = 1 ]; then
-    run gcc -g -fsanitize=address "$asm" "$src"/runtime/*.c -lm -o "$output"
+    step link gcc -g -fsanitize=address "$asm" "$src"/runtime/*.c -lm -o "$output"
 else
-    run gcc "$asm" "$runtime" -lm -o "$output"
+    step link gcc "$asm" "$runtime" -lm -o "$output"
 fi
 
 # 4. Make sure it can be run (gcc already does this; this makes it certain).
 run chmod +x -- "$output"
 
 case "$output" in
-    */*) say "done: run it with $output" ;;
-    *)   say "done: run it with ./$output" ;;
+    */*) runnable="$output" ;;
+    *)   runnable="./$output" ;;
 esac
+say "done: run it with $runnable"
+
+clock finished
+[ "$summary" = 1 ] || exit 0
+
+# ---------- the summary (-v, --stats) ----------
+
+# Colors only on a terminal, and not when NO_COLOR is set.
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+    bold=$'\e[1m' dim=$'\e[2m' red=$'\e[31m' green=$'\e[32m'
+    yellow=$'\e[33m' cyan=$'\e[36m' reset=$'\e[0m'
+else
+    bold='' dim='' red='' green='' yellow='' cyan='' reset=''
+fi
+
+# 1234 (µs) -> "1.2 ms"
+format_time() {
+    local us=$1 tenths
+    if [ "$us" -lt 1000 ]; then
+        printf '%d µs' "$us"
+    elif [ "$us" -lt 1000000 ]; then
+        tenths=$(((us + 50) / 100))
+        printf '%d.%d ms' $((tenths / 10)) $((tenths % 10))
+    else
+        tenths=$(((us + 5000) / 10000))
+        printf '%d.%02d s' $((tenths / 100)) $((tenths % 100))
+    fi
+}
+
+# 2048 (bytes) -> "2.0 KB" (1 KB = 1024 bytes)
+format_bytes() {
+    local bytes=$1 tenths
+    if [ "$bytes" -lt 1024 ]; then
+        printf '%d B' "$bytes"
+    elif [ "$bytes" -lt 1048576 ]; then
+        tenths=$(((bytes * 10 + 512) / 1024))
+        printf '%d.%d KB' $((tenths / 10)) $((tenths % 10))
+    else
+        tenths=$(((bytes * 10 + 524288) / 1048576))
+        printf '%d.%d MB' $((tenths / 10)) $((tenths % 10))
+    fi
+}
+
+# "(previous: 4.5 ms, -8.9%)" for value $1 against the previous one $2,
+# shown with format function $3: green when it went down by more than
+# 5%, red when it went up by more than 5%, plain in between (noise).
+compare() {
+    local now=$1 before=$2 format=$3
+    if [ -z "$before" ] || [ "$before" -le 0 ]; then
+        return
+    fi
+    local permille=$(((now - before) * 1000 / before))
+    local sign=+ size=$permille color=''
+    if [ "$permille" -lt 0 ]; then sign=- size=$((-permille)); fi
+    if [ "$permille" -le -50 ]; then color=$green; fi
+    if [ "$permille" -ge 50 ]; then color=$red; fi
+    printf '  %s(previous: %s, %s%s%s%d.%d%%%s%s)%s' "$dim" "$("$format" "$before")" \
+        "$reset" "$color" "$sign" $((size / 10)) $((size % 10)) "$reset" "$dim" "$reset"
+}
+
+# One line of the summary: label, value, what follows it, and the
+# value's color (bold by default). Padded by hand: ${#value} counts
+# characters, where printf's %-9s would count the bytes of µ.
+line() {
+    local label=$1 value=$2 rest=${3:-} color=${4:-$bold} pad=''
+    if [ -n "$rest" ] && [ "${#value}" -lt 9 ]; then
+        printf -v pad '%*s' $((9 - ${#value})) ''
+    fi
+    printf '    %-17s %s%s%s%s%s\n' "$label" "$color" "$value" "$reset" "$pad" "$rest"
+}
+
+# The numbers of the last build (and run) of the same file, kept in
+# build/stats/, to compare with. A --check-memory build is kept apart.
+mkdir -p "$build/stats"
+key="$(realpath -- "$input")"
+if [ "$check_memory" = 1 ]; then key="$key asan"; fi
+history="$build/stats/$(printf '%s' "$key" | cksum | cut -d ' ' -f 1)"
+declare -A previous=() latest=()
+if [ -f "$history" ]; then
+    while read -r name value; do
+        previous[$name]="$value"
+        latest[$name]="$value"
+    done < "$history"
+fi
+
+read -r compile_us _ _ compile_kb _ _ < "$tmp/compile.time"
+read -r link_us _ _ link_kb _ _ < "$tmp/link.time"
+total_us=$((finished - started - shown))
+
+echo "${bold}monorax: summary${reset}"
+line "monorax -> asm" "$(format_time "$compile_us")" \
+     "$(compare "$compile_us" "${previous[compile]:-}" format_time)"
+line "assemble + link" "$(format_time "$link_us")" \
+     "$(compare "$link_us" "${previous[link]:-}" format_time)"
+if [ "$rebuilt" = 1 ]; then
+    # Not comparable with a build that didn't rebuild monorax first.
+    line "total" "$(format_time "$total_us")" "  ${yellow}(includes rebuilding monorax)${reset}"
+else
+    line "total" "$(format_time "$total_us")" \
+         "$(compare "$total_us" "${previous[total]:-}" format_time)"
+    latest[total]=$total_us
+fi
+line "memory" "$(format_bytes $((compile_kb * 1024)))" \
+     "  ${dim}peak of the compiler; gcc and its tools: $(format_bytes $((link_kb * 1024)))${reset}"
+size_note=""
+if command -v size > /dev/null &&
+   sizes="$(size -- "$output" 2> /dev/null | sed -n 2p)" && [ -n "$sizes" ]; then
+    read -r code data bss _ <<< "$sizes"
+    size_note="  ${dim}code $(format_bytes "$code"), data $(format_bytes "$data"), bss $(format_bytes "$bss")${reset}"
+fi
+line "program size" "$(format_bytes "$(stat -c %s -- "$output")")" "$size_note"
+line "assembly" "$(wc -l < "$asm") lines"
+line "output" "$runnable" "" "$cyan"
+latest[compile]=$compile_us
+latest[link]=$link_us
+
+# Keep this build's numbers (and the last run's) for next time.
+save_history() {
+    local name
+    for name in "${!latest[@]}"; do
+        echo "$name ${latest[$name]}"
+    done | sort > "$history"
+}
+
+if [ "$stats" = 0 ]; then
+    save_history
+    exit 0
+fi
+
+# ---------- --stats: run the program ----------
+
+echo "${bold}monorax: running $runnable${reset}"
+set +e
+MONORAX_STATS_FILE="$tmp/run.counts" "$measure" "$tmp/run.time" "$runnable"
+set -e
+read -r run_us user_us system_us run_kb exit_code signal < "$tmp/run.time"
+
+echo "${bold}monorax: run stats${reset}"
+line "run time" "$(format_time "$run_us")" \
+     "$(compare "$run_us" "${previous[run]:-}" format_time)"
+line "cpu time" "$(format_time $((user_us + system_us)))" \
+     "  ${dim}$(format_time "$user_us") user, $(format_time "$system_us") system${reset}"
+line "peak memory" "$(format_bytes $((run_kb * 1024)))" \
+     "$(compare $((run_kb * 1024)) $((${previous[run_kb]:-0} * 1024)) format_bytes)"
+if [ "$signal" != 0 ]; then
+    line "exit code" "$exit_code" "  ${red}stopped by signal $signal ($(kill -l "$signal" 2> /dev/null || echo "?"))${reset}" "$red"
+elif [ "$exit_code" != 0 ]; then
+    line "exit code" "$exit_code" "" "$yellow"
+else
+    line "exit code" "0" "" "$green"
+fi
+
+declare -A counts=()
+if [ -f "$tmp/run.counts" ]; then
+    while read -r name value; do
+        counts[$name]="$value"
+    done < "$tmp/run.counts"
+    made_collections=$((counts[arrays] + counts[trails] + counts[atlases]))
+    made=$((made_collections + counts[texts]))
+    alive=$((made - counts[freed]))
+    line "collections" "$made_collections made" \
+         "  ${dim}${counts[arrays]} array, ${counts[trails]} trail, ${counts[atlases]} atlas${reset}"
+    line "texts" "${counts[texts]} made"
+    line "most alive" "${counts[peak_alive]}" "  ${dim}collections and texts at one time${reset}"
+    line "grown" "${counts[grown]} times" "  ${dim}a collection or text made bigger${reset}"
+    if [ "$alive" = 0 ]; then
+        line "freed" "${counts[freed]}" "  ${green}all freed${reset}"
+    elif [ "$exit_code" = 0 ]; then
+        # main returned, so everything should be freed: a compiler bug.
+        line "freed" "${counts[freed]}" "  ${red}$alive never freed${reset}"
+    else
+        line "freed" "${counts[freed]}" "  ${dim}$alive still in use when it stopped${reset}"
+    fi
+else
+    line "counters" "-" "  ${dim}none: the program didn't end normally${reset}"
+fi
+
+if [ "$signal" = 0 ]; then
+    latest[run]=$run_us
+    latest[run_kb]=$run_kb
+fi
+save_history
+exit "$exit_code"

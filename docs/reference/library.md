@@ -1,7 +1,7 @@
 # Standard library
 
 The standard library is the `lib/` folder of the Monorax repository: files
-written in Monorax that any program can [fetch](language.md#using-other-files-fetch).
+written in Monorax that any program can [fetch](language.md#fetch).
 The compiler finds it next to its own folder (`build/` → `lib/`), so
 there is nothing to install.
 
@@ -11,7 +11,7 @@ page.
 ## math
 
 Whole-number math, in the spirit of Python's `math` module. Source:
-[`lib/math.mx`](../lib/math.mx).
+[`lib/math.mx`](../../lib/math.mx).
 
 ```
 fetch math
@@ -47,7 +47,7 @@ bits: `math.factorial(13)` and higher are wrong, and `math.abs` of
 ## color
 
 Colored and styled text in the terminal, with ANSI escape codes. Source:
-[`lib/color.mx`](../lib/color.mx).
+[`lib/color.mx`](../../lib/color.mx).
 
 ```
 fetch color
@@ -82,7 +82,7 @@ closing code turns everything off.
 The codes are plain characters in the text: a terminal shows them as
 colors, but a file or a pipe gets them as they are, and `len` counts
 them. They start with the ESC character, written `\e` in text (see
-[Escapes](language.md#escapes)).
+[Escapes](language.md#text-literals)).
 
 ## Planned
 

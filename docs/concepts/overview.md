@@ -1,0 +1,151 @@
+# How Monorax works
+
+This page explains the ideas behind Monorax: what kind of language it is,
+what happens to a program before it runs, and how values and memory
+behave. It is the background for everything else; the exact rules are in
+the [Language specification](../reference/language.md).
+
+## A compiled language
+
+Monorax is **compiled ahead of time**, like C and Go. The compiler reads a
+`.mx` file, checks it, and translates it into x86-64 assembly. `gcc` then
+assembles that and links it with Monorax's small **runtime library** into
+an ordinary Linux executable:
+
+```text
+  hello.mx ──► compiler ──► hello.s ──► gcc ──► hello
+                              ▲                  (a native program)
+                 runtime library + libc + libm
+```
+
+So a Monorax program runs at native speed, needs no interpreter or virtual
+machine, and starts instantly. [`monorax`](../reference/commands.md) runs
+all the steps at once. How the compiler is built is the subject of
+[The compiler pipeline](compiler.md).
+
+The language borrows from two families:
+
+- **From C:** the shape of the code (braces, parentheses), whole numbers
+  of fixed sizes that wrap around, and compiling to machine code. Monorax
+  can also [call C functions](../tasks/c-functions.md) directly.
+- **From Python:** how text and collections behave (`t[1:3]`, `upper(t)`,
+  lists and dictionaries that grow), and that a line break ends a
+  statement.
+
+Its keywords are its own: a function is a `cell`, a while loop is `chase`,
+a list is a `trail`. Words from other languages get a hint when used by
+mistake.
+
+## Checked before it runs
+
+Every variable, parameter and expression has a **type**, and the compiler
+checks them all before the program runs. Mistakes like adding a number to
+a text, calling a cell with the wrong number of arguments, or storing `300`
+in a `num(8)` are reported with an error code and a line number, and no
+program is made:
+
+```text
+[ERROR 28 - Expected a text on both sides of + (put a num into text with "${...}", like "${n}"), Got 5 on ln 3]
+```
+
+What can only go wrong while the program runs (dividing by a variable that
+is zero, an index past the end of a list) is checked at that moment and
+stops the program with a **runtime error**, never with a crash. Both kinds
+are listed in [Errors](../reference/errors.md).
+
+The types are few on purpose:
+
+| Kind | Types |
+|---|---|
+| Numbers | `num(8)`, `num(16)`, `num` (32 bits), `num(64)`, `dec` (decimals), `flag` (0 or 1) |
+| Text | `text` |
+| Collections | `array`, `trail`, `atlas`, each holding nums or texts |
+
+There is no `null`, no implicit conversion between text and numbers, and
+no class or method syntax.
+
+## A program is a set of cells
+
+A program is a list of **cells** (functions). Running it runs `main`, and
+the number `main` returns is the exit code. A cell can call any other cell,
+in any order, and itself. Each cell has its own variables; there are no
+global variables, so everything a cell needs comes in through its
+parameters.
+
+Other files are brought in with `fetch`, which gives their cells under the
+file's name (`math.gcd(12, 18)`). The [standard library](../reference/library.md)
+is a folder of such files, written in Monorax.
+
+## Statements end at the line
+
+Like Python and Go, Monorax has no semicolons. A line break ends a
+statement when the line could be complete; otherwise (after an operator, a
+comma, inside brackets) the statement continues. That is why a block's `{`
+stays on the line of its `if`, and `} else {` is written on one line. The
+exact rule is in
+[Line breaks end statements](../reference/language.md#line-breaks-end-statements).
+
+## Values, copies and sharing
+
+What `=` and passing to a cell do depends on the kind of value:
+
+| Value | `b = a` | Passing to a cell |
+|---|---|---|
+| a number | copies it | copies it |
+| a text | copies it (a text never changes anyway) | copies it (a cell that only reads it reads the caller's, which works the same and is faster) |
+| a collection | copies all its elements into `b` | **shares** it: the cell works on the caller's collection |
+
+Sharing collections is what makes a cell like `add_item(trail(text) cart)`
+useful: changes made in the cell are seen by the caller, as with lists in
+Python. Copying on `=` means two variables never surprise you by being the
+same collection.
+
+```
+cell num add(trail t, num x) {
+    push(t, x)
+    return len(t)
+}
+
+cell num main() {
+    trail a = [1, 2]
+    trail b = a              ## a copy
+    add(a, 3)                ## shared: a changes
+    print("${a} ${b}")
+}
+```
+
+```output
+[1, 2, 3] [1, 2]
+```
+
+## Memory without a garbage collector
+
+Numbers live in the cell's stack frame. Texts and collections live on the
+heap, and Monorax frees them for you, **at a moment that is known when the
+program is compiled**: each one when the block that made it ends (also
+when `stop`, `skip` or `return` leave the block early). A text or
+collection that a cell returns is handed over to the caller instead.
+
+There is no garbage collector and no reference counting, so a program
+never pauses to clean up, and there is nothing to free by hand. The price
+is the rule above: a collection belongs to exactly one variable, and
+others get copies or borrow it as a parameter. How the compiler keeps track
+is explained in [Code generation](../development/codegen.md#freeing-texts-and-collections).
+
+## Talking to the world
+
+| To | Use |
+|---|---|
+| show something | [`print`](../reference/builtins.md#print), with values and formatting in text: `"${n|x}"` |
+| read a line | [`scan`](../reference/builtins.md#scan) |
+| let the user pick | [`menu`](../reference/builtins.md#menu), with the arrow keys |
+| color the output | [`lib/color.mx`](../reference/library.md#color) |
+| use anything in the C library | [`extern cell`](../tasks/c-functions.md) |
+
+## Where to go next
+
+- [A tour of Monorax](../getting-started/tour.md): the language through
+  complete programs.
+- [The compiler pipeline](compiler.md): how a `.mx` file becomes a
+  program.
+- [Language specification](../reference/language.md): every rule.

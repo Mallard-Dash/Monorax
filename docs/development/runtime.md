@@ -1,0 +1,221 @@
+# Runtime library
+
+Source: [`src/runtime/`](../../src/runtime/runtime.h)
+
+The runtime library is the C code linked into every Monorax program. It
+does what is easier to write once in C than to generate each time: texts,
+collections, reading input, the menu, showing decimals and runtime
+errors. The [code generator](codegen.md) calls its functions like any C
+library; all their names start with `mx_`.
+
+## Files and building
+
+| File | Holds |
+|---|---|
+| [`runtime.h`](../../src/runtime/runtime.h) | `MxColl`, the kinds, and every function the generated code calls |
+| [`collections.c`](../../src/runtime/collections.c) | making, copying and freeing collections; array, trail and atlas of nums; the hash table; walking |
+| [`colltext.c`](../../src/runtime/colltext.c) | collections with texts in them; `split` and `join` |
+| [`text.c`](../../src/runtime/text.c) | texts: making, joining, comparing, indexing, slicing; building `"${...}"` |
+| [`textfn.c`](../../src/runtime/textfn.c) | the text functions (`upper`, `find`, `replace`, `num(t)` ...) |
+| [`io.c`](../../src/runtime/io.c) | `print` of texts and collections, `scan`, showing decimals |
+| [`menu.c`](../../src/runtime/menu.c) | the built-in `menu` |
+| [`errors.c`](../../src/runtime/errors.c) | runtime errors and the crash handler |
+| [`stats.c`](../../src/runtime/stats.c) | the counters `monorax --stats` shows |
+
+`bin/monorax` compiles each file and joins them into one object,
+`build/runtime.o`, with `ld -r` (not into an archive, so every part is
+always linked in, including the crash handler that nothing calls
+directly). Programs are linked with it, the C library and `-lm`.
+
+## How the generated code calls it
+
+The functions use the normal C calling convention. Two conventions run
+through them:
+
+- **Temporary texts.** A function that takes texts also takes a flag (or a
+  bit per argument) saying which of them are temporary: made only for this
+  call, like the result of `upper(t)` or of `"${n}"`. The function frees
+  those when it is done (`drop(t, free_it)`), so the generated code never
+  has to. A variable's own text is passed with the flag off.
+- **Line numbers.** A function that can fail takes the line of the code
+  that called it, for its error message.
+
+```c
+MxColl *mx_text_upper(MxColl *t, int flags, int line);    /* upper(t) */
+int mx_get(MxColl *c, int i, int line);                   /* t[i]     */
+```
+
+## MxColl
+
+Every text and collection is an `MxColl` on the heap; a variable holds its
+address. The same struct serves all kinds:
+
+```c
+typedef struct {
+    int kind;            /* MX_ARRAY, MX_TRAIL, MX_ATLAS or MX_TEXT     */
+    int len;             /* elements, keys or characters                */
+    int cap;             /* room                                         */
+    long long *values;   /* elements, or an atlas's values               */
+    long long *keys;     /* an atlas's keys                              */
+    int text_values;     /* the elements (values) are texts              */
+    int text_keys;       /* the keys are texts                           */
+    unsigned char *dead; /* atlas: places of pulled keys                 */
+    int used;            /* atlas: places taken, dead ones included      */
+    int *slots;          /* atlas: the hash table                        */
+    int slot_count, slot_fill;
+    int walking;         /* repeat loops going through it right now      */
+    char *chars;         /* text: the characters, then a '\0'            */
+} MxColl;
+```
+
+`mx_new(kind, len, line)` makes one. The kind is the compiler's `Type`, so
+`MX_TEXT_VALUES` and `MX_TEXT_KEYS` arrive as part of it.
+
+## Texts
+
+A text is `chars[0..len)`, always followed by a `'\0'` so C functions can
+read it. A text never changes once made: `upper(t)` makes a new one. The
+two exceptions work on a variable's own copy, never on a shared one:
+
+- `t = value` (`mx_text_set`) moves the new characters into `t`'s
+  `MxColl`, so the variable keeps its address.
+- `t = t + more` (`mx_text_append`) adds to `t` in place. Its room doubles
+  as it grows, so building a text piece by piece takes time in proportion
+  to its length.
+
+Because nothing else changes a text, a cell that only reads a text
+parameter is lent the caller's text instead of a copy (see
+[Calls](codegen.md#calls)).
+
+Characters are bytes. `t[-1]` counts from the end; a slice's ends are moved
+to the edges of the text, so a slice is never an error.
+
+## Arrays and trails
+
+An array or trail is `values[0..len)`, an array of 64-bit places. A place
+holds a num, or for a collection of texts the address of a text that
+belongs to the collection; `NULL` means `""`, so `array(text) a[1000000]`
+costs only zeroed memory (made with `calloc`). When a trail is full, its
+room doubles (`reserve()`). Every index is checked (`check_index()`), so a
+wrong one is a runtime error, never a crash.
+
+## Atlas
+
+An atlas keeps its keys and values in two arrays, `keys[]` and
+`values[]`, **in the order the keys were added**, like a Python dict, plus
+a hash table to find a key quickly:
+
+- **The hash table** (`slots[]`) has a power-of-two size and is at most
+  half full. Each slot holds a key's position plus one, `0` for empty.
+  Lookups probe slot after slot from the key's hash (open addressing). A
+  num key is hashed by mixing its bits; a text key with FNV-1a over its
+  characters, and compared by its characters.
+- **Pulling a key** doesn't move the others: its place is marked dead
+  (`dead[]`) and its slot set to `-1` (so probing goes on past it). This
+  keeps pulling fast, and keeps every other key in its place.
+- **Rebuilding** (`rebuild()`) makes a new table when the old one gets too
+  full, and clears out the dead places, but only when no loop is going
+  through the atlas.
+- **Walking.** `repeat k in a` calls `mx_walk_start()` (which counts up
+  `walking`), then `mx_walk()` each round, then `mx_walk_end()`. While
+  `walking` is above zero, dead places stay, so a `pull` inside the loop
+  never makes it skip a key, and keys added in the loop are visited too.
+
+A missing key reads as `0` (or `""`), which makes counting easy:
+`counts[x] = counts[x] + 1`.
+
+## Collections of text
+
+Collections with texts in them use the same struct and table, but their
+own functions in [`colltext.c`](../../src/runtime/colltext.c):
+`mx_get_any`, `mx_set_any`, `mx_push_any`, `mx_pull_any`,
+`mx_pull_key_any`, `mx_has_any` and `mx_walk_any`. A key or value travels
+as a `long long`: a num, or a text's address. The rules for who owns a
+text:
+
+- **A text going in** is copied, unless it is temporary: then the
+  collection takes it over, which saves a copy. A flag says which.
+- **A text coming out** (`t[i]`, `pull`) is always a new text for the
+  caller, never one the collection keeps. So changing or freeing it is
+  always safe.
+- **Freeing or copying** the collection frees or copies its texts.
+
+Collections of nums keep their own functions (`mx_get`, `mx_set` ...), so
+adding texts didn't slow them down.
+
+## Print and scan
+
+- **Numbers** are formatted by `text_add_number()`: decimal, hex or binary,
+  with a width and zero padding, showing a negative number's bits at its
+  own width (`${-1|x}` is `ffffffff` for a num, `ff` for a `num(8)`).
+- **Decimals** are shown like Python shows a float (`format_dec()`): the
+  fewest digits that read back as exactly the same number, always with a
+  dot, and with an exponent below `1e-4` or from `1e16`. It tries 1 to 17
+  significant digits until `strtod` gives the number back.
+- **Collections** print as `[1, 2]`, `[1: 30]` or `["a", "b"]`
+  (`text_add_collection()`).
+- **`scan`** reads one line with `getline` (any length), removes the line
+  break, and parses it with the same functions as `num(t)` and `dec(t)`.
+  It gives `0`, and leaves the variable alone, when the line isn't a
+  valid number or the input has ended.
+
+The generated code prints a plain number with `printf` directly; the
+runtime and `printf` share C's output buffer, so everything appears in
+order.
+
+## The menu
+
+[`menu.c`](../../src/runtime/menu.c) has two ways to pick an option:
+
+- **On a terminal** (`isatty` on input and output), it puts the terminal
+  in raw mode with `termios` (keys arrive one at a time, not echoed), hides
+  the cursor, and draws the options with the chosen one inverted. Each key
+  redraws the menu in place: the cursor moves up over it (`\e[nA`) and each
+  line is cleared and written again (`\e[2K`). Arrow keys arrive as
+  `ESC [ A` ...; a lone Esc is told apart by waiting 50 ms (`poll`) for
+  the rest. The terminal is always put back: after a pick, at `exit`
+  (`atexit`), and on Ctrl+C, which restores it and then ends the program
+  with the usual `SIGINT`.
+- **Otherwise** (a pipe, a file, a test) it prints a numbered list and
+  reads numbers until one is valid.
+
+## Runtime errors and crashes
+
+`runtime_error(line, format, ...)` flushes what the program printed,
+writes `[RUNTIME ERROR - ... on ln N]` to stderr and exits with `1`.
+`fatal()` is the same without a line, for running out of memory.
+
+Every index is checked, so the one way a Monorax program can still crash
+is running out of stack, in a cell that calls itself too deeply. A
+constructor in [`errors.c`](../../src/runtime/errors.c), run before
+`main`, installs a `SIGSEGV` handler on a separate small stack
+(`sigaltstack`), because the normal stack is full when it happens. It
+prints `out of stack space` instead of a bare "Segmentation fault", after
+flushing the output. Under AddressSanitizer the handler is left out,
+since the sanitizer explains crashes better.
+
+## Counters for --stats
+
+`mx_stats` ([`stats.c`](../../src/runtime/stats.c)) counts what a program
+does with its memory: `mx_new` adds one to `made[kind]` and to `alive`
+(keeping the highest in `peak_alive`), `mx_free` adds one to `freed`, and
+`reserve` and text growth add one to `grown`. These are a few additions,
+so they stay on in every program. A constructor reads the environment
+variable `MONORAX_STATS_FILE` (and removes it, so programs this one starts
+don't inherit it); when it names a file, a destructor writes the counters
+there as `name number` lines when the program ends, by returning from
+`main` or by a runtime error. `bin/monorax --stats` sets it and shows the
+numbers.
+
+A collection made or freed without `mx_new` / `mx_free` must keep the
+counts even, like `mx_assign` does: its copy is counted as made and the
+old elements (`gone`) as freed.
+
+## Changing the runtime
+
+- Put a function in the file whose topic it is, declare it in
+  `runtime.h`, and keep helpers that only one file uses `static`.
+- The generated code relies on the exact names and arguments of the
+  `mx_*` functions: change them together with the code generator.
+- Build programs with `monorax --check-memory` after any change to how
+  memory is used.

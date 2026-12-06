@@ -1,0 +1,728 @@
+# Language specification
+
+This is the complete description of the Monorax language as the compiler
+accepts it today: every type, expression and statement, and the rules that
+come with them. It is a reference, ordered from the smallest pieces
+(characters and tokens) to whole programs. For a gentler start, read
+[A tour of Monorax](../getting-started/tour.md) first. The built-in
+functions are listed separately in [Built-in functions](builtins.md), and
+every error message in [Errors](errors.md).
+
+## Notation
+
+Grammar rules are written in a small EBNF, the same as on the
+[Grammar](grammar.md) page:
+
+```text
+rule     = what it is made of
+"word"     that exact keyword or symbol
+NAME       a token of that kind (NAME, NUMBER, STRING, NEWLINE)
+[ x ]      x, optionally
+{ x }      x, any number of times
+a | b      a or b
+```
+
+Examples show a value or the output they produce in a comment (`## 5`).
+
+## Source files
+
+A program is a text file with the `.mx` extension. It is read as bytes:
+anything that isn't ASCII may appear in text and comments, and counts as
+one character per byte.
+
+A program consists of optional `fetch` lines (other files it uses),
+followed by one or more cells. One of the program's own cells must be
+called `main`:
+
+```
+fetch math
+
+cell num square(num n) {
+    return n * n
+}
+
+cell num main() {
+    print(math.max(square(3), 5))
+}
+```
+
+```output
+9
+```
+
+Running the program runs `main`. The number `main` returns is the
+program's exit code.
+
+## Lexical elements
+
+The compiler first splits the source into **tokens**: names, keywords,
+numbers, texts, symbols and statement ends. How it does that is described
+in detail on the [Lexer](../development/lexer.md) page.
+
+### Comments
+
+A comment starts with `##` and runs to the end of the line. There are no
+block comments.
+
+```
+return 42   ## everything after the two hashes is ignored
+```
+
+### Line breaks end statements
+
+Monorax has no semicolons (`;` is an error). A line break ends a
+statement, but only when the line could be a finished statement: when its
+last token is a name, a number, a text, `)`, `]`, `}`, or one of the
+keywords `return`, `print`, `stop`, `skip` and `none`. After anything else,
+such as an operator or a comma, the statement continues on the next line.
+Inside `( )` and `[ ]` line breaks are ignored.
+
+```
+num total = a +
+    b                  ## one statement: the line ends in '+'
+
+num r = add(1,
+            2)         ## one statement: inside ( ) line breaks are ignored
+```
+
+Consequences of this rule:
+
+- A block's `{` ends the line it is on: `if x > 0 {`. A `{` on a line of
+  its own is `ERROR 1`.
+- A `}` at the end of a line ends the statement, so `else` goes on the
+  same line as the `}` before it: `} else {` (`ERROR 14` otherwise).
+- Put a long expression's operator at the end of the line, not at the
+  start of the next one.
+- One statement per line: `if x { return 1 }` is an error.
+
+Blank lines and lines with only a comment are ignored. Spaces and tabs
+separate tokens and are otherwise ignored.
+
+### Names
+
+A name starts with a letter (`a`–`z`, `A`–`Z`) or `_`, followed by any
+number of letters, digits and `_`. Names are case-sensitive: `Stop` is a
+name, `stop` a keyword. `2player` is the number `2` followed by the name
+`player`.
+
+The words `in` and `by` are only special in a `repeat` header; everywhere
+else they are ordinary names. Words from other languages (`break`,
+`while`, `int`, `def`, `true` ...) are ordinary names too, but when one
+is used like a keyword the compiler suggests the Monorax word
+(`ERROR 27`).
+
+### Keywords
+
+These words are reserved and can't be used as names:
+
+| Keyword | Meaning | Like |
+|---|---|---|
+| `cell` | a function | `def`, a C function |
+| `extern` | a C function, declared without a body | `extern` in C |
+| `return` | leave a cell, with its result | `return` |
+| `num` | a whole number; `num(8)` ... `num(64)` sets its size | `int`, `long` |
+| `dec` | a decimal number | `float`, `double` |
+| `flag` | `0` or `1` | `bool` |
+| `text` | text | `str` |
+| `array`, `trail`, `atlas` | a fixed list, a growable list, a dictionary | C array, `list`, `dict` |
+| `if`, `else` | a condition | `if`, `else` |
+| `chase` | a loop while a condition holds | `while` |
+| `repeat` | a loop over a range or a collection | `for` |
+| `stop`, `skip` | leave a loop, go to its next round | `break`, `continue` |
+| `print`, `scan` | show a value, read a line | `print`, `input` |
+| `rev` | back to front: `rev[t]` | `reversed` |
+| `fetch` | use another file | `import` |
+| `sym`, `none`, `mass`, `route`, `shape` | reserved for later: a character, null, size of, switch, struct | `char`, `null`, `sizeof`, `switch`, `struct` |
+
+### Symbols and operators
+
+One-character symbols:
+
+```text
+(  )  {  }  [  ]  <  >  *  +  =  -  |  /  !  ,  %  :  &  ^  ~  .
+```
+
+Two-character operators, each one token (the longest match wins, so `==`
+is one token and `= =` two):
+
+```text
+==  !=  <=  >=  **  ->  &&  ||  <<  >>
+```
+
+A `.` is only allowed between two names, as in `math.abs` (Monorax has no
+methods, so `t.push(5)` is `ERROR 8` with a hint). Any other character
+outside text and comments is `ERROR 8`: `;`, `$`, `'`, a lone `#`.
+
+### Number literals
+
+Whole numbers are written in decimal: `0`, `42`, `1000`. Leading zeros
+don't matter (`0042` is `42`). A number with a dot is a decimal: `3.14`,
+`2.0`; the dot needs a digit on both sides, so `.5` and `2.` aren't
+numbers. There are no hex, binary or exponent (`1e9`) literals.
+
+A `-` directly in front of a number is part of it: `-5`, `-2.5`. A whole
+number that fits in 32 bits is a `num`; a bigger one is a `num(64)`, and
+one that doesn't fit in 64 bits is `ERROR 4`.
+
+### Text literals
+
+Text is written in double quotes and must end on the same line
+(`ERROR 21`). A backslash starts an escape:
+
+| Escape | Means |
+|---|---|
+| `\n` | line break |
+| `\t` | tab |
+| `\"` | `"` |
+| `\\` | `\` |
+| `\$` | `$`, so `\${` is shown as `${` instead of starting a value |
+| `\e` | the ESC character (code 27), which starts terminal color codes; [`lib/color.mx`](library.md#color) writes them for you |
+
+Any other escape is `ERROR 24`. `${...}` inside a text inserts a value;
+see [Values in text](#values-in-text).
+
+## Types
+
+Every variable, parameter, result and expression has a type, known when
+the program is compiled. Using a value of the wrong type is `ERROR 28`,
+reported with what the value is instead.
+
+| Type | Holds | Default value |
+|---|---|---|
+| `num(8)`, `num(16)`, `num`, `num(64)` | whole numbers of 8, 16, 32 or 64 bits | `0` |
+| `dec` | a decimal number (a C `double`) | `0.0` |
+| `flag` | `0` or `1` | `0` |
+| `text` | text | `""` |
+| `array`, `trail`, `atlas` | collections of nums or texts | `[]` |
+
+### Whole numbers
+
+| Type | Range | Like |
+|---|---|---|
+| `num(8)` | -128 to 127 | C's `int8_t` |
+| `num(16)` | -32768 to 32767 | `int16_t` |
+| `num` (= `num(32)`) | -2147483648 to 2147483647 | `int` |
+| `num(64)` | -9223372036854775808 to 9223372036854775807 | `long long` |
+
+Any other size is `ERROR 3`. All sizes are one kind of value: a `num(8)`
+can be used wherever a `num` can, and any num can be stored in any other.
+Storing keeps the bits that fit, so a value that is too big **wraps
+around** (see [Arithmetic](#arithmetic)). A number written in the code, by
+contrast, must fit where it is stored: `num(8) x = 300` is `ERROR 4`.
+
+### Decimals
+
+A `dec` is a 64-bit floating-point number, like Python's `float`: about 15
+exact digits. It is shown the way Python shows a float: with as few digits
+as it takes (`0.30000000000000004`), always with a dot (`2.0`), and with
+an exponent when very big or small (`1e+16`). `${d|.2}` shows a fixed
+number of decimals.
+
+### Flags
+
+A `flag` holds `0` or `1`, the answer to a yes/no question. Conditions
+take it as it is: `if done {`, `if !done {`. It is a num of width 1, so it
+also works in arithmetic (`a + b` counts the flags that are set).
+
+A flag only accepts values that are always `0` or `1`:
+
+- the numbers `0` and `1` (any other number is `ERROR 4`);
+- a comparison, `&&`, `||` or `!`;
+- another flag, or a cell that returns one (`cell flag is_even(num n)`);
+- the yes/no built-ins: `has`, `startswith`, `endswith`, the `is...` text
+  functions, and `scan`;
+- `&`, `|` or `^` of two of these;
+- `flag(x)`, which is `1` unless `x` is `0`.
+
+Anything else, such as a num variable, is `ERROR 28`. There are no `true`
+and `false` words; using one gets a hint to write `1` or `0`.
+
+### Text
+
+A `text` is a sequence of bytes, like Python's `str`. A text never
+changes: operations make new texts. `=` and passing a text to a cell copy
+it. See [Text expressions](#text-expressions) for what text can do.
+
+### Collections
+
+| Collection | Like | Length |
+|---|---|---|
+| `array` | a C array | fixed |
+| `trail` | a Python list | grows and shrinks at the end |
+| `atlas` | a Python dict: keys and their values, in the order the keys were added | grows and shrinks |
+
+### What a collection holds
+
+A collection holds nums (`num(32)`) or texts. What it holds is written in
+brackets after its kind, like a num's size; for an atlas, the key and the
+value:
+
+```
+trail numbers = [3, 1, 4]                 ## plain trail: nums
+trail(text) names = []
+array(text) slots[3]                      ## three empty texts
+atlas ages = [1: 30, 2: 41]               ## plain atlas: num keys and values
+atlas(text: num) balance = ["ada": 20000]
+atlas(num: text) parts = [1: "Celeron"]
+atlas(text: text) words = ["red": "rot"]
+```
+
+A declaration with a value may leave the brackets out: the variable then
+holds what its value holds, so `trail t = ["a", "b"]` and
+`trail t = split(line, ",")` are `trail(text)`s. Parameters, results and
+empty collections need the brackets. A `[...]` holds texts or nums, not
+both, and the same goes for an atlas's keys and its values (`ERROR 28`).
+Collections can't hold `dec`s, `num(64)`s or other collections.
+
+## Variables
+
+### Declarations
+
+```text
+declaration = type NAME [ "=" expr ]
+            | ( "array" | "trail" ) [ "(" element ")" ] NAME "[" expr "]"
+```
+
+A declaration makes a new variable. Without a value it starts with its
+type's default (`0`, `0.0`, `""`, `[]`). `array a[n]` and `trail t[n]`
+make `n` zeros, or `n` empty texts for an `array(text)`; a negative size
+is a runtime error.
+
+The value is computed before the variable exists, so `num x = x + 1` is
+`ERROR 12`.
+
+### Assignment
+
+```text
+assignment = NAME "=" expr
+           | NAME "[" expr "]" "=" expr
+```
+
+The variable must be declared (`ERROR 12`), and the value must fit its
+type. `t[i] = v` changes one element of an array or trail, or sets a key
+of an atlas (adding it if it is new). A text can't be changed this way
+(`ERROR 28`): give it a new value instead. There are no shortcuts like
+`x += 1` (`ERROR 27` with a hint).
+
+### Scope
+
+A variable exists from its declaration to the end of the block (`{ ... }`)
+it was declared in. Each cell has its own variables; there are no global
+variables. A name that is still in use can't be declared again, not even
+in an inner block (`ERROR 13`), but two separate blocks may each declare
+their own variable with the same name.
+
+## Expressions
+
+### Operator precedence
+
+From loosest to tightest binding. Operators on the same line have the same
+precedence.
+
+| Operators | Meaning | Grouping |
+|---|---|---|
+| `\|\|` | or: `1` if either side isn't `0` | left to right |
+| `&&` | and: `1` if both sides aren't `0` | left to right |
+| `==` `!=` `<` `>` `<=` `>=` | comparison: `1` or `0` | at most one per side of `&&` / `\|\|` |
+| `\|` | bitwise or | left to right |
+| `^` | bitwise xor | left to right |
+| `&` | bitwise and | left to right |
+| `<<` `>>` | shift left, shift right | left to right |
+| `+` `-` | add, subtract | left to right |
+| `*` `/` `%` | multiply, divide, remainder | left to right |
+| `-` `!` `~` in front | negate, not, flip every bit | |
+| `**` | power | right to left: `2 ** 3 ** 2` is `2 ** 9` |
+
+`**` binds tighter than a `-` in front of it, as in Python: `-2 ** 2` is
+`-4`. Parentheses group as usual: `(1 + 2) * 3`.
+
+The bitwise operators bind tighter than comparisons, as in Python and
+unlike C: `x & 1 == 0` is `(x & 1) == 0`.
+
+### Arithmetic
+
+`+ - * / % **` work on nums and decs.
+
+- **Width.** Two nums are worked out in 32 bits, also when one is a
+  `num(8)` or `num(16)`; with a `num(64)` on either side, in 64 bits. With
+  a `dec` on either side, the result is a `dec`.
+- **Wrapping.** A whole-number result that doesn't fit wraps around:
+  `2147483647 + 1` is `-2147483648`, and `2 ** 40` is `0` (two nums), while
+  `num(64) b = 2` makes `b ** 40` `1099511627776`.
+- **Division** of two nums rounds toward zero, as in C: `7 / 2` is `3`,
+  `-7 / 2` is `-3`. `7 / 2.0` is `3.5`.
+- **Remainder** `%` has the sign of the left side: `-7 % 3` is `-1`. On a
+  `dec` it is C's `fmod`.
+- **Dividing by zero**, with `/` or `%`, for nums or decs, is a runtime
+  error. `-2147483648 / -1` wraps to `-2147483648`.
+- **Power** with a negative exponent gives `1 / base ** n` rounded toward
+  zero: `0` for most bases, `1` for base `1`, `1` or `-1` for base `-1`.
+  `0 ** 0` is `1`. On a `dec` it is C's `pow`.
+
+Expressions on numbers written in the code are worked out by the compiler
+with the same rules, so `60 * 60` costs nothing at run time.
+
+### Comparisons
+
+`== != < > <= >=` compare two numbers, or two texts (character by
+character: `"ab" < "abc"`, `"Z" < "a"`), and give `1` or `0`. At most one
+comparison may stand on each side of `&&` and `||`: `1 < x < 9` is
+`ERROR 10`; write `1 < x && x < 9`.
+
+### Logical operators
+
+`&&`, `||` and `!` take whole numbers (`0` is false, anything else true)
+and give `1` or `0`. `&&` and `||` short-circuit: the right side only runs
+when it can change the answer, so in `b != 0 && a / b > 2` the division
+never happens when `b` is `0`. Python's `and`, `or` and `not` get a hint
+(`ERROR 27`).
+
+### Bitwise operators
+
+| Operator | Meaning | `12` op `10` |
+|---|---|---|
+| `&` | bits set on both sides | `8` |
+| `\|` | bits set on either side | `14` |
+| `^` | bits set on one side only | `6` |
+| `<<` | shift left: `x << n` is `x * 2 ** n` | `12 << 2` is `48` |
+| `>>` | shift right, keeping the sign | `12 >> 1` is `6`, `-8 >> 1` is `-4` |
+| `~` (in front) | flip every bit: `~x` is `-x - 1` | `~12` is `-13` |
+
+They take whole numbers only (`ERROR 28` for a `dec` or text). Shifts wrap
+like other operators: shifting by the width (32, or 64 for a `num(64)`) or
+more gives `0` for `<<`, and `0` or `-1` for `>>`. Shifting by a negative
+number is a runtime error, or `ERROR 4` when the number is written in the
+code.
+
+### Conversions
+
+A num goes into a `dec` by itself (`dec d = 5`); the other way needs a
+conversion. A type name used like a function converts:
+
+| Write | Gives |
+|---|---|
+| `num(d)` | the `dec` `d` without its decimals, rounded toward zero (`num(-3.9)` is `-3`), as a `num(64)` |
+| `dec(n)` | the num `n` as a `dec`, so `dec(7) / 2` is `3.5` |
+| `flag(x)` | `1` unless `x` is `0` |
+| `text(x)` | `x` as text, the same as `"${x}"` |
+| `num(t)`, `dec(t)` | the number written in the text `t` (a runtime error if there is none) |
+
+### Text expressions
+
+| Write | Gives |
+|---|---|
+| `a + b` | the two texts joined (both must be texts: `"n=" + 5` is `ERROR 28`) |
+| `t * 3`, `3 * t` | `t` three times (`""` for 0 or less) |
+| `a == b`, `a < b` ... | `1` or `0`, comparing character by character |
+| `t[i]` | the character at `i`, from 0, as a one-character text; `t[-1]` is the last |
+| `t[a:b]` | the characters from `a` up to, not including, `b`; `t[:b]` and `t[a:]` from the start and to the end |
+| `rev[t]` | the characters back to front |
+
+An index outside the text is a runtime error; a slice never is: its ends
+move to the edges of the text, so `t[2:100]` is everything from 2 on.
+Texts also have [functions](builtins.md#text-functions) (`upper`, `find`,
+`replace` ...). Monorax has no methods, so Python's `t.upper()` is
+`upper(t)` (`ERROR 8` with a hint).
+
+### Values in text
+
+`${expr}` inside a text inserts the value of any expression: a name,
+arithmetic, a call, another text.
+
+```
+num a = 2
+num b = 3
+print("${a} + ${b} = ${a + b}")
+```
+
+```output
+2 + 3 = 5
+```
+
+A `$` or `{` on its own is ordinary text; only `${` starts a value. A
+collection is shown the way `print` shows it (`[1, 2]`).
+
+### Format options
+
+Options after `|` inside `${...}` change how a value is shown. They can be
+combined in any order, each at most once.
+
+| Option | `${42\|...}` shows | Meaning |
+|---|---|---|
+| *(none)* | `42` | decimal |
+| `x` | `2a` | hexadecimal, lowercase, no `0x` |
+| `b` | `101010` | binary, no `0b` |
+| a width, like `5` | `   42` | pad on the left with spaces (1 to 64) |
+| a width with a leading 0, like `05` | `00042` | pad with zeros |
+| `.2` (for a `dec`) | `${3.14159\|.2}` is `3.14` | that many decimals |
+| `asc` (for a text) | `${"Hi"\|asc}` is `72 105` | the character codes, which take `x`, `b` and widths too |
+
+`x` and `b` show a negative number's bits at its width: `${-1|x}` is
+`ffffffff` for a num, `ff` for a `num(8)` variable. A text takes only a
+width (and `asc`), a `dec` only a width and decimals (`ERROR 23`). A
+misspelled option gets a hint (`did you mean 'x' instead?`).
+
+Inside `${...}` a single `|` starts an option, so a bitwise or needs
+brackets: `"${(a | b)|b}"`. `"${a | b}"` shows `a` in binary.
+
+### Collection expressions
+
+| Write | Gives |
+|---|---|
+| `[1, 2, 3]`, `["a", "b"]` | a list of values, for an array or trail |
+| `[1: 30, 2: 41]` | key: value pairs, for an atlas |
+| `[]` | an empty collection of any kind |
+| `t[i]` | the element at `i`, from 0 (a runtime error outside the collection) |
+| `a[k]` | the value of key `k` of an atlas, or `0` / `""` when it isn't a key |
+| `rev[t]` | the collection back to front, as a copy |
+
+A `[...]` can only be stored, passed to a built-in or returned; it can't
+be printed directly. The [collection built-ins](builtins.md#collections)
+(`len`, `push`, `pull`, `has`, `split`, `join`) are listed with the other
+built-in functions.
+
+## Statements
+
+### Blocks
+
+```text
+block = "{" NEWLINE* { statement } "}"
+```
+
+A block is a list of statements, one per line, between `{` and `}`.
+Variables declared in it end at its `}`, and so do the texts and
+collections they hold (see [Memory](#memory)). Code may be nested 1000
+levels deep (`ERROR 29`).
+
+### if and else
+
+```text
+if = "if" expr block [ "else" ( if | block ) ]
+```
+
+```
+if n > 0 {
+    print("positive")
+} else if n < 0 {
+    print("negative")
+} else {
+    print("zero")
+}
+```
+
+The condition is a whole number: `0` is false, anything else true.
+Parentheses around it are optional. A lone `=` where `==` was meant gets a
+hint (`ERROR 27`).
+
+### chase
+
+```text
+chase = "chase" expr block
+```
+
+`chase` runs its block as long as the condition holds, checking it before
+every round, like `while`. It may run zero times.
+
+### repeat over a range
+
+```text
+repeat = "repeat" NAME "in" expr "->" expr [ "by" expr ] block
+```
+
+`repeat i in a->b` counts `i` from `a` to `b`. **Both ends are included**.
+When `a` is bigger than `b` it counts down. `by s` sets the step size.
+
+```
+repeat i in 1->5 { }          ## 1 2 3 4 5
+repeat i in 5->1 { }          ## 5 4 3 2 1
+repeat i in 0->10 by 4 { }    ## 0 4 8 (stops before passing 10)
+```
+
+- The counter is a new `num` that only exists inside the loop; its name
+  must not be in use (`ERROR 13`).
+- `a`, `b` and `s` are computed once, before the first round. The
+  direction is decided then, from `a` and `b`, and the loop always runs at
+  least once. (`repeat i in 0->n - 1` with `n` = 0 runs for `0` and `-1`;
+  use `chase` when a loop may need to run zero times.)
+- Only the size of the step counts, not its sign: `10->0 by -5` and
+  `10->0 by 5` are the same. `by 0` written as a number is `ERROR 26`; a
+  step that works out to 0 counts as 1.
+- The body may change the counter; the loop continues from its new value
+  and ends once it reaches or passes the end. Ranges up to the 32-bit
+  limits are safe: `0->2147483647` ends normally.
+
+### repeat over a collection or text
+
+```text
+repeat = "repeat" NAME "in" ( NAME | "rev" "[" NAME "]" ) block
+```
+
+`repeat x in t` gives `x` each element of an array or trail, each key of
+an atlas, or each character of a text (as a one-character text), from the
+first to the last; `rev[t]` goes from the last to the first. Changing the
+collection in the loop is safe: the length is checked every round, so
+elements pushed in the loop are visited too, and `pull(a, k)` on an atlas
+never makes the loop skip one of the other keys.
+
+### stop and skip
+
+`stop` leaves the innermost `chase` or `repeat`. `skip` goes on with its
+next round: in a `chase` it checks the condition again, in a `repeat` it
+moves to the next number or element. Both must be inside a loop of the
+same cell (`ERROR 20`).
+
+### return
+
+`return expr` leaves the cell with its result, which must fit the cell's
+type. A cell that ends without `return` returns its type's default value
+(`0`, `""`, `[]` ...).
+
+### print
+
+```text
+print = "print" "(" [ expr ] ")"
+```
+
+`print(x)` shows a value followed by a line break: a number, a text, or a
+collection (`[1, 2]`, `["a", "b"]`, `[1: 30]`). `print()` prints an empty
+line. The parentheses are required (`print x` is `ERROR 1` with a hint).
+[`scan`](builtins.md#scan) and [`menu`](builtins.md#menu) are the other
+built-ins that talk to the user.
+
+### Calls as statements
+
+A call to a cell, `scan` or a built-in may stand on its own line. Its
+result is then thrown away (and freed, for a text or collection).
+
+## Cells
+
+```text
+cell  = "cell" type NAME "(" [ param { "," param } ] ")" block
+param = type NAME
+```
+
+A cell is a function. It has a result type, a name and up to 6 parameters
+(`ERROR 18`). Cells can call each other in any order, including cells
+defined further down the file and themselves (recursion). Two cells of a
+file can't share a name, and a cell can't take the name of a built-in
+(`ERROR 17`). A call needs exactly as many arguments as there are
+parameters (`ERROR 16`).
+
+```
+cell num fib(num n) {
+    if n < 2 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+cell num main() {
+    print(fib(20))
+}
+```
+
+```output
+6765
+```
+
+### Parameters and arguments
+
+- A **number or text** parameter is a copy: changing it in the cell
+  doesn't change the caller's variable. (A text the cell only reads
+  isn't really copied: since a text never changes, the cell reads the
+  caller's. That makes passing a long text cheap, and behaves the same.)
+- A **collection** parameter is **shared**: the cell works on the
+  caller's collection, so a `push` in the cell is seen by the caller, as
+  with lists in Python. The argument must be a variable of exactly the
+  parameter's type (`ERROR 28`); store a `[...]` or a cell's result in a
+  variable first.
+
+### Results
+
+A cell returns any type, including a text or a collection
+(`cell trail(text) names()`), which the caller then owns. A call whose
+result is a collection or text that isn't kept is freed straight away.
+
+### main
+
+`main` must be a cell of the program's own file (`ERROR 6`), take no
+parameters (`ERROR 19`) and return a `num`, the program's exit code. The
+shell keeps only the lowest 8 bits of it, so `return 300` shows as `44`.
+
+## Files and C functions
+
+### fetch
+
+```text
+program = { "fetch" NAME NEWLINE } cell { cell }
+```
+
+`fetch name` uses another file's cells, like Python's `import`. Its cells
+are then called with the file's name in front: `math.gcd(12, 18)`.
+
+- `fetch math` reads `math.mx` from the folder of the file that fetches
+  it, or else from the [standard library](library.md) (the repository's
+  `lib/` folder).
+- `fetch` lines come before the first cell (`ERROR 30`).
+- A file sees only the files it fetched itself. Each file is read once,
+  however many files fetch it.
+- A fetched file's names are its own: `math.abs` and your own `abs` are
+  different cells.
+- A fetched file gives cells only (there are no global variables), so
+  `math.pi` without `( )` is `ERROR 30`.
+- A fetched file needs no `main`; if it has one, it is an ordinary cell.
+
+Errors in a fetched file are reported with its name:
+`[ERROR 28 - ... on ln 3 in shapes.mx]`. See
+[Use and write libraries](../tasks/libraries.md).
+
+### extern cell
+
+```text
+extern = "extern" "cell" type NAME "(" [ param { "," param } ] ")"
+```
+
+An `extern cell` declares a C function from the C or math library, which
+every program is linked with. It has no body, and is called like any
+cell:
+
+```
+extern cell num abs(num n)
+extern cell num strlen(text s)
+
+cell num main() {
+    print(abs(-5) + strlen("four"))
+}
+```
+
+```output
+9
+```
+
+Its parameters and result may be nums, decs, flags and texts; collections
+can't go to C (`ERROR 28`). How each type is passed, and what to watch
+out for, is described in [Call C functions](../tasks/c-functions.md).
+
+## Memory
+
+Texts and collections live on the heap and are freed automatically: each
+when the block that declared its variable ends, also when `stop`, `skip`
+or `return` leave the block early. A text or collection a cell returns is
+handed to the caller instead of being freed. There is nothing to free by
+hand, and no garbage collector: when memory is freed is known when the
+program is compiled. See [Values, copies and
+sharing](../concepts/overview.md#values-copies-and-sharing).
+
+## Not supported yet
+
+- Global variables and constants.
+- Collections of `dec`s, of `num(64)`s, and collections inside
+  collections.
+- Character literals (`'a'`) and the `sym` type: a character is a
+  one-character text.
+- `route` (switch), `shape` (struct), `none`, `mass`.
+- Hex, binary and exponent number literals.
+- Shortcuts like `x += 1`, and printing without a line break.
+- Block comments.
+
+What is planned is on the [Roadmap](../project/roadmap.md).

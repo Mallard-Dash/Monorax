@@ -527,6 +527,7 @@ int parse_scan(void) {
     }
     int var = (int)nodes[target].value;
     ban_slot(var);                      /* scan gets its address */
+    note_changed(var);
     Expr e = { EXPR_SCAN, var, scan, prompt, nodes[target].type, T_NUM, vars[var].bits };
     return new_node(e);
 }

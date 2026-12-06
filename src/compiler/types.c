@@ -162,6 +162,26 @@ int find_var(Token name) {
     return -1;
 }
 
+/* Variable var gets a new value (= or scan). For a parameter, remember
+ * it: the cell then needs a text of its own (see is_lent). */
+void note_changed(int var) {
+    Function *f = &funcs[current_func];
+    if (var >= 0 && var < f->param_count) {
+        f->changed_params |= 1 << var;
+    }
+}
+
+/* Is text parameter `param` of cell `func` lent? A text never changes, so
+ * when the cell doesn't give the parameter a new value, it can read the
+ * caller's text instead of a copy: the caller passes its variable's text
+ * as it is, and frees a text it made for the call (gen_call). The cell
+ * neither frees it nor hands it on in a return (it copies it then). */
+int is_lent(int func, int param) {
+    Function *f = &funcs[func];
+    return !f->external && f->param_types[param] == T_TEXT &&
+           !(f->changed_params >> param & 1);
+}
+
 /* ---------- which variables go in registers ----------
  *
  * While a cell is parsed, every use of a num variable's slot is counted,

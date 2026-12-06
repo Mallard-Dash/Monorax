@@ -38,6 +38,7 @@ void reserve(MxColl *c, int need) {
         cap = INT_MAX;
     }
     c->values = checked(realloc(c->values, sizeof(long long) * (size_t)cap));
+    mx_stats.grown++;
     if (c->kind == MX_ATLAS) {
         c->keys = checked(realloc(c->keys, sizeof(long long) * (size_t)cap));
         c->dead = checked(realloc(c->dead, (size_t)cap));
@@ -56,6 +57,10 @@ MxColl *mx_new(int kind, int len, int line) {
     }
     MxColl *c = checked(calloc(1, sizeof *c));
     c->kind = kind & MX_KIND_MASK;
+    mx_stats.made[c->kind]++;
+    if (++mx_stats.alive > mx_stats.peak_alive) {
+        mx_stats.peak_alive = mx_stats.alive;
+    }
     c->text_values = (kind & MX_TEXT_VALUES) != 0;
     c->text_keys = (kind & MX_TEXT_KEYS) != 0;
     if (c->kind == MX_TEXT) {
@@ -74,6 +79,8 @@ void mx_free(MxColl *c) {
     if (c == NULL) {
         return;
     }
+    mx_stats.freed++;
+    mx_stats.alive--;
     if (c->text_values || c->text_keys) {
         int n = places(c);
         for (int i = 0; i < n; i++) {
@@ -282,7 +289,7 @@ void mx_assign(MxColl *dst, MxColl *src) {
     copy->text_keys = dst->text_keys;
     copy->walking = dst->walking;   /* loops going through dst go on */
     *dst = *copy;
-    free(copy);
+    free(copy);     /* for mx_stats: copy counted as made, gone as freed */
 }
 
 /* The same, for a src nobody else uses (a [...] or a cell's result):

@@ -2,8 +2,8 @@
  * isn't generated.
  *
  * The compiler turns a .mx file into assembly; `monorax` links it with the
- * files in src/runtime/ (built into build/runtime.a): errors.c,
- * collections.c, text.c, textfn.c and io.c. It holds the collections (array, trail, atlas) and text:
+ * files in src/runtime/ (built into build/runtime.o): errors.c,
+ * collections.c, colltext.c, menu.c, text.c, textfn.c, io.c and stats.c. It holds the collections (array, trail, atlas) and text:
  * making them, growing them, finding keys, joining and cutting text,
  * printing, reading input with scan, and the runtime errors that go with
  * them. The generated code calls these functions with the normal
@@ -204,5 +204,15 @@ int format_dec(char *buf, size_t size, double d);
 int parse_int(const char *s, long long len, int bits, long long *out);
 int parse_dec(const char *s, long long len, double *out);
 int text_index(MxColl *t, MxColl *part, int from);
+
+/* stats.c: what the program did, for monorax --stats (see stats.c). */
+typedef struct {
+    long long made[MX_TEXT + 1];    /* by kind: [MX_ARRAY] ... [MX_TEXT]  */
+    long long freed;
+    long long alive;                /* made and not freed yet             */
+    long long peak_alive;           /* the most alive at one time         */
+    long long grown;                /* times a collection or text grew    */
+} MxStats;
+extern MxStats mx_stats;
 
 #endif

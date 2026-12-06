@@ -196,6 +196,9 @@ typedef struct {
     int regs[5];        /* the variables kept in registers: regs[k] is
                          * the slot in register k (see choose_registers) */
     int reg_count;
+    int changed_params; /* bit i: parameter i gets a new value (= or
+                         * scan) in the body. A text parameter that
+                         * doesn't is lent by the caller (see is_lent). */
 } Function;
 
 /* The files of the program: the program's own (modules[0]) and every
@@ -343,6 +346,8 @@ Type parse_type(int *bits);
 long long dec_bits(double d);
 double bits_dec(long long b);
 int find_var(Token name);
+void note_changed(int var);
+int is_lent(int func, int param);
 void use_slot(int v, long long times);
 void ban_slot(int v);
 int add_var(Token name, Type type, int borrowed);
@@ -432,6 +437,7 @@ int gen_text(int n, FILE *out);
 void gen_text_owned(int n, FILE *out);
 void gen_expr(int n, FILE *out);
 int mentions(int n, int var);
+int scans_into(int n, int var);
 
 /* gen_loops.c */
 void gen_repeat(Stmt s, FILE *out);

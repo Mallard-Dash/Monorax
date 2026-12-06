@@ -132,22 +132,56 @@ void gen_call(Expr e, FILE *out) {
         gen_extern_call(e, out);
         return;
     }
+    /* A text goes to the cell in one of two ways:
+     *  - lent (is_lent: the cell never changes it): a variable's text as
+     *    it is, with no copy. A text made for the call ("..." or a + b)
+     *    stays on the stack, and is freed here once the call is done.
+     *  - given: the cell gets a text of its own, a copy of a variable's,
+     *    and frees it itself.
+     * When a later argument scans into the same variable, as in
+     * f(t, scan(t)), the cell must see t from before: it is lent a copy,
+     * made for the call and freed after it like a "...". */
+    int lent_temp[MAX_PARAMS];
+    int any_temp = 0;
     for (int i = 0; i < e.right; i++) {
         Type want = funcs[e.value].param_types[i];
-        if (want == T_TEXT) {
-            gen_text_owned(args[e.left + i], out);   /* the cell frees it */
+        int arg = args[e.left + i];
+        lent_temp[i] = 0;
+        if (want == T_TEXT && is_lent((int)e.value, i)) {
+            int scanned = 0;
+            for (int j = i + 1; j < e.right && nodes[arg].kind == EXPR_VARIABLE; j++) {
+                scanned |= scans_into(args[e.left + j], (int)nodes[arg].value);
+            }
+            if (scanned) {
+                gen_text_owned(arg, out);   /* a copy, for this call only */
+                lent_temp[i] = 1;
+            } else {
+                lent_temp[i] = gen_text(arg, out);
+            }
+            any_temp |= lent_temp[i];
+        } else if (want == T_TEXT) {
+            gen_text_owned(arg, out);       /* the cell frees it */
         } else if (is_number(want)) {
-            gen_as(args[e.left + i], want, out);
+            gen_as(arg, want, out);
             number_to_rax(want, out);
         } else {
-            gen_expr(args[e.left + i], out);
+            gen_expr(arg, out);
         }
         fprintf(out, "    pushq %%rax\n");
         push_depth++;
     }
-    for (int i = e.right - 1; i >= 0; i--) {
-        fprintf(out, "    popq %%%s\n", ARG_REGS64[i]);
-        push_depth--;
+    if (any_temp) {
+        /* Keep the arguments on the stack, to free the texts made for
+         * the call afterwards: argument i is at 8 * (count - 1 - i). */
+        for (int i = 0; i < e.right; i++) {
+            fprintf(out, "    movq %d(%%rsp), %%%s\n", 8 * (e.right - 1 - i),
+                    ARG_REGS64[i]);
+        }
+    } else {
+        for (int i = e.right - 1; i >= 0; i--) {
+            fprintf(out, "    popq %%%s\n", ARG_REGS64[i]);
+            push_depth--;
+        }
     }
 
     int misaligned = push_depth % 2 != 0;
@@ -159,6 +193,20 @@ void gen_call(Expr e, FILE *out) {
     fprintf(out, "\n");
     if (misaligned) {
         fprintf(out, "    addq $8, %%rsp\n");
+    }
+    if (any_temp) {
+        /* Free them, keeping the result (in %rax, also for a dec) safe. */
+        fprintf(out, "    pushq %%rax\n");
+        push_depth++;
+        for (int i = 0; i < e.right; i++) {
+            if (lent_temp[i]) {
+                fprintf(out, "    movq %d(%%rsp), %%rdi\n", 8 * (e.right - i));
+                gen_runtime_call("mx_free", out);
+            }
+        }
+        fprintf(out, "    popq %%rax\n");
+        fprintf(out, "    addq $%d, %%rsp\n", 8 * e.right);
+        push_depth -= 1 + e.right;
     }
     if (e.type == T_DEC) {
         fprintf(out, "    movq %%rax, %%xmm0\n");

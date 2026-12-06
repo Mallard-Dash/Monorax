@@ -518,31 +518,35 @@ void gen_expr(int n, FILE *out) {
     }
 }
 
-/* Does expression n use variable var anywhere? */
-int mentions(int n, int var) {
+/* Does expression n use variable var anywhere? With only_scans, does it
+ * scan into var (scan(var) or scan(prompt, var)), the one way an
+ * expression can change a variable? */
+static int uses(int n, int var, int only_scans) {
     if (n < 0) {
         return 0;
     }
     Expr e = nodes[n];
+    int direct = !only_scans;           /* a plain read counts */
     switch (e.kind) {
     case EXPR_VARIABLE:
-        return e.value == var;
+        return direct && e.value == var;
     case EXPR_INDEX:
-        return e.left == var || mentions(e.right, var);
+        return (direct && e.left == var) || uses(e.right, var, only_scans);
     case EXPR_REV:
-        return e.left == var;
+        return direct && e.left == var;
     case EXPR_SLICE:
-        return e.value == var || mentions(args[e.left], var) || mentions(args[e.left + 1], var);
+        return (direct && e.value == var) || uses(args[e.left], var, only_scans) ||
+               uses(args[e.left + 1], var, only_scans);
     case EXPR_SCAN:
-        return e.value == var || mentions(e.left, var);
+        return e.value == var || uses(e.left, var, only_scans);
     case EXPR_UNARY: case EXPR_CONVERT:
-        return mentions(e.left, var);
+        return uses(e.left, var, only_scans);
     case EXPR_BINARY:
-        return mentions(e.left, var) || mentions(e.right, var);
+        return uses(e.left, var, only_scans) || uses(e.right, var, only_scans);
     case EXPR_CALL: case EXPR_BUILTIN: case EXPR_LIST: case EXPR_TEXTFN: {
         int count = e.type == T_LITERAL_PAIRS ? 2 * e.right : e.right;
         for (int i = 0; i < count; i++) {
-            if (mentions(args[e.left + i], var)) {
+            if (uses(args[e.left + i], var, only_scans)) {
                 return 1;
             }
         }
@@ -550,7 +554,7 @@ int mentions(int n, int var) {
     }
     case EXPR_TEXT:
         for (int i = e.left; i < e.left + e.right; i++) {
-            if (parts[i].kind == PART_VALUE && mentions(parts[i].expr, var)) {
+            if (parts[i].kind == PART_VALUE && uses(parts[i].expr, var, only_scans)) {
                 return 1;
             }
         }
@@ -558,4 +562,12 @@ int mentions(int n, int var) {
     default:
         return 0;
     }
+}
+
+int mentions(int n, int var) {
+    return uses(n, var, 0);
+}
+
+int scans_into(int n, int var) {
+    return uses(n, var, 1);
 }

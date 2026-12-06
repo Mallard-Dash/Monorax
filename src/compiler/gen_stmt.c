@@ -233,7 +233,9 @@ static void gen_stmt(Stmt s, FILE *out) {
             }
         } else if (type == T_TEXT) {
             Expr e = nodes[s.value];
-            if (e.kind == EXPR_VARIABLE) {
+            int lent = e.kind == EXPR_VARIABLE && e.value < funcs[current_func].param_count &&
+                       is_lent(current_func, (int)e.value);
+            if (e.kind == EXPR_VARIABLE && !lent) {
                 gen_load_collection(e.value, "rax", out);   /* hand it on */
                 keep = e.value;
             } else {
@@ -420,15 +422,17 @@ static void generate_function(int index, FILE *out) {
         }
     }
 
-    /* A text parameter is the cell's own copy (see gen_call): it is freed
-     * when the cell ends, like a variable declared in it. */
+    /* A text parameter the cell changes is its own copy (see gen_call): it
+     * is freed when the cell ends, like a variable declared in it. One it
+     * only reads is lent (is_lent), and stays the caller's. */
     owned_count = 0;
     for (int i = 0; i < f.param_count; i++) {
-        if (f.param_types[i] == T_TEXT) {
+        if (f.param_types[i] == T_TEXT && !is_lent(index, i)) {
             owned[owned_count++] = i;
         }
     }
     gen_block(f.body, out);
+    gen_free_owned(0, -1, out);
 
     /* No return was reached: give 0, or an empty collection or text. */
     if (is_heap(f.type)) {

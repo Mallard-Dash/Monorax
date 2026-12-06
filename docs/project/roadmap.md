@@ -1,0 +1,219 @@
+# Roadmap
+
+What Monorax can't do yet, what is planned next, and ideas that aren't
+designed yet. Nothing on this page is final.
+
+## Next steps
+
+In this order, with `x += 1` first:
+
+| # | Change | Effort | What you gain |
+|---|---|---|---|
+| 1 | **`x += 1`** | Small | Less typing everywhere |
+| 2 | **Print without a line break, and a left-aligned width** | Small | Easier tables and drawings |
+| 3 | **Let `repeat` run zero times** when there's nothing to count | Small to medium | Fewer surprising bugs |
+| 4 | **Global variables and constants** | Medium | No more constants disguised as cells, and `random` becomes possible |
+| 5 | **Read and write files** | Medium | Programs that keep their data between runs, and real tools |
+| 6 | **`route`** (switch) | Medium | Replaces long `if / else if` chains |
+| 7 | **`shape`** (structs) | Large | Much cleaner programs: the biggest step up |
+
+1. **`x += 1`**: today it is `ERROR 27` with a hint to write `x = x + 1`.
+2. **Print without a line break, and a left-aligned width.** `print`
+   always ends the line, so a table row or a line of a drawing has to be
+   built as one text first. The width option (`${t|10}`) only pads on the
+   left, so a left-aligned column needs padding written by hand.
+3. **`repeat` that can run zero times.** Today `repeat i in a->b` always
+   runs at least once, so `repeat i in 0->len(t) - 1` runs for an empty
+   `t` too (for `0` and `-1`), and such loops need `chase` instead. See
+   [repeat over a range](../reference/language.md#repeat-over-a-range).
+4. **Global variables and constants**, so a fetched file can keep state
+   and offer values like `math.PI` instead of a cell that returns one; with
+   a clock, a `random` library (the bitwise operators help there). Show the
+   file's name in runtime errors from fetched files.
+5. **Files**: reading and writing text files, for example a file's lines
+   as a `trail(text)`. Today C's `fgets` and `read` can't be called,
+   since they need a buffer (a pointer).
+6. **`route`** (switch), already a reserved word.
+7. **`shape`** (struct), already a reserved word: values with named
+   parts, such as a token's kind, text and column, instead of parallel
+   collections or one flat array.
+
+After these:
+
+- **`sym`**, a character type with `'a'` literals (today a character is a
+  one-character text, as in Python).
+- **More control over memory**, as planned [below](#memory-handling-planned).
+
+
+## Known limitations
+
+- No global variables: everything a cell needs comes in as parameters.
+- Collections hold `num(32)`s or texts: no collections of `dec`s,
+  `num(64)`s or other collections.
+- A collection passed to a cell or a collection built-in must be a
+  variable: `f([1, 2])` or `len(split(t, ","))` is an error. Store it in a
+  variable first.
+- At most 6 parameters per cell.
+- No shortcuts like `x += 1`, and `print` always ends the line.
+- No hex, binary or exponent literals (`0x2A`, `1e9`), though `dec(t)` and
+  `scan` read exponents.
+- A runtime error in a fetched file gives the line, but not the file's
+  name.
+- Deep recursion uses stack space: about 100,000 levels work; deeper
+  stops the program with `out of stack space`.
+- Error messages have a line number but no column.
+
+## Language ideas
+
+Not designed yet:
+
+- **Settings**: let a program choose how Monorax behaves, with a settings
+  file next to the program or a line at the top of the file, such as
+  `define nums = True`. What each setting does is still open.
+- **A default base** for showing numbers in a whole program, instead of
+  writing `${n|x}` each time.
+- **Number literals in other bases**, like `0b101010` or `0x2A`. That
+  needs a lexer change: today `0x2A` is the number `0` followed by the name
+  `x2A`.
+
+### To decide: signed and unsigned nums, and overflow
+
+**Today** every num is signed (`num(8)` is -128 to 127), and a result
+that doesn't fit wraps around silently: `2147483647 + 1` is
+`-2147483648`. `>>` keeps the sign, and `${n|x}` shows a negative num's
+bits at its width. A number written in the code that doesn't fit is
+`ERROR 4`, and `num(t)` of a text that doesn't fit is a runtime error. See
+[Whole numbers](../reference/language.md#whole-numbers) and
+[Arithmetic](../reference/language.md#arithmetic).
+
+There are two separate questions.
+
+**1. Signed, unsigned, or both?**
+
+| Option | For | Against |
+|---|---|---|
+| Signed only (today) | one kind of num and no mixing rules; negative numbers just work | bytes 128–255, 32-bit hashes and C's `unsigned` need a bigger num; a value over 2147483647 doesn't fit in a collection, which holds `num(32)`s |
+| Unsigned sizes beside the signed ones (name not decided) | exact for bytes, hashes, bit masks and C's `unsigned` / `size_t` | needs rules for mixing the two kinds; C's rules are a well-known source of bugs (`-1 < 0u` is false) |
+| Signed nums, plus unsigned operations only where they matter | small: for example a shift that fills with zeros, like Java's `>>>` | signed values that are really unsigned show as negative numbers |
+
+**2. What happens when a result doesn't fit?**
+
+| Option | Like | For | Against |
+|---|---|---|---|
+| Wrap around (today) | C (unsigned), Go, Java | fast; hashes and random numbers rely on it | mistakes stay silent: `math.factorial(13)` is just wrong |
+| A runtime error | Swift; Rust in debug builds | catches the mistake with a line number, like an index outside a trail | a check after every operation; code that wants wrapping (hashes, random) needs a way to ask for it |
+| Stop at the largest/smallest value (saturate) | DSP, graphics | right for colors and sound levels | surprising for ordinary arithmetic |
+| Grow into a bigger number | Python | no overflow at all | the sizes `num(8)` ... `num(64)` stop meaning anything; slower, and needs memory for big numbers |
+
+**What the decision touches:** arithmetic and comparisons, `/`, `%` and
+`>>`, the `x` and `b` format options, `num(t)` and `scan` range checks,
+the compiler's constant folding (it must give the same results as the
+running program), how nums are passed to C, what collections can hold,
+`lib/math.mx`, and the tests.
+
+A per-program setting (see **Settings** above) could choose between
+these. That would mean the same line of code computes different results
+depending on a line far away, the reason the
+[memory plan](#memory-handling-planned) decides per value instead of
+per file.
+
+**Where it shows up:** a 32-bit hash needs a `num(64)` and
+`% 4294967296` today, and `2147483647 + 1` gives `-2147483648` without
+any warning.
+
+## Libraries (brought in with `fetch`)
+
+| Library | How it works underneath (Linux) | Monorax needs first | Difficulty |
+|---|---|---|---|
+| Basic math | `abs`, `min`, `max`, integer power and square root | functions, loops | Easy *(done: [`lib/math.mx`](../../lib/math.mx))* |
+| Random numbers | a formula such as xorshift, plus a seed | global variables (for its state), a seed such as the clock; `^` and shifts help | Easy |
+| Text coloring | ANSI escape codes | an escape for the ESC character in text (`\e`) | Easy *(done: [`lib/color.mx`](../../lib/color.mx))* |
+| File handling | C functions such as `fopen` | collections of text *(done)*, C calls *(done)* | Medium (step 5 of the next steps) |
+| Interactive menus | `termios` for key presses, escape codes for redraw | collections of text | Medium *(done: the built-in `menu(options)`)* |
+| Advanced math | C's math library (`libm`) | floats *(done: `dec`)*, C calls | Medium |
+| Windows and graphics | an external library such as SDL | pointers, C-compatible `shape`, C calls | Hard |
+
+### Build order
+
+- Functions and `fetch`, then basic math *(done)*
+- Global variables and a clock, then random numbers
+- An ESC escape in text, then colors *(done)*
+- Calling C with numbers and texts *(done: `extern cell`)*; pointers and
+  C structs later
+- Calling C, then colors and files, then menus
+- Calling C, then graphics
+- Floats *(done: `dec`)* and calling C, then advanced math
+
+### Design notes
+
+- `fetch` works like Python's `import`: `fetch math`, then `math.abs(x)`
+  (see [fetch](../reference/language.md#fetch)). The standard
+  library lives in `lib/`.
+- Split each library into **logic** and a small **platform part**, so only the
+  platform part needs rewriting for another system.
+- Follow the platform's calling convention so Monorax can call C.
+
+`color` is built as cells that wrap a text (`color.red("Server is down")`),
+so it needs no constants. A form with constants, like
+`color.print(color.RED, ...)`, can come once there are global constants.
+
+## The compiler (planned)
+
+**An intermediate form between the parser and the code generator.** Today
+`gen_*.c` writes x86-64 assembly straight from the syntax tree. A small
+intermediate form in between (simple instructions on numbered values,
+like `t3 = add t1, t2`) would make two things much easier:
+
+- **Faster code**: building a constant `[...]` once instead of at every
+  call, inlining small cells (like a constant written as a cell), and
+  leaving out index checks that can never fail (`t[i]` in
+  `repeat i in 0->len(t) - 1`). These are hard to do on the tree, and
+  natural on simple instructions.
+- **Other processors**: ARM64 (a Mac, a Raspberry Pi) would be a new back
+  end that turns the intermediate form into its instructions, instead of
+  a second copy of every `gen_*.c` file.
+
+It is a large change: the parser stays, and the code generator is split
+into "tree → intermediate form" and "intermediate form → assembly". It
+would come after the language changes in [Next steps](#next-steps), with
+the old and new compiler compared on the same programs.
+
+## Memory handling (planned)
+
+Today every collection is freed automatically at the end of the block that
+made it (see [Memory](../reference/language.md#memory)). This is the agreed plan
+for giving more control later. Each step is only built when a real program
+needs it.
+
+**The idea: decide per value, not per region.** A switch that changes how
+memory works for a whole file or block would make the same code mean
+different things depending on a line far away. So control is chosen for
+one value, where it is made:
+
+| Want | How | Example |
+|---|---|---|
+| A value that outlives its block | Return it, or assign it to an outer variable: it is handed over, not freed | `return numbers` (works today) |
+| Free memory early | `free x`; using `x` afterwards is a compile error | `free buffer` |
+| Full control over one value | `keep`: never freed automatically; the compiler warns if it is never freed | `keep trail cache = []` |
+
+**File settings with their own syntax** (`@` isn't a Monorax character
+yet, so it can't be confused with a variable). They don't change what the
+code means:
+
+```
+@memory trace       ## print every allocation and free while the program runs
+@memory manual      ## practice mode: nothing is freed automatically, and the
+                    ## compiler lists every value that is never freed
+```
+
+**`mass`** (already a keyword, like `sizeof`) shows the size of a value in
+bytes: `mass(x)` is `4` for a `num`, more for a collection.
+
+### Build order
+
+1. Automatic freeing at the end of the block, returning hands a value
+   over, `=` copies. *(done, with the collections)*
+2. `@memory trace`: cheap to build, and it makes everything visible.
+3. `mass(x)`.
+4. `free x`, then `keep`, then `@memory manual`, only if needed.
+

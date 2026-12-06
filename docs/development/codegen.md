@@ -1,0 +1,368 @@
+# Code generation
+
+Source: [`src/compiler/gen_*.c`](../../src/compiler/gen_stmt.c)
+
+The code generator is the third stage of the compiler (see
+[The compiler pipeline](../concepts/compiler.md)). It walks the syntax tree
+the [parser](parser.md) built and writes x86-64 assembly for the GNU
+assembler. It never reports an error: by the time it runs, the program is
+known to be valid. This page explains the shape of the code it writes,
+from a cell's stack frame to calls, loops, texts and freeing memory.
+
+## The output file
+
+```sh
+build/parser program.mx -o program.s       # write the assembly
+gcc program.s src/runtime/*.c -lm -o program
+```
+
+The file is in AT&T syntax (`movl $1, %eax`: source first, destination
+second), with the `.s` extension that the GNU assembler and `gcc` expect:
+
+| Extension | Used for |
+|---|---|
+| `.s` | GNU assembler, AT&T syntax (what Monorax writes) |
+| `.S` | the same, run through the C preprocessor first |
+| `.asm` | NASM, FASM or MASM, Intel syntax |
+
+`generate()` in [`gen_stmt.c`](../../src/compiler/gen_stmt.c) writes:
+
+1. `.text`, then each cell in turn (`generate_function()`). `main` keeps
+   its name and is the only global symbol. Every other cell gets `mxc_` in
+   front (`fib` becomes `mxc_fib`), so a cell called `printf` or `free`
+   can't clash with the C library or the runtime library (whose functions
+   all start with `mx_`). A cell of a fetched file also gets the file's
+   name: `math.abs` becomes `mxc_math.abs` (the assembler allows a dot in a
+   name, Monorax doesn't, so it can't clash with a cell of your own).
+   `extern cell`s get no code: they are C's.
+2. Small helpers that some programs need, such as `.Lmx_div_zero` (only
+   when the program divides by a variable).
+3. `.section .rodata`: the format strings for `print`, and the plain
+   pieces of every text (`.Ltext_N`).
+4. `.section .note.GNU-stack`, which tells the linker the program doesn't
+   need an executable stack.
+
+Labels inside a cell get a number (`.Lif_else_3`, `.Lrepeat_top_7`), from
+a counter shared by the whole file, so they never clash.
+
+## Stack frames
+
+Each cell starts by setting up its **stack frame**:
+
+```text
+mxc_f:
+    pushq %rbp              ## save the caller's frame pointer
+    movq %rsp, %rbp         ## %rbp: the top of this frame
+    subq $48, %rsp          ## room for the variables (a multiple of 16)
+```
+
+and ends with `leave` (undo the frame) and `ret`. Every variable gets an
+8-byte **slot**: variable `i` lives at `-8*(i+1)(%rbp)`, so the first is
+at `-8(%rbp)`. Eight bytes are room for a `num(64)`, a `dec`, or the
+address of a text or collection; a `num` uses the lower four. Because every
+call gets a fresh frame, the variables of a recursive cell never overwrite
+each other. The parameters arrive in registers and are stored in the
+first slots straight away, after which they are ordinary variables.
+
+### Registers
+
+A cell's five most-used num variables live in registers instead of slots:
+`%ebx`, `%r12d`, `%r13d`, `%r14d` and `%r15d`, chosen by
+`choose_registers()` from the counts the parser made (each use counts 8
+times more inside a loop). The C calling convention says a function must
+leave these five as it found them, so calls (to cells, the runtime or C)
+never change them. Each cell saves the ones it uses in its frame at the
+start and puts them back before `ret` (`gen_return()`). A variable stays
+in its slot when its address is taken (`scan(x)`, `repeat x in t`) or the
+slot ever holds a text or collection.
+
+### Keeping the stack aligned
+
+A `call` needs `%rsp` to be a multiple of 16. At the start of every
+statement it is: the frame is a multiple of 16, and nothing is left pushed
+between statements. Inside an expression, values are pushed and popped;
+the generator counts them (`push_depth`), and when the count is odd at a
+call it moves `%rsp` 8 bytes further first (`subq $8, %rsp`) and back
+after. `gen_runtime_call()` and `gen_call()` both do this.
+
+## Expressions
+
+`gen_expr()` in [`gen_expr.c`](../../src/compiler/gen_expr.c) writes the
+code for one expression and leaves its value in a fixed place:
+
+| Type | Result in |
+|---|---|
+| `num`, `flag` | `%eax` |
+| `num(64)` | `%rax` |
+| `dec` | `%xmm0` |
+| `text`, collection | `%rax` (the address) |
+
+`gen_as(n, type)` computes a value as a given type (converting a num to a
+`dec` with `cvtsi2sd`, for example), and `store_number()` stores it,
+cutting a `num(8)` or `num(16)` to its width (`movsbl`, `movswl`). A
+small num is always kept sign-extended to 32 bits, so reading one is the
+same as reading a `num`.
+
+For an operator, `gen_operands()` puts the left side in `%eax` and the
+right side in an operand: a number or variable is used where it is
+(`$3`, `%ebx`, `-8(%rbp)`); anything else is computed first, pushed, and
+popped into `%ecx` after the left side. With `x` in `%ebx` and `y` in
+`%r12d`:
+
+```text
+cell num f(num x, num y) {       movq %rbx, -24(%rbp)   ## save the caller's
+    return x + y * (x - 3)       movq %r12, -32(%rbp)   ## registers
+}                                movl %edi, %ebx        ## x
+                                 movl %esi, %r12d       ## y
+                                 movl %ebx, %eax
+                                 subl $3, %eax          ## x - 3
+                                 movl %eax, %ecx
+                                 movl %r12d, %eax
+                                 imull %ecx, %eax       ## y * (x - 3)
+                                 movl %eax, %ecx
+                                 movl %ebx, %eax
+                                 addl %ecx, %eax        ## x + ...
+                                 movq -24(%rbp), %rbx   ## put them back
+                                 movq -32(%rbp), %r12
+                                 leave
+                                 ret
+```
+
+The operators live in [`gen_math.c`](../../src/compiler/gen_math.c):
+
+- **`num(64)`** operators (`gen_binary64()`) use the `q` instructions on
+  `%rax` and `%rcx`; **`dec`** operators (`gen_binary_dec()`) use SSE
+  (`addsd`, `mulsd` ...), with C's `fmod` and `pow` for `%` and `**`.
+- **Division** checks the divisor first: on `0` it calls
+  `.Lmx_div_zero`, which flushes the output, prints the runtime error and
+  exits; on `-1` it negates instead, because `idiv` crashes on the
+  smallest number divided by `-1`.
+- **Shifts** (`gen_bitwise()`) handle counts of 32 (or 64) and more
+  themselves, because the CPU only looks at the lowest 5 or 6 bits of the
+  count; a negative count calls `.Lmx_shift_negative`.
+- **`**`** is a small square-and-multiply loop.
+
+## Conditions
+
+A condition never makes a `1` or `0` first when it can jump directly
+(`gen_branch()`): `if n < 2` is one `cmpl` and one jump, and `&&`, `||`
+and `!` become jumps between the parts. Each statement then is:
+
+```text
+if <cond> {               <jump to .Lif_else_N if cond is false>
+    <then>                <then>
+} else {                  jmp .Lif_end_N
+    <else>            .Lif_else_N:
+}                         <else>
+                      .Lif_end_N:
+
+chase <cond> {        .Lchase_top_N:
+    <body>                <jump to .Lchase_end_N if cond is false>
+}                         <body>
+                          jmp .Lchase_top_N
+                      .Lchase_end_N:
+```
+
+`stop` is a `jmp` to the innermost loop's end label, and `skip` to its
+`top` (chase) or `next` (repeat) label; `loops[]` lists the loops the
+generator is inside. Before jumping, they free what the loop's body made
+(see [Freeing](#freeing-texts-and-collections)).
+
+## Loops
+
+[`gen_loops.c`](../../src/compiler/gen_loops.c) writes both kinds of
+`repeat`.
+
+**Over a range**, `repeat i in a->b by s` keeps the counter and three
+hidden slots (the end, the step size, the direction), computed once:
+
+```text
+    i = a;  end = b;  size = |s|;  up = (a <= b)
+.Lrepeat_top_N:
+    <body>
+.Lrepeat_next_N:                 ## skip jumps here
+    if up:   done if i >= end, or if end - i < size
+             i = i + size
+    else:    done if i <= end, or if i - end < size
+             i = i - size
+    jmp .Lrepeat_top_N
+.Lrepeat_end_N:                  ## stop jumps here
+```
+
+The distance to the end is compared as an unsigned number *before*
+stepping, so the counter never passes the end and can't overflow, even
+for `0->2147483647`. When both ends are numbers in the code, only the code
+for the known direction is written; `repeat i in 1->n` with `i` in a
+register steps with just `cmpl`, `jge` and `incl`.
+
+**Over a collection**, `repeat x in t` asks the runtime for the next
+element each round (`mx_walk`, or `mx_walk_any` when the elements are
+texts), with a hidden slot for the position. `mx_walk_start` and
+`mx_walk_end` around the loop tell the runtime a loop is going through the
+collection, so it keeps every key in its place meanwhile (see
+[Runtime library](runtime.md#atlas)). Over a text, `mx_walk_text` gives one
+character at a time.
+
+## Calls
+
+[`gen_call.c`](../../src/compiler/gen_call.c) writes calls.
+
+**A cell** follows the C calling convention for whole numbers: arguments
+1 to 6 in `%rdi`, `%rsi`, `%rdx`, `%rcx`, `%r8`, `%r9`, the result in
+`%rax`. Each argument is computed and pushed first, then they are all
+popped into their registers, so an argument that holds another call can't
+overwrite one computed before it:
+
+```text
+add(1, square(2))            movl $1, %eax
+                             pushq %rax
+                             movl $2, %eax
+                             pushq %rax
+                             popq %rdi
+                             call mxc_square     ## square(2) -> %eax
+                             pushq %rax
+                             popq %rsi           ## 2nd argument
+                             popq %rdi           ## 1st argument
+                             call mxc_add
+```
+
+Between Monorax cells, a `dec` travels in an ordinary register as the 64
+bits of its double, and a collection as its address (shared). A text goes
+one of two ways, decided per parameter (`is_lent()` in `types.c`):
+
+- **Lent**, when the cell never gives the parameter a new value (no `=`
+  or `scan` on it; the parser marks those in `Function.changed_params`).
+  A text never changes, so the cell can read the caller's text: a
+  variable's text is passed as it is, with no copy. A text made for the
+  call (a `"..."`, `a + b`, a result) stays on the stack during the call,
+  and the caller frees it afterwards. The cell doesn't free a lent text,
+  and `return t` of one returns a copy.
+- **Given**, when the cell changes the parameter: it gets a text of its
+  own (a variable's is copied with `mx_text_copy`) and frees it at the end.
+
+One case is copied even for a lent parameter: `f(t, scan(t))`, where a
+later argument scans into the same variable (`scans_into()`), since the
+cell must see `t` from before the `scan`. That copy is freed after the
+call like a `"..."`.
+
+**The runtime library** is called the same way, through
+`gen_runtime_call()`, which also keeps the stack aligned. Its functions
+often take, after their arguments, a flag saying which arguments are
+temporary texts it should free, and the line number for runtime errors.
+
+### Calling C functions
+
+An `extern cell` is called with C's full convention, the System V x86-64
+ABI (`gen_extern_call()`):
+
+1. Each argument is computed and pushed. A text is turned into its C
+   string with `mx_text_chars`; a temporary text is pushed a second time,
+   to be freed after the call.
+2. The registers are loaded from the stack: whole numbers and strings into
+   `%rdi`, `%rsi`, `%rdx`, `%rcx`, `%r8`, `%r9` in order, decs into `%xmm0`
+   to `%xmm7`.
+3. `%al` is set to the number of `%xmm` registers used, which variadic
+   functions like `printf` need.
+4. `call name@PLT`, through the procedure linkage table, so the C library
+   is found when the program starts.
+5. The result is taken as Monorax keeps it: a `dec` is in `%xmm0`, a flag
+   is turned into `0` or `1`, a small num is cut to its width, and a text
+   (`char *`) is copied into a new text (`mx_text_from_c`).
+6. The temporary texts are freed, and the pushed values dropped.
+
+## Texts
+
+A `"..."` with values in it is built at run time: an empty text is made
+(`mx_new`), kept in a hidden slot while the values are computed (they may
+call cells), and the parts are added one by one. Plain parts come from
+`.rodata`; values go through the runtime with their options:
+
+```text
+print("n = ${n|x|4}")      movl $4, %edi              ## an empty text
+                           movl $0, %esi
+                           movl $0, %edx
+                           call mx_new@PLT
+                           movq %rax, -16(%rbp)       ## hidden slot
+                           movq -16(%rbp), %rdi
+                           leaq .Ltext_0(%rip), %rsi  ## "n = "
+                           movl $4, %edx
+                           call mx_text_add@PLT
+                           movl %ebx, %eax            ## n (in a register)
+                           movslq %eax, %rax
+                           movq %rax, %rsi
+                           movq -16(%rbp), %rdi
+                           movl $16, %edx             ## hex
+                           movl $4, %ecx              ## width 4
+                           movl $0, %r8d              ## no zero padding
+                           movl $32, %r9d             ## a 32-bit num
+                           call mx_text_add_int@PLT
+```
+
+A text without values is made in one call (`mx_text_from`). `gen_text()`
+writes any text expression and says whether the result is **temporary**
+(a new text that must be freed after use) or **borrowed** (a variable's
+own text). The code that uses it passes that on to the runtime, which
+frees temporaries when it is done with them. `t = t + a + b` is special:
+it appends to `t`'s own text in place (`mx_text_append`, whose room
+doubles), so building a text in a loop takes time in proportion to its
+length.
+
+## Freeing texts and collections
+
+Texts and collections are freed at a point known while compiling:
+
+- **Each block frees what it made.** While generating code, `owned[]`
+  lists the text and collection variables declared so far, innermost
+  block last. At a block's `}`, `gen_block()` frees the ones that block
+  added (`mx_free`).
+- **Leaving early.** `stop` and `skip` first free everything made inside
+  the loop's body (`Loop.owned_height`); `return` frees everything the
+  cell made, and ends any `repeat` walks first.
+- **Handing over.** `return t`, where `t` is the cell's own text or
+  collection, skips freeing `t` and gives its address to the caller, who
+  now owns it. Returning a parameter returns a copy, because the caller
+  still owns the original.
+- **Results nobody keeps** (a call used as a statement, a result printed
+  directly) are freed straight away.
+- **A collection variable keeps its address.** `t = other` copies the new
+  elements into `t` (`mx_assign`) instead of pointing `t` at a new
+  collection, so a cell that shares `t` still sees the right one.
+
+`monorax --check-memory` builds a program with AddressSanitizer, which
+reports anything never freed, freed twice or used after being freed.
+
+## Making the code fast
+
+The generator stays simple (one value in `%eax` at a time), but avoids
+what costs the most:
+
+- **Constants are worked out while parsing** (`fold()`), so `60 * 60` is
+  `3600` in the code.
+- **Numbers and variables are used in place** (`gen_operands()`) instead of
+  being pushed and popped.
+- **Dividing by a number never uses `idiv`**, which takes 20–40 cycles: by
+  a power of two it is a shift, by any other number a multiplication by a
+  "magic number" and a shift (`gen_divide_by_constant()`, from *Hacker's
+  Delight*, chapter 10).
+- **Conditions jump directly** (`gen_branch()`).
+- **`x = x + e` changes `x` where it is** (`gen_update_in_place()`):
+  `i = i + 1` is `addl $1, %ebx`.
+- **Registers** for the busiest variables (see [Registers](#registers)).
+- **Collections of nums keep their own runtime functions** (`mx_get`,
+  `mx_set` ...); only collections with texts use the general `mx_*_any`
+  ones.
+- **A text a cell only reads is lent, not copied** (see [Calls](#calls)):
+  passing a 1 KB text to a small cell 5 million times takes 0.35 s
+  instead of 0.74 s.
+- **`t = t + x` appends in place** (`gen_text_append()`, see
+  [Texts](#texts)).
+
+On the benchmarks these make number-heavy code 1.2 to 2.8 times faster than
+the plain generator, between `gcc -O0` and `gcc -O2`.
+
+## Changing the code generator
+
+A change to the generator must not change what programs do: compile a
+set of programs with the old and the new compiler and compare what they
+print. A change that only moves code around should leave the generated
+assembly byte for byte the same.

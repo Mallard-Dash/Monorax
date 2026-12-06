@@ -1,0 +1,819 @@
+# A tour of Monorax
+
+Every example on this page is a complete program. Save one in a file such as
+`hello.mx` and build it with the [`monorax` command](install.md#the-monorax-command):
+
+```sh
+monorax hello.mx      # creates ./hello
+./hello; echo $?      # runs it and shows the exit code
+```
+
+The examples build on each other, from a first `print` to collections shared
+between cells. Each one links to the reference page that explains the rules
+behind it.
+
+## Hello, world
+
+```
+cell num main() {
+    print("Hello, world!")
+}
+```
+
+```output
+Hello, world!
+```
+
+Every program needs a [`cell`](../reference/language.md#keywords) called `main`. It takes
+no parameters and returns a `num`. A cell that ends without `return` returns
+`0`, so this program exits with `0`.
+
+`print` always takes parentheses. Text goes in double quotes; see
+[Text](../reference/language.md#text).
+
+## Variables and arithmetic
+
+```
+cell num main() {
+    num a = 17
+    num b = 5
+    print("${a} / ${b} = ${a / b}")
+    print("${a} % ${b} = ${a % b}")
+    print("2 ** 10 = ${2 ** 10}")
+}
+```
+
+```output
+17 / 5 = 3
+17 % 5 = 2
+2 ** 10 = 1024
+```
+
+- `num` is a 32-bit integer. `num` and `num(32)` mean the same; see
+  [Numbers](../reference/language.md#whole-numbers) for smaller and bigger ones,
+  and for decimals.
+- `/` rounds toward zero and `%` is the remainder. `**` is the power.
+  The full list, with precedence, is in [Operators](../reference/language.md#operator-precedence).
+- `${...}` puts the value of any expression into text; see
+  [Values in text](../reference/language.md#values-in-text).
+- There are no semicolons: a line break ends a statement. See
+  [Statements and line breaks](../reference/language.md#line-breaks-end-statements).
+
+## Big numbers and decimals: num(64) and dec
+
+```
+cell num main() {
+    num(64) stars = 100000000000
+    print("${stars * 4} stars")
+
+    dec price = 2.50
+    num count = 3
+    dec total = price * count
+    print("total: ${total}")
+    print("rounded: ${10 / 3.0|.2}")
+    print("whole: ${num(total)}")
+
+    num(8) small = 127
+    small = small + 1
+    print("small: ${small}")
+
+    num empty
+    print("empty: ${empty}")
+}
+```
+
+```output
+400000000000 stars
+total: 7.5
+rounded: 3.33
+whole: 7
+small: -128
+empty: 0
+```
+
+- `num` comes in four sizes: `num(8)`, `num(16)`, `num(32)` (the same as
+  `num`) and `num(64)`. A num that gets too big for its size wraps around,
+  as `small` does.
+- `dec` is a number with decimals. A `num` mixed with a `dec` gives a
+  `dec`, so `10 / 3.0` is `3.333...`, while `10 / 3` is still `3`.
+  `${...|.2}` shows two decimals, and `num(d)` drops the decimals.
+- A variable declared without a value starts at `0` (`""` for a text, `[]`
+  for a collection).
+
+See [Numbers](../reference/language.md#whole-numbers) for all the rules.
+
+## The exit code
+
+The value `main` returns becomes the program's exit code.
+
+```
+cell num main() {
+    return 300
+}
+```
+
+```sh
+./exit; echo $?
+```
+
+```output
+44
+```
+
+The shell only keeps the lowest 8 bits, so `300` shows up as `44`.
+
+## Conditions: if and else
+
+```
+cell num sign(num n) {
+    if n > 0 {
+        return 1
+    } else if n < 0 {
+        return -1
+    }
+    return 0
+}
+
+cell num main() {
+    print(sign(-7))
+    print(sign(0))
+    print(sign(12))
+}
+```
+
+```output
+-1
+0
+1
+```
+
+Parentheses around a condition are optional: `if n > 0 {` and
+`if (n > 0) {` are the same. `else` must be on the same line as the `}`
+before it, or the parser reports `ERROR 14`. Combine conditions with `&&`,
+`||` and `!`.
+
+## Yes or no: flag
+
+```
+cell flag is_leap(num year) {
+    return year % 4 == 0 && year % 100 != 0 || year % 400 == 0
+}
+
+cell num main() {
+    flag found
+    repeat year in 1897->1905 {
+        if !found && is_leap(year) {
+            print("first leap year: ${year}")
+            found = 1
+        }
+    }
+    print(found)
+}
+```
+
+```output
+first leap year: 1904
+1
+```
+
+A `flag` holds `0` or `1`. It starts at `0`, and a condition takes it as
+it is: `if found {`, `if !found {`. It only takes values that are always
+0 or 1, like a comparison or another flag; `flag(x)` turns a num into one.
+See [Numbers](../reference/language.md#whole-numbers).
+
+## Loops: chase
+
+`chase` is a while loop. This program adds 1 to 10 and returns the total.
+
+```
+cell num main() {
+    num total = 0
+    num i = 1
+    chase i <= 10 {
+        total = total + i
+        i = i + 1
+    }
+    return total
+}
+```
+
+```output
+55
+```
+
+(That is the exit code; see [The exit code](#the-exit-code).)
+
+## Loops: repeat
+
+`repeat` counts. Both ends of the range are included.
+
+```
+cell num main() {
+    repeat i in 1->5 {
+        print("${i|2} squared is ${i * i|3}")
+    }
+}
+```
+
+```output
+ 1 squared is   1
+ 2 squared is   4
+ 3 squared is   9
+ 4 squared is  16
+ 5 squared is  25
+```
+
+Count down by putting the bigger number first, and set a step with `by`:
+
+```
+cell num main() {
+    repeat i in 10->0 by 5 {
+        print(i)
+    }
+}
+```
+
+```output
+10
+5
+0
+```
+
+The `|2` and `|3` after a value pad it to that width; see
+[Formatting numbers](#formatting-numbers). The exact rules for ranges,
+steps and direction are in [What the parser accepts](../reference/language.md#repeat-over-a-range).
+
+## Leaving a loop: stop and skip
+
+`skip` goes on with the next round and `stop` leaves the loop. This program
+prints the prime numbers below 50.
+
+```
+cell num is_prime(num n) {
+    if n < 2 {
+        return 0
+    }
+    num d = 2
+    chase d * d <= n {
+        if n % d == 0 {
+            return 0
+        }
+        d = d + 1
+    }
+    return 1
+}
+
+cell num main() {
+    repeat n in 1->50 {
+        if !is_prime(n) {
+            skip
+        }
+        print(n)
+    }
+}
+```
+
+```output
+2
+3
+5
+7
+11
+...
+47
+```
+
+And `stop`, to find the first square bigger than 200:
+
+```
+cell num main() {
+    num n = 1
+    chase 1 {
+        if n * n > 200 {
+            stop
+        }
+        n = n + 1
+    }
+    print("${n} * ${n} = ${n * n}")
+}
+```
+
+```output
+15 * 15 = 225
+```
+
+`chase 1` runs forever, because any value other than `0` is true. `stop`
+and `skip` must be inside a loop in the same cell (`ERROR 20`).
+
+## Cells and recursion
+
+A cell can call any cell in the file, including itself:
+
+```
+## Prints the first 20 Fibonacci numbers, using a recursive cell.
+cell num fib(num n) {
+    if n < 2 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+cell num main() {
+    num i = 0
+    chase i < 20 {
+        print(fib(i))
+        i = i + 1
+    }
+}
+```
+
+```output
+0
+1
+1
+2
+3
+5
+...
+4181
+```
+
+A comment starts with `##`. A `num` parameter is a copy, so changing `n`
+inside `fib` doesn't change the caller's value. A cell has at most 6
+parameters.
+
+## Formatting numbers
+
+Options after `|` inside `${...}` change how a number is shown.
+
+```
+cell num main() {
+    num n = 42
+    print("decimal ${n}")
+    print("hex     ${n|x}")
+    print("binary  ${n|b|08}")
+    print("padded  [${n|5}]")
+    print("zeros   [${n|05}]")
+}
+```
+
+```output
+decimal 42
+hex     2a
+binary  00101010
+padded  [   42]
+zeros   [00042]
+```
+
+Options can be combined in any order. All of them are listed in
+[Options](../reference/language.md#format-options).
+
+## Bits: & | ^ << >> ~
+
+```
+cell num main() {
+    num a = 12
+    num b = 10
+    print("${a|04|b} and ${b|04|b}")
+    print("&  ${a & b|04|b}")
+    print("|  ${(a | b)|04|b}")
+    print("^  ${a ^ b|04|b}")
+    print("<< ${a << 2}, >> ${a >> 2}, ~ ${~a}")
+    if a & 1 == 0 {
+        print("a is even")
+    }
+}
+```
+
+```output
+1100 and 1010
+&  1000
+|  1110
+^  0110
+<< 48, >> 3, ~ -13
+a is even
+```
+
+The bitwise operators bind tighter than comparisons, so `a & 1 == 0` is
+`(a & 1) == 0`. Inside `${...}` a bitwise `|` needs brackets, since a
+single `|` there starts an option. See
+[Bitwise operators](../reference/language.md#bitwise-operators).
+
+## Collections: trail
+
+A `trail` grows and shrinks, like a Python list.
+
+```
+cell num main() {
+    trail t = [3, 1, 4]
+    push(t, 1)
+    push(t, 5)
+    print(t)
+    print(rev[t])
+    print("length ${len(t)}, last ${pull(t)}")
+    print(t)
+}
+```
+
+```output
+[3, 1, 4, 1, 5]
+[5, 1, 4, 1, 3]
+length 5, last 5
+[3, 1, 4, 1]
+```
+
+An `array` works the same way but keeps its length, so `push` and `pull`
+only work on a `trail`. See [Using one](../reference/builtins.md#collections) for every
+operation.
+
+## Collections: atlas
+
+An `atlas` maps keys to values, like a Python dict. A missing key reads as
+`0`, which makes counting short:
+
+```
+cell num main() {
+    trail rolls = [3, 1, 3, 6, 1, 3]
+    atlas counts = []
+    repeat r in rolls {
+        counts[r] = counts[r] + 1
+    }
+    repeat k in counts {
+        print("${k}: ${counts[k]}")
+    }
+    print(has(counts, 2))
+}
+```
+
+```output
+3: 3
+1: 2
+6: 1
+0
+```
+
+Keys come back in the order they were added. `has` tells a missing key
+from a key whose value is `0`. See
+[Going through one](../reference/language.md#repeat-over-a-collection-or-text).
+
+## Collections and cells
+
+Passing a collection to a cell **shares** it: the cell changes the
+caller's collection.
+
+```
+cell num add_squares(trail t, num n) {
+    repeat i in 1->n {
+        push(t, i * i)
+    }
+    return len(t)
+}
+
+cell num main() {
+    trail sq = []
+    add_squares(sq, 4)
+    print(sq)
+}
+```
+
+```output
+[1, 4, 9, 16]
+```
+
+A cell can also make a collection and return it. The caller gets it to keep:
+
+```
+cell trail evens(num n) {
+    trail out = []
+    repeat i in 0->n by 2 {
+        push(out, i)
+    }
+    return out
+}
+
+cell num main() {
+    trail e = evens(10)
+    print(e)
+}
+```
+
+```output
+[0, 2, 4, 6, 8, 10]
+```
+
+Collections are freed automatically when the block that made them ends;
+see [Memory](../reference/language.md#memory) and
+[Sharing, copying and freeing](../concepts/overview.md#values-copies-and-sharing).
+
+## Collections of text
+
+```
+cell num main() {
+    trail parts = split("Celeron|Ryzen|Xeon", "|")
+    push(parts, "Pentium")
+    print(parts)
+    repeat p in parts {
+        print("${p} has ${len(p)} letters")
+    }
+    atlas(text: num) price = ["Celeron": 800, "Ryzen": 2500]
+    price["Xeon"] = 6000
+    print("A Ryzen costs ${price["Ryzen"]} Cr")
+    print(join(parts, ", "))
+}
+```
+
+```output
+["Celeron", "Ryzen", "Xeon", "Pentium"]
+Celeron has 7 letters
+Ryzen has 5 letters
+Xeon has 4 letters
+Pentium has 7 letters
+A Ryzen costs 2500 Cr
+Celeron, Ryzen, Xeon, Pentium
+```
+
+A collection holds nums or texts: `trail(text)`, `atlas(text: num)` and
+so on. `parts` gets its kind from `split`, which gives a `trail(text)`.
+See [What it holds](../reference/language.md#what-a-collection-holds).
+
+## Menus
+
+```
+cell num main() {
+    trail options = ["Status", "Reboot", "Exit"]
+    num running = 1
+    chase running {
+        num pick = menu(options)
+        if pick == 0 {
+            print("All good")
+        } else if pick == 1 {
+            print("Rebooting...")
+        } else {
+            print("Bye!")
+            running = 0
+        }
+    }
+}
+```
+
+In a terminal the options are picked with the arrow keys and Enter, and
+the chosen one is highlighted. Here the input is a file, so `menu` shows
+numbers and reads them instead:
+
+```input
+2
+1
+3
+```
+
+```output
+1. Status
+2. Reboot
+3. Exit
+> Rebooting...
+1. Status
+2. Reboot
+3. Exit
+> All good
+1. Status
+2. Reboot
+3. Exit
+> Bye!
+```
+
+`menu` gives the position of the option picked (`0` for the first), or
+`-1` when the user leaves with `q` or Esc. See
+[Menus](../reference/builtins.md#menu).
+
+## Text
+
+A `text` holds characters. It works much like a string in Python: `+`
+joins, `*` repeats, `[i]` and `[a:b]` pick characters, and comparisons
+compare character by character.
+
+```
+cell num main() {
+    text name = "Monorax"
+    text line = "=" * len(name)
+    print(name)
+    print(line)
+    print("${name[:4]} + ${name[4:]}")
+    print(rev[name])
+    print(has(name, "rax"))
+}
+```
+
+```output
+Monorax
+=======
+Mono + rax
+xaronoM
+1
+```
+
+A negative index counts from the end, so `name[-1]` is `"x"`. A text never
+changes: to change one, give the variable a new text, like
+`name = name + "!"`. `repeat c in t` goes through the characters:
+
+```
+cell num count_letter(text t, text letter) {
+    num n = 0
+    repeat c in t {
+        if c == letter {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+cell num main() {
+    print(count_letter("banana", "a"))
+}
+```
+
+```output
+3
+```
+
+A cell gets its own copy of a text, so `count_letter` can't change the caller's.
+Every rule is in [Working with text](../reference/language.md#text-expressions).
+
+## Text functions
+
+Python's string methods are functions in Monorax: `upper(t)`, `strip(t)`,
+`find(t, part)`, `replace(t, old, new)`, `num(t)` and more.
+
+```
+cell text title_case(text t) {
+    text out = ""
+    text before = " "
+    repeat c in t {
+        if before == " " {
+            out = out + upper(c)
+        } else {
+            out = out + c
+        }
+        before = c
+    }
+    return out
+}
+
+cell num main() {
+    print(title_case("the monorax manual"))
+    text answer = "  Yes "
+    if lower(strip(answer)) == "yes" {
+        print("You said yes")
+    }
+    text date = "2026-12-05"
+    num year = num(date[:4])
+    print("Next year is ${year + 1}")
+    print("${replace(date, "-", "/")} has ${count(date, "-")} dashes")
+}
+```
+
+```output
+The Monorax Manual
+You said yes
+Next year is 2027
+2026/12/05 has 2 dashes
+```
+
+`num(t)` turns text into a number, like Python's `int()`; use
+`isnum(t)` first when the text might not be one. All of them, and `ord`,
+`chr` and `${t|asc}` for characters, are in
+[Text functions](../reference/builtins.md#text-functions) and
+[Characters](../reference/builtins.md#characters).
+
+## Reading input: scan
+
+`scan` is the opposite of `print`: it reads one line into a variable.
+With a prompt, the question and the answer share a line:
+
+```
+cell num main() {
+    text name
+    scan("Name: ", name)
+    num age
+    chase !scan("Age: ", age) {
+        print("Please type a whole number.")
+    }
+    print("Hello ${name}, next year you'll be ${age + 1}.")
+}
+```
+
+In a terminal:
+
+```text
+Name: Ada
+Age: thirty
+Please type a whole number.
+Age: 36
+Hello Ada, next year you'll be 37.
+```
+
+`scan` gives `1` when it stored a value and `0` when it didn't, here
+because `thirty` isn't a whole number. (`text name` and `num age` start
+empty: `""` and `0`, so they need no value.) At the end of the input it gives
+`0` too, so a program can read numbers until there are no more:
+
+```
+cell num main() {
+    num n
+    num total
+    num count
+    chase scan(n) {
+        total = total + n
+        count = count + 1
+    }
+    print("${count} numbers, total ${total}")
+}
+```
+
+```input
+4
+8
+15
+16
+23
+42
+```
+
+```output
+6 numbers, total 108
+```
+
+Type the numbers and end with `Ctrl+D`, or send a file in:
+`./sum < numbers.txt`. See [Reading input](../reference/builtins.md#scan).
+
+## Using other files: fetch
+
+`fetch` brings in the cells of another `.mx` file, like Python's
+`import`. The standard library comes with Monorax; `math` is in it:
+
+```
+fetch math
+
+cell num main() {
+    repeat n in 1->30 {
+        if math.is_prime(n) {
+            print("${n|2} is prime")
+        }
+    }
+    print("gcd(84, 36) = ${math.gcd(84, 36)}")
+}
+```
+
+```output
+ 2 is prime
+ 3 is prime
+ 5 is prime
+ 7 is prime
+11 is prime
+13 is prime
+17 is prime
+19 is prime
+23 is prime
+29 is prime
+gcd(84, 36) = 12
+```
+
+Your own files work the same way: put `shapes.mx` next to your program and
+write `fetch shapes`, then `shapes.area(2, 3)`. Its cells keep their own
+names, so they never clash with yours. See [Using other files](../reference/language.md#fetch)
+and the [Standard library](../reference/library.md).
+
+## When something goes wrong
+
+The compiler stops at the first error and says what it expected. Words from
+other languages get a hint:
+
+```
+cell num main() {
+    repeat i in 1->10 {
+        if i == 3 {
+            break
+        }
+    }
+}
+```
+
+```output
+[ERROR 27 - Expected a statement (did you mean 'stop' instead?), Got break on ln 4]
+```
+
+Some errors can only happen while the program runs. They stop it with exit
+code `1`, after everything printed so far:
+
+```
+cell num main() {
+    trail t = [1, 2, 3]
+    print(t[5])
+}
+```
+
+```output
+[RUNTIME ERROR - index 5 is outside the trail (indexes 0 to 2) on ln 3]
+```
+
+Every error code is listed in [Error codes](../reference/errors.md#compile-errors), and the
+runtime errors in [Runtime errors](../reference/errors.md#runtime-errors).

@@ -1,0 +1,233 @@
+# Parser and type checker
+
+Source: [`src/compiler/`](../../src/compiler/monorax.h): `program.c`,
+`parse_*.c`, `types.c`, `tables.c`
+
+The parser is the second stage of the compiler (see
+[The compiler pipeline](../concepts/compiler.md)). It reads the tokens the
+[lexer](lexer.md) made, checks that they form a valid program, checks every
+type, and builds the **syntax tree** that the
+[code generator](codegen.md) turns into assembly. Every compile error
+except the lexer's three (`8`, `9`, `21`) comes from here; once the tree
+is built, the program is known to be valid.
+
+## Running it
+
+```sh
+gcc -Wall -Wextra -o build/parser src/compiler/*.c
+build/parser program.mx                 # check the file and print its tree
+```
+
+```text
+Function main()
+  Return
+    Number 42
+```
+
+Without `-o`, the compiler stops after this stage and prints the tree
+(`tree.c`). That is the quickest way to see how the parser understood a
+piece of code.
+
+## Recursive descent
+
+The parser is a **recursive descent** parser: one C function per rule of
+the [grammar](../reference/grammar.md), each calling the functions of the
+rules inside it. `parse_statement()` looks at the first token and calls
+`parse_declare()`, `parse_if()`, `parse_repeat()` ...; `parse_if()` calls
+`parse_expr()` for the condition and `parse_block()` for each block.
+
+Expressions have one function per precedence level, from the loosest
+(`parse_expr`, for `||`) down to the tightest (`parse_primary`), in
+[`parse_expr.c`](../../src/compiler/parse_expr.c):
+
+```text
+parse_expr → parse_and → parse_compare → parse_bit_or → parse_bit_xor
+  → parse_bit_and → parse_shift → parse_sum → parse_product → parse_unary
+  → parse_power → parse_primary
+```
+
+A tighter level is parsed first, so in `2 + 3 * 4` the `3 * 4` is grouped
+before the `+`. A loop in each level makes operators group left to right
+(`10 - 3 - 2` is `(10 - 3) - 2`), and `parse_power` calls `parse_unary`
+for its right side, which makes `**` group right to left.
+
+The functions move through the tokens with a few helpers from
+[`tables.c`](../../src/compiler/tables.c):
+
+| Helper | Does |
+|---|---|
+| `peek()`, `peek_at(n)` | the current token, or the one `n` places ahead, without moving on |
+| `advance()` | the current token, and move on (stays at `EOF`) |
+| `expect_keyword(text)`, `expect_symbol(text)` | the current token must be that keyword or symbol (`ERROR 1`) |
+| `expect_type(kind, what)` | the current token must be of that kind (`ERROR 2`) |
+| `skip_newlines()` | skip any `NEWLINE` tokens |
+| `fail(code, expected, got)` | print `[ERROR code - Expected ..., Got ... on ln N]` and stop |
+
+## The tree
+
+The tree lives in fixed tables declared in
+[`monorax.h`](../../src/compiler/monorax.h), and nodes point to each other
+by **index**, not by pointer:
+
+- `nodes[]` holds expressions (`Expr`): its kind (`EXPR_NUMBER`,
+  `EXPR_BINARY`, `EXPR_CALL` ...), its type, its token (for errors and
+  names) and up to three numbers (`value`, `left`, `right`) whose meaning
+  depends on the kind. `2 + 3` is an `EXPR_BINARY` whose `left` and
+  `right` are the indexes of two `EXPR_NUMBER` nodes. Each parse function
+  returns the index of the node it built.
+- `stmts[]` holds statements (`Stmt`). A block is a chain: each statement
+  holds the index of the next one (`next`, `-1` at the end), and `if`,
+  `chase` and `repeat` hold the index of the first statement of their
+  blocks.
+- `args[]` holds the arguments of calls and the elements of `[...]`, as
+  runs of node indexes; `parts[]` the pieces of texts.
+
+`allocate_tables()` makes each table as long as the source file has
+characters, plus a little. Every entry uses up at least one character of
+source, so the tables never fill up, and the parser never calls `malloc`
+or checks for room.
+
+## Two passes and fetched files
+
+[`program.c`](../../src/compiler/program.c) drives the whole compiler:
+
+1. **Load the files.** `load_module()` reads the program's file, lexes
+   it, reads its `fetch` lines, and loads each fetched file the same way
+   (each one once) into `modules[]`. It looks for `name.mx` next to the
+   fetching file, then in the `--search` folders, then in the standard
+   library (`--lib`, or `lib/` next to the compiler's own folder, found
+   through `/proc/self/exe`).
+2. **First pass: headers.** `read_header()` reads every cell's header in
+   every file (name, parameter types, result type) into `funcs[]` and skips
+   its body by counting braces.
+3. **Second pass: bodies.** `parse_function()` parses each body. Because
+   every header is already known, a call can be checked as soon as it is
+   read, even to a cell further down the file.
+4. **Registers.** After each body, `choose_registers()` picks the cell's
+   busiest num variables for registers (see [Code generation](codegen.md#registers)).
+5. **Output.** Print the tree, or call `generate()`.
+
+Each cell remembers its file (`Function.module`). A call `math.abs(x)`
+looks for `abs` among the cells of the file the current file fetched as
+`math` (`find_func(module, name)`). An `extern cell` is read in the first
+pass like any header, but has no body (`Function.external`).
+
+## Types in the compiler
+
+Every node, variable and cell has a `Type`:
+
+| Type | Is |
+|---|---|
+| `T_NUM` | a whole number of 8, 16 or 32 bits, or a flag |
+| `T_NUM64` | a `num(64)` |
+| `T_DEC` | a `dec` |
+| `T_TEXT` | a text |
+| `T_ARRAY`, `T_TRAIL`, `T_ATLAS` | the collections |
+| `T_LITERAL_LIST`, `T_LITERAL_PAIRS`, `T_LITERAL_EMPTY` | a `[...]` before it is known which collection it becomes |
+
+Three details:
+
+- **Widths are kept next to the type.** `num(8)`, `num(16)`, `num(32)`
+  and `flag` are all `T_NUM`; their width (8, 16, 32, or 1 for a flag) is
+  in `Var.bits`, `Stmt.bits` and `Function.bits`, because it only matters
+  when a value is stored (it is cut to that width) and when it is checked.
+- **What a collection holds is added to its type** as flags:
+  `TEXT_VALUES` (its elements, or an atlas's values, are texts) and
+  `TEXT_KEYS` (an atlas's keys are texts). `BASE(t)` removes them,
+  `elem_type(t)` and `key_type(t)` read them, and `type_name(t)` prints
+  `trail(text)` or `atlas(text: num)`.
+- **Types are the runtime's kinds.** `T_ARRAY` to `T_TEXT` and the two
+  flags have the same numbers as the runtime's `MX_ARRAY` ... `MX_TEXT`
+  and `MX_TEXT_VALUES` / `MX_TEXT_KEYS`, so a type goes to `mx_new()` as
+  it is.
+
+## Type checks
+
+The parse functions check types as soon as they build a node, so each
+error is reported on the line where it happens. The checks are in
+[`types.c`](../../src/compiler/types.c):
+
+| Check | Requires |
+|---|---|
+| `need_num(n)` | a whole number of any width (conditions, indexes, `&&`, bitwise operators) |
+| `need_number(n)` | a whole number or a `dec` (arithmetic, comparisons) |
+| `need_fit(type, n)` | a value that can be stored in a variable of `type` (an array and a trail fit each other; a `[...]` fits a collection that holds the same kind) |
+| `need_fit_bits(type, bits, n)` | `need_fit`, plus a number written in the code must fit the width (`ERROR 4`), and a flag gets only 0/1 values (`need_flag`) |
+| `need_flag(n)` | a value that is always 0 or 1 (`is_flag_value`): a comparison, `!`, a flag, a yes/no built-in ... |
+| `need_collection_var(n)` | a collection variable, not a `[...]` or a result (the built-ins and cells share it) |
+| `need_printable(n)` | anything but a bare `[...]` |
+
+Every store goes through `need_fit_bits`: declarations, assignments,
+arguments and `return`. A declaration without brackets
+(`trail t = ["a"]`) first takes the value's text flags (`type_given` says
+whether brackets were written).
+
+## Variables and scopes
+
+`vars[]` holds the variables in scope, and `add_var()` / `find_var()` add
+and look them up. A block remembers `var_count` when it starts and puts it
+back at its `}`, which ends its variables and lets later blocks reuse
+their places. A cell's parameters are its first variables.
+
+The index of a variable is also its **stack slot**: variable `i` lives at
+`-8*(i+1)(%rbp)`. So two blocks that never run at the same time share
+slots, and a cell's frame is only as big as the most variables alive at
+once (`Function.frame_vars`). Values the program needs but the user can't
+name (the end of a `repeat` range, a `[...]` being built) are **hidden
+variables**, with an empty name (`new_hidden_var()`).
+
+While parsing, every use of a num variable is counted in `slot_uses[]`
+(times 8 inside a loop, `use_slot()`), and a slot whose address is taken
+(`scan(x)`, `repeat x in t`) is banned from registers (`ban_slot()`).
+
+> Because places in `vars[]` are reused, the code generator, which runs
+> after all parsing, must not read a variable's type from `vars[]`: by
+> then the place may belong to a later variable. Whatever the code
+> generator needs is stored in the node or statement instead (for
+> example, `t[i]` keeps the collection's type in `Expr.value`).
+
+## Constant folding
+
+`new_binary()` builds an operator node, and when both sides are numbers
+written in the code it works the result out at once (`fold()`), with the
+same rules the program would use: 32 or 64 bits that wrap around,
+division toward zero. `60 * 60` becomes the number `3600`, and
+`num(8) x = 100 + 100` is caught as `ERROR 4`. A division by zero, and
+anything with a `dec`, is left for the program.
+
+## Text and `${...}`
+
+[`parse_text.c`](../../src/compiler/parse_text.c) splits a `STRING` token
+into **parts**: plain text (with escapes decoded) and values. The
+expression inside a `${...}` is lexed on its own with `lex_from_line()`
+(so its errors show the right line), parsed with `parse_expr()`, and then
+the parser goes back to where it was. The options after `|` are read into
+the part (`base`, `width`, `zero_pad`, `decimals`, `asc`). A text's parts
+are collected first and added to `parts[]` together, so they stay next to
+each other even when a value inside adds parts of its own.
+
+## Built-in functions
+
+[`parse_call.c`](../../src/compiler/parse_call.c) handles every call:
+
+- **Cells** are looked up with `find_func()`; arguments are checked
+  against the header (`ERROR 16`, `ERROR 28`).
+- **Collection built-ins** (`push`, `pull`, `len`, `has`, `menu`) are in
+  `BUILTINS[]` and become `EXPR_BUILTIN` nodes, checked by
+  `parse_builtin()`.
+- **Text functions** (`upper`, `find`, `split`, `join`, `num(t)` ...) are
+  rows of the `TEXT_FUNCTIONS` table: name, runtime function, argument
+  types and result type. One function, `text_function_node()`, checks
+  them all, and one function in the code generator calls them all.
+  Adding a text function is one row here plus its C function in
+  `runtime/textfn.c`.
+- An unknown cell with a well-known name from another language gets a hint
+  (`hint_unknown_cell()`: `append` → `push`).
+
+## Limits
+
+- Code may be nested 1000 levels deep and an expression 10000 levels
+  (`ERROR 29`), because both the parser and the code generator call
+  themselves once per level (`enter()` / `leave()` count it).
+- At most 6 parameters per cell: they travel in the 6 argument registers.
+- Error messages have a line number but no column.

@@ -30,6 +30,7 @@ static void text_reserve(MxColl *t, long long need) {
     }
     t->chars = checked(realloc(t->chars, (size_t)cap + 1));
     t->cap = (int)cap;
+    mx_stats.grown++;
 }
 
 void text_append(MxColl *t, const char *s, long long n) {

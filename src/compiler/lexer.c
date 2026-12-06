@@ -6,7 +6,7 @@
 #include "token.h"
  
 /* ============================================================
- * LANGUAGE DEFINITION: this section defines how Monorax is spelled
+ * YOUR CHOICES: this section defines how Monorax is spelled
  * ============================================================ */
  
 static const char *KEYWORDS[] = {

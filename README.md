@@ -67,6 +67,7 @@ the runtime library into `build/` when they are missing or out of date.
 bin/monorax program.mx            # creates ./program
 bin/monorax program.mx my-program # creates ./my-program
 bin/monorax -v program.mx         # shows each step, the syntax tree and the assembly
+bin/monorax --stats program.mx    # builds, runs, and shows build and run statistics
 bin/monorax --check-memory program.mx   # builds with AddressSanitizer
 ./program; echo $?                # the exit code is the value main returns
 ```
@@ -83,13 +84,15 @@ gcc build/program.s src/runtime/*.c -lm -o program   # assemble and link
 
 ## Documentation
 
-| Document | Contents |
+| Section | Pages |
 |---|---|
-| [docs/language.md](docs/language.md) | Language reference: keywords, types, numbers, text, collections, menus, input and output, `fetch`, calling C |
-| [docs/library.md](docs/library.md) | The standard library (`lib/`): `math` and `color` |
-| [docs/parser.md](docs/parser.md) | The parser and code generator: grammar, error codes, generated assembly, source layout |
-| [docs/lexer.md](docs/lexer.md) | The lexer: tokens, statement endings, how to change the spelling of the language |
-| [editors/vscode/README.md](editors/vscode/README.md) | VS Code / VSCodium extension: highlighting and live error checking |
+| Getting started | [Install Monorax](docs/getting-started/install.md), [A tour of Monorax](docs/getting-started/tour.md) |
+| Concepts | [How Monorax works](docs/concepts/overview.md), [The compiler pipeline](docs/concepts/compiler.md) |
+| Tasks | [Build an interactive program](docs/tasks/interactive.md), [Use and write libraries](docs/tasks/libraries.md), [Call C functions](docs/tasks/c-functions.md), [Inspect and debug a program](docs/tasks/debugging.md) |
+| Reference | [Language specification](docs/reference/language.md), [Built-in functions](docs/reference/builtins.md), [Standard library](docs/reference/library.md), [Errors](docs/reference/errors.md), [Grammar](docs/reference/grammar.md), [Commands](docs/reference/commands.md) |
+| Development | [Lexer](docs/development/lexer.md), [Parser and type checker](docs/development/parser.md), [Code generation](docs/development/codegen.md), [Runtime library](docs/development/runtime.md) |
+| Project | [Roadmap](docs/project/roadmap.md), [First design notes](docs/project/history.md) |
+| Editor | [VS Code / VSCodium extension](editors/vscode/README.md): highlighting and live error checking |
 
 ## Repository layout
 
@@ -97,6 +100,7 @@ gcc build/program.s src/runtime/*.c -lm -o program   # assemble and link
 bin/monorax       Compiles a .mx file into an executable in one step
 src/compiler/     The compiler: lexer, parser, type checks, code generator
 src/runtime/      The runtime library linked into every program
+src/tools/        The measuring tool behind -v and --stats
 lib/              The standard library (.mx files programs can fetch)
 docs/             Documentation
 editors/vscode/   Editor extension for .mx files

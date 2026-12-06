@@ -198,6 +198,7 @@ static int parse_assign(void) {
     if (stmts[s].var < 0) {
         fail(12, "a declared variable", name);
     }
+    note_changed(stmts[s].var);
     /* x += 1 and the like: Monorax has only =. */
     if ((at_symbol(SUM_OPS) || at_symbol(PRODUCT_OPS)) &&
         peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), "=")) {
