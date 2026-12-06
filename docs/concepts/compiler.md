@@ -163,6 +163,7 @@ The compiler's files share their types and functions through
 | `compiler/parse_text.c` | parser | `"..."` and `${...}` with its options |
 | `compiler/parse_stmt.c` | parser | statements, blocks, `if`, declarations, assignments, `repeat` |
 | `compiler/program.c` | parser | reading files and `fetch`, the two passes, registers per cell, `main()` |
+| `compiler/parse_orbit.c` | parser | the top-level blocks: `Orbit` (global variables and latches) and `Args` (command-line options), into the hidden start cell |
 | `compiler/gen_util.c` | code generator | stack slots and registers, number conversions, runtime calls, building collections |
 | `compiler/gen_math.c` | code generator | operands, conditions (`gen_branch`), division, bitwise operators, `num(64)` and `dec` operators, runtime-error helpers |
 | `compiler/gen_expr.c` | code generator | `gen_expr`, texts (`gen_text`), text functions |
@@ -177,6 +178,7 @@ The compiler's files share their types and functions through
 | `runtime/text.c`, `textfn.c` | runtime | texts and building them; the text functions |
 | `runtime/io.c` | runtime | `print`, `scan`, showing decimals |
 | `runtime/menu.c` | runtime | the built-in `menu` |
+| `runtime/args.c` | runtime | command-line options: `mx_args`, `--help`, "did you mean" |
 | `runtime/stats.c` | runtime | the counters for `monorax --stats` |
 | `tools/measure.c` | — | `build/measure`: times a command and reports its peak memory, for `monorax -v` and `--stats` |
 

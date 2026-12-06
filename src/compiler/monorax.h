@@ -153,6 +153,7 @@ typedef struct {
                          * direction                                     */
     Type type;          /* STMT_DECLARE / STMT_ASSIGN: the variable's type */
     int bits;           /* the same, for a num: its width (8 ... 64)     */
+    int latch;          /* STMT_DECLARE: 1 for a latch                   */
 } Stmt;
 
 /* print("total: ${n|x}") is split into parts: plain text ("total: ") and
@@ -199,6 +200,8 @@ typedef struct {
     int changed_params; /* bit i: parameter i gets a new value (= or
                          * scan) in the body. A text parameter that
                          * doesn't is lent by the caller (see is_lent). */
+    int orbit_start;    /* the hidden cell that gives every orbit
+                         * variable its start value (see parse_orbits)  */
 } Function;
 
 /* The files of the program: the program's own (modules[0]) and every
@@ -214,6 +217,9 @@ typedef struct {
     Token *fetch_names; /* the names after its fetch lines ...           */
     int *fetched;       /* ... and the files they are, in modules[]      */
     int fetch_count;
+    int orbit_pos;      /* where its Orbit is in tokens[], or -1       */
+    int args_pos;       /* where its Args is (the program's file only)   */
+    int orbit_state;    /* 0 not parsed, 1 being parsed, 2 parsed         */
 } Module;
 
 /* The variables that can be used right now. Variable i lives in the stack
@@ -230,7 +236,41 @@ typedef struct {
     int bits;           /* a num: its width, 8, 16, 32 or 64            */
     int borrowed;       /* a collection parameter: it belongs to the
                          * caller, so this cell must never free it       */
+    int latch;          /* a latch: set once where it is declared, and
+                         * never changed                                 */
+    int module;         /* an orbit variable: the file it belongs to     */
+    int start;          /* a latch: the node of its value, or -1         */
+    int folded;         /* an orbit latch whose every use is its number:
+                         * it needs no storage and no start code         */
 } Var;
+
+/* Orbit variables (a file's Orbit { ... }, its global variables and
+ * latches) live in vars[] too, from global_base on, so vars[v].type and
+ * the like work for every variable. They never end, never get a register,
+ * and live in the data section (see where() in gen_util.c). */
+extern int global_base;
+extern int global_count;
+extern int orbit_cell;
+
+/* The program's command-line options: its Args { ... } (parse_args). Each
+ * is an orbit variable of the program's file, which the runtime fills in
+ * from the command line (mx_args in runtime/args.c) before main runs. */
+typedef struct {
+    int var;            /* its variable                                  */
+    char *short_name;   /* "l" for -l, or ""                             */
+    char *long_name;    /* "loud" for --loud, or ""                      */
+    char *help;         /* its line in the cheat sheet                   */
+} Option;
+
+extern Option *options;
+extern int option_count;
+extern int args_used;           /* the program has an Args block         */
+extern char *args_about;        /* its description, or NULL              */
+extern int args_rest;           /* its trail(text) for the other
+                                 * arguments, or -1                      */
+extern char *args_rest_help;    /* what they are, or NULL                */
+int is_global(int v);
+int find_global(int module, Token name);
 
 /* A loop the code generator is inside (see loops[] and gen_loops.c). */
 typedef struct {
@@ -351,6 +391,10 @@ int is_lent(int func, int param);
 void use_slot(int v, long long times);
 void ban_slot(int v);
 int add_var(Token name, Type type, int borrowed);
+extern int declaring_orbit;
+int is_fixed(int n);
+int unfixed_part(int n);
+void need_changeable(int var, Token at);
 void need_num(int n);
 void need_number(int n);
 void need_fit(Type target, int n);
@@ -391,15 +435,24 @@ int value_bits(int n);
 int is_keyword(Token t, const char *text);
 void expect_open_brace(void);
 int parse_block(void);
+int parse_declare(void);
+int new_stmt(StmtKind kind);
 
 /* program.c */
 int same_name(Token a, Token b);
 int find_func(int module, Token name);
+void use_module(int m);
+
+/* parse_orbit.c */
+void skip_orbit(void);
+void skip_args(void);
+void parse_orbits(void);
 
 /* gen_util.c */
 void put_asm_string(const char *text, int len, FILE *out);
 void put_func_name(int f, FILE *out);
 int slot(int v);
+const char *where(int v);
 int reg_of(int v);
 int save_slot(int k);
 void loc(int v, char *buf);
@@ -438,6 +491,9 @@ void gen_text_owned(int n, FILE *out);
 void gen_expr(int n, FILE *out);
 int mentions(int n, int var);
 int scans_into(int n, int var);
+int reads_global(int n);
+int has_call(int n);
+int left_first(int left, int right);
 
 /* gen_loops.c */
 void gen_repeat(Stmt s, FILE *out);

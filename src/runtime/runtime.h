@@ -203,6 +203,31 @@ int format_dec(char *buf, size_t size, double d);
 /* textfn.c */
 int parse_int(const char *s, long long len, int bits, long long *out);
 int parse_dec(const char *s, long long len, double *out);
+
+/* args.c: a program's command-line options (its Args { ... } block). The
+ * compiler writes these tables (gen_args_data in gen_stmt.c), so their
+ * layout must stay as it is here. */
+typedef struct {
+    const char *short_name;     /* "l" for -l, or ""                     */
+    const char *long_name;      /* "loud" for --loud, or ""              */
+    const char *help;           /* its line in the cheat sheet           */
+    void *place;                /* its variable's 8 bytes                */
+    int kind;                   /* 0 flag, 1 num, 2 dec, 3 text          */
+    int bits;                   /* a num: 8, 16, 32 or 64                */
+} MxOption;
+
+typedef struct {
+    const char *about;          /* the description, or ""                */
+    const char *rest_name;      /* the trail for the other arguments ... */
+    const char *rest_help;      /* ... what they are, or ""              */
+    MxColl **rest;              /* ... and where it is, or NULL          */
+    void (*end)(void);          /* frees the orbits before an early exit */
+    int count;
+    int unused;
+    const MxOption *options;
+} MxArgs;
+
+void mx_args(int argc, char **argv, const MxArgs *args);
 int text_index(MxColl *t, MxColl *part, int from);
 
 /* stats.c: what the program did, for monorax --stats (see stats.c). */

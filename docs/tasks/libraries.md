@@ -78,9 +78,12 @@ from outside, with one (`prices.of("Ryzen")`).
   the ones those fetched. If `store.mx` uses `units.x()`, it needs its own
   `fetch units`, even when `prices.mx` fetches it too. Each file is
   compiled once, however many files fetch it.
-- **Cells only.** A library gives its cells; there are no global
-  variables or constants yet, so `math.pi` without `( )` is `ERROR 30`.
-  A constant is written as a cell: `cell dec pi() { return 3.14159 }`.
+- **Cells, and its orbit to read.** A library gives its cells, and the
+  variables and latches of its [`Orbit`](../reference/language.md#orbits-and-latches)
+  to read: `math.PI`. Only the library changes its own orbit variables
+  (`ERROR 31` elsewhere), so it can keep state, like a counter or a
+  random seed, that no other file can break. A name the library has
+  neither as a cell nor in its orbit is `ERROR 30`.
 - **No `main` needed.** A library has no `main`; if it has one, it is an
   ordinary cell there.
 - **Texts are copied, collections shared**, exactly as for your own cells.

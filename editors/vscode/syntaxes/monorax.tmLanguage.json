@@ -85,6 +85,20 @@
     "keywords": {
       "patterns": [
         {
+          "comment": "The block of a file's global variables. Its own scope, so the extension (and a theme) can give it its own color.",
+          "name": "keyword.other.orbit.monorax",
+          "match": "\\bOrbit\\b"
+        },
+        {
+          "comment": "The program's command-line options: its own scope and color too.",
+          "name": "keyword.other.args.monorax",
+          "match": "\\bArgs\\b"
+        },
+        {
+          "name": "storage.modifier.monorax",
+          "match": "\\b(latch)\\b"
+        },
+        {
           "name": "keyword.control.monorax",
           "match": "\\b(if|else|chase|repeat|stop|skip|return|route)\\b"
         },

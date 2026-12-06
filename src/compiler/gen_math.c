@@ -212,6 +212,17 @@ void gen_bitwise(Expr e, const char *right, int wide, FILE *out) {
  * is still worked out first, as it always was: a variable is only used in
  * place when the left side can't change it (only scan(x) can). */
 void gen_operands(Expr e, char *right, FILE *out) {
+    if (left_first(e.left, e.right)) {         /* g + f(): see left_first */
+        gen_expr(e.left, out);
+        fprintf(out, "    pushq %%rax\n");
+        push_depth++;
+        gen_expr(e.right, out);
+        fprintf(out, "    movl %%eax, %%ecx\n");
+        fprintf(out, "    popq %%rax\n");
+        push_depth--;
+        strcpy(right, "%ecx");
+        return;
+    }
     if (simple_operand(e.right, right) &&
         !(nodes[e.right].kind == EXPR_VARIABLE && mentions(e.left, nodes[e.right].value))) {
         gen_expr(e.left, out);
@@ -316,12 +327,22 @@ void gen_branch(int n, int when_true, const char *label, FILE *out) {
  * without its shortcuts. Leaves the result in %rax, or 1 / 0 in %eax for
  * a comparison. */
 void gen_binary64(Expr e, FILE *out) {
-    gen_as(e.right, T_NUM64, out);
-    fprintf(out, "    pushq %%rax\n");
-    push_depth++;
-    gen_as(e.left, T_NUM64, out);
-    fprintf(out, "    popq %%rcx\n");
-    push_depth--;
+    if (left_first(e.left, e.right)) {         /* g + f(): see left_first */
+        gen_as(e.left, T_NUM64, out);
+        fprintf(out, "    pushq %%rax\n");
+        push_depth++;
+        gen_as(e.right, T_NUM64, out);
+        fprintf(out, "    movq %%rax, %%rcx\n");
+        fprintf(out, "    popq %%rax\n");
+        push_depth--;
+    } else {
+        gen_as(e.right, T_NUM64, out);
+        fprintf(out, "    pushq %%rax\n");
+        push_depth++;
+        gen_as(e.left, T_NUM64, out);
+        fprintf(out, "    popq %%rcx\n");
+        push_depth--;
+    }
 
     if (is_text(e.op, "+")) {
         fprintf(out, "    addq %%rcx, %%rax\n");
@@ -400,14 +421,26 @@ void gen_binary64(Expr e, FILE *out) {
  * or 1 / 0 in %eax for a comparison. Dividing by 0.0 is a runtime error,
  * as it is for nums (and in Python). */
 void gen_binary_dec(Expr e, FILE *out) {
-    gen_as(e.right, T_DEC, out);
-    fprintf(out, "    movq %%xmm0, %%rax\n");
-    fprintf(out, "    pushq %%rax\n");
-    push_depth++;
-    gen_as(e.left, T_DEC, out);
-    fprintf(out, "    popq %%rax\n");
-    push_depth--;
-    fprintf(out, "    movq %%rax, %%xmm1\n");
+    if (left_first(e.left, e.right)) {         /* g + f(): see left_first */
+        gen_as(e.left, T_DEC, out);
+        fprintf(out, "    movq %%xmm0, %%rax\n");
+        fprintf(out, "    pushq %%rax\n");
+        push_depth++;
+        gen_as(e.right, T_DEC, out);
+        fprintf(out, "    movq %%xmm0, %%xmm1\n");
+        fprintf(out, "    popq %%rax\n");
+        push_depth--;
+        fprintf(out, "    movq %%rax, %%xmm0\n");
+    } else {
+        gen_as(e.right, T_DEC, out);
+        fprintf(out, "    movq %%xmm0, %%rax\n");
+        fprintf(out, "    pushq %%rax\n");
+        push_depth++;
+        gen_as(e.left, T_DEC, out);
+        fprintf(out, "    popq %%rax\n");
+        push_depth--;
+        fprintf(out, "    movq %%rax, %%xmm1\n");
+    }
 
     if (is_text(e.op, "/") || is_text(e.op, "%")) {
         int id = label_count++;

@@ -98,7 +98,8 @@ static void print_parts(int first, int count, int depth) {
 static void print_stmt(Stmt s, int depth) {
     printf("%*s", depth * 2, "");
     switch (s.kind) {
-    case STMT_DECLARE: printf("Declare %.*s\n", s.name.len, s.name.start); break;
+    case STMT_DECLARE: printf("Declare %s%.*s\n", s.latch ? "latch " : "",
+                              s.name.len, s.name.start); break;
     case STMT_ASSIGN:  printf("Assign %.*s\n", s.name.len, s.name.start);  break;
     case STMT_RETURN:  printf("Return\n"); break;
     case STMT_IF:      printf("If\n");     break;
@@ -168,6 +169,26 @@ static void print_block(int first, int depth) {
 void print_tree(void) {
     for (int i = 0; i < func_count; i++) {
         Function f = funcs[i];
+        if (f.orbit_start) {
+            /* Every file's Orbit declarations, in the order they start. */
+            printf("Orbit\n");
+            print_block(f.body, 1);
+            if (args_used) {
+                /* The options are orbit variables (declared above too). */
+                printf("Args%s%s\n", args_about ? " " : "", args_about ? args_about : "");
+                for (int k = 0; k < option_count; k++) {
+                    Option o = options[k];
+                    printf("  Option %.*s: %s%s%s%s%s\n", vars[o.var].name.len,
+                           vars[o.var].name.start, o.short_name[0] ? "-" : "",
+                           o.short_name, o.short_name[0] && o.long_name[0] ? ", " : "",
+                           o.long_name[0] ? "--" : "", o.long_name);
+                }
+                if (args_rest >= 0) {
+                    printf("  Rest %.*s\n", vars[args_rest].name.len, vars[args_rest].name.start);
+                }
+            }
+            continue;
+        }
         printf("%sFunction %s%s%.*s(", f.external ? "Extern " : "",
                modules[f.module].name, f.module ? "." : "",
                f.name.len, f.name.start);

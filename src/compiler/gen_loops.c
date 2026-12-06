@@ -153,13 +153,13 @@ void gen_each(Stmt s, FILE *out) {
         fprintf(out, "    movl $0, %%esi\n");
         fprintf(out, "    movl $0, %%edx\n");
         gen_runtime_call("mx_new", out);
-        fprintf(out, "    movq %%rax, %d(%%rbp)\n", slot(s.var));
+        fprintf(out, "    movq %%rax, %s\n", where(s.var));
         owned[owned_count++] = s.var;
         fprintf(out, "    movl $%d, %d(%%rbp)\n", reversed ? 2147483647 : 0, pos);
         fprintf(out, ".Leach_top_%d:\n", id);
-        fprintf(out, "    movq %d(%%rbp), %%rdi\n", slot(t));
+        fprintf(out, "    movq %s, %%rdi\n", where(t));
         fprintf(out, "    leaq %d(%%rbp), %%rsi\n", pos);
-        fprintf(out, "    movq %d(%%rbp), %%rdx\n", slot(s.var));
+        fprintf(out, "    movq %s, %%rdx\n", where(s.var));
         fprintf(out, "    movl $%d, %%ecx\n", reversed);
         gen_runtime_call("mx_walk_text", out);
         fprintf(out, "    cmpl $0, %%eax\n");
@@ -170,7 +170,7 @@ void gen_each(Stmt s, FILE *out) {
         fprintf(out, ".Leach_next_%d:\n", id);
         fprintf(out, "    jmp .Leach_top_%d\n", id);
         fprintf(out, ".Leach_end_%d:\n", id);
-        fprintf(out, "    movq %d(%%rbp), %%rdi\n", slot(s.var));
+        fprintf(out, "    movq %s, %%rdi\n", where(s.var));
         gen_runtime_call("mx_free", out);
         owned_count--;
         return;
@@ -184,7 +184,7 @@ void gen_each(Stmt s, FILE *out) {
         fprintf(out, "    movl $0, %%esi\n");
         fprintf(out, "    movl $0, %%edx\n");
         gen_runtime_call("mx_new", out);
-        fprintf(out, "    movq %%rax, %d(%%rbp)\n", slot(s.var));
+        fprintf(out, "    movq %%rax, %s\n", where(s.var));
         owned[owned_count++] = s.var;
         gen_load_collection(t, "rdi", out);
         gen_runtime_call("mx_walk_start", out);
@@ -192,7 +192,7 @@ void gen_each(Stmt s, FILE *out) {
         fprintf(out, ".Leach_top_%d:\n", id);
         gen_load_collection(t, "rdi", out);
         fprintf(out, "    leaq %d(%%rbp), %%rsi\n", pos);
-        fprintf(out, "    movq %d(%%rbp), %%rdx\n", slot(s.var));
+        fprintf(out, "    movq %s, %%rdx\n", where(s.var));
         fprintf(out, "    movl $%d, %%ecx\n", reversed);
         gen_runtime_call("mx_walk_any", out);
         fprintf(out, "    cmpl $0, %%eax\n");
@@ -205,7 +205,7 @@ void gen_each(Stmt s, FILE *out) {
         fprintf(out, ".Leach_end_%d:\n", id);
         gen_load_collection(t, "rdi", out);
         gen_runtime_call("mx_walk_end", out);
-        fprintf(out, "    movq %d(%%rbp), %%rdi\n", slot(s.var));
+        fprintf(out, "    movq %s, %%rdi\n", where(s.var));
         gen_runtime_call("mx_free", out);
         owned_count--;
         return;
@@ -217,7 +217,7 @@ void gen_each(Stmt s, FILE *out) {
     fprintf(out, ".Leach_top_%d:\n", id);
     gen_load_collection(t, "rdi", out);
     fprintf(out, "    leaq %d(%%rbp), %%rsi\n", pos);
-    fprintf(out, "    leaq %d(%%rbp), %%rdx\n", slot(s.var));
+    fprintf(out, "    leaq %s, %%rdx\n", where(s.var));
     fprintf(out, "    movl $%d, %%ecx\n", reversed);
     gen_runtime_call("mx_walk", out);
     fprintf(out, "    cmpl $0, %%eax\n");

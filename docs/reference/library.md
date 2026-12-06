@@ -40,6 +40,13 @@ cell num main() {
 | `math.is_prime(n)` | `1` if `n` is a prime number, else `0` | `math.is_prime(97)` is `1` |
 | `math.factorial(n)` | `1 * 2 * ... * n` (`0` for a negative `n`) | `math.factorial(5)` is `120` |
 
+Two [latches](language.md#orbits-and-latches) (constants), both `dec`s:
+
+| Latch | Value |
+|---|---|
+| `math.PI` | `3.141592653589793` |
+| `math.E` | `2.718281828459045` |
+
 Every value is a `num`, so results wrap around when they don't fit in 32
 bits: `math.factorial(13)` and higher are wrong, and `math.abs` of
 `-2147483648` stays negative.
@@ -86,7 +93,8 @@ them. They start with the ESC character, written `\e` in text (see
 
 ## Planned
 
-- **random**: random numbers. It needs a place to keep its state between
-  calls (global variables) and a seed that differs between runs, such as
-  the clock; neither exists yet.
+- **random**: random numbers, from a formula such as xorshift. Its state
+  can live in the library's [`Orbit`](language.md#orbits-and-latches);
+  the seed can come from the clock, through C's `time` (see
+  [Call C functions](../tasks/c-functions.md)).
 

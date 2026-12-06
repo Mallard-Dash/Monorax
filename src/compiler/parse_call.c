@@ -270,6 +270,9 @@ static int parse_builtin(Token name) {
         return new_node(e);
     }
     need_collection_var(args[start], "the name of an array, trail, atlas or text");
+    if (id == B_PUSH || id == B_PULL) {
+        need_changeable((int)nodes[args[start]].value, nodes[args[start]].op);
+    }
 
     if (id == B_PUSH && BASE(t) != T_TRAIL) {
         fail(28, BASE(t) == T_ARRAY
@@ -483,6 +486,13 @@ int parse_call(void) {
                      BASE(want) == T_ARRAY || BASE(want) == T_ATLAS ? "n" : "",
                      type_name(want));
             fail(28, expected, nodes[arg].op);
+        } else {
+            /* The cell may change it: another file's orbit collection
+             * can't go there (it is read-only here). */
+            int var = (int)nodes[arg].value;
+            if (is_global(var) && vars[var].module != current_module) {
+                need_changeable(var, nodes[arg].op);
+            }
         }
     }
     Expr e = { EXPR_CALL, f, name, start, count, funcs[f].type, 0 };
@@ -526,6 +536,7 @@ int parse_scan(void) {
         need_fit(T_TEXT, prompt);
     }
     int var = (int)nodes[target].value;
+    need_changeable(var, nodes[target].op);
     ban_slot(var);                      /* scan gets its address */
     note_changed(var);
     Expr e = { EXPR_SCAN, var, scan, prompt, nodes[target].type, T_NUM, vars[var].bits };

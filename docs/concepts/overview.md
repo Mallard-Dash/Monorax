@@ -68,9 +68,11 @@ no class or method syntax.
 
 A program is a list of **cells** (functions). Running it runs `main`, and
 the number `main` returns is the exit code. A cell can call any other cell,
-in any order, and itself. Each cell has its own variables; there are no
-global variables, so everything a cell needs comes in through its
-parameters.
+in any order, and itself. Each cell has its own variables, and a file can
+keep global variables in one `Orbit { ... }` block, which every cell of
+the file uses; other files can read them, but not change them. A `latch`
+is a value that never changes. See
+[Orbits and latches](../reference/language.md#orbits-and-latches).
 
 Other files are brought in with `fetch`, which gives their cells under the
 file's name (`math.gcd(12, 18)`). The [standard library](../reference/library.md)
@@ -141,6 +143,7 @@ is explained in [Code generation](../development/codegen.md#freeing-texts-and-co
 | let the user pick | [`menu`](../reference/builtins.md#menu), with the arrow keys |
 | color the output | [`lib/color.mx`](../reference/library.md#color) |
 | use anything in the C library | [`extern cell`](../tasks/c-functions.md) |
+| take options on the command line | [`Args`](../reference/language.md#command-line-options-args), with `--help` made for you |
 
 ## Where to go next
 

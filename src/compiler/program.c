@@ -5,6 +5,8 @@
  * parse_function for each body), choosing registers per cell, and main(),
  * which prints the tree or writes the assembly. */
 
+#include <strings.h>
+
 #include "monorax.h"
 
 int same_name(Token a, Token b) {
@@ -22,7 +24,7 @@ int find_func(int module, Token name) {
 }
 
 /* Start reading file m: its tokens, and its name in error messages. */
-static void use_module(int m) {
+void use_module(int m) {
     current_module = m;
     tokens = modules[m].tokens;
     lex_file_name = m > 0 ? strrchr(modules[m].path, '/') ? strrchr(modules[m].path, '/') + 1
@@ -166,6 +168,10 @@ static void parse_function(int index) {
     var_count = 0;
     max_vars = 0;
     for (int i = 0; i < f->param_count; i++) {
+        if (find_global(f->module, f->params[i]) >= 0) {
+            fail(13, "a new parameter name (this file's Orbit has a "
+                 "variable with this name)", f->params[i]);
+        }
         add_var(f->params[i], f->param_types[i],
                 is_collection(f->param_types[i]));
         if (f->param_bits[i]) {
@@ -196,8 +202,32 @@ static void parse_program(void) {
             if (is_keyword(peek(), "fetch")) {
                 fail(30, "fetch at the top of the file, before the first cell", peek());
             }
+            if (is_keyword(peek(), "Orbit")) {
+                skip_orbit();
+                skip_newlines();
+                continue;
+            }
+            if (is_keyword(peek(), "Args")) {
+                skip_args();
+                skip_newlines();
+                continue;
+            }
+            if (peek().type == TOK_NAME && peek().len == 4 &&
+                strncasecmp(peek().start, "args", 4) == 0) {
+                fail(27, "Args (the block of command-line options is written "
+                     "with a capital A: Args { ... })", peek());
+            }
+            if (peek().type == TOK_NAME && peek().len == 5 &&
+                strncasecmp(peek().start, "orbit", 5) == 0) {
+                fail(27, "Orbit (an orbit is always written with a capital O: "
+                     "Orbit { ... })", peek());
+            }
+            if (is_keyword(peek(), "latch")) {
+                fail(5, "cell, Orbit, Args or end of file (a latch outside a cell "
+                     "goes in the file's Orbit { ... })", peek());
+            }
             if (!is_keyword(peek(), "cell") && !is_keyword(peek(), "extern")) {
-                fail(5, "cell or end of file", peek());
+                fail(5, "cell, Orbit, Args or end of file", peek());
             }
             read_header();
             skip_newlines();
@@ -212,8 +242,9 @@ static void parse_program(void) {
     if (building && find_func(0, main_name) < 0) {
         fail(6, "a cell called main", peek());
     }
+    parse_orbits();
     for (int i = 0; i < func_count; i++) {
-        if (!funcs[i].external) {
+        if (!funcs[i].external && !funcs[i].orbit_start) {
             parse_function(i);
         }
     }
@@ -279,6 +310,8 @@ static int load_module(const char *name, const char *path) {
     }
     int m = module_count++;
     memset(&modules[m], 0, sizeof(Module));
+    modules[m].orbit_pos = -1;
+    modules[m].args_pos = -1;
     modules[m].name = copy_string(name);
     modules[m].path = copy_string(path);
     modules[m].source = read_file(path);

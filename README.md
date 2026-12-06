@@ -38,7 +38,8 @@ statement.
 - Functions (`cell`) with parameters, recursion and return values
 - Whole numbers of 8, 16, 32 and 64 bits (`num(8)` ... `num(64)`),
   decimal numbers (`dec`) and yes/no values (`flag`, 0 or 1)
-- Arithmetic, comparison, logical and bitwise operators (`& | ^ << >> ~`)
+- Arithmetic, comparison, logical and bitwise operators (`& | ^ << >> ~`),
+  and `x += e`
 - `if` / `else`, `chase` (while) and `repeat` (counting) loops, with `stop`
   and `skip` (break and continue)
 - Text (`text`) with formatted values (`"${n|x}"`) and Python-like text
@@ -50,6 +51,10 @@ statement.
 - Console input and output with `scan` and `print`
 - Other files and a standard library through `fetch` (`fetch math`,
   `fetch color` for colored terminal text)
+- Global variables in a file's `Orbit { ... }` block, readable from
+  other files (`game.score`), and constants with `latch` (`math.PI`)
+- Command-line options declared in an `Args { ... }` block, with a
+  generated `--help` cheat sheet and "did you mean" for misspelled options
 - Calls to C functions from libc with `extern cell`
 - Compile-time type checking with numbered error messages
 

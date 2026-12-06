@@ -62,8 +62,11 @@ const char *ARG_REGS32[MAX_PARAMS] = { "edi", "esi", "edx", "ecx", "r8d", "r9d" 
  * clash with a cell of the program's own file. */
 void put_func_name(int f, FILE *out) {
     Function *fn = &funcs[f];
-    if (fn->module == 0 && is_text(fn->name, "main")) {
-        fprintf(out, "main");
+    if (fn->orbit_start) {
+        fprintf(out, "mx_orbits_start");
+    } else if (fn->module == 0 && is_text(fn->name, "main")) {
+        /* With orbits, main is a wrapper that starts them (generate). */
+        fprintf(out, orbit_cell >= 0 ? "mxc_main" : "main");
     } else if (fn->module == 0) {
         fprintf(out, "mxc_%.*s", fn->name.len, fn->name.start);
     } else {
@@ -83,6 +86,26 @@ int uses_shift_check = 0;  /* does it need .Lmx_shift_negative? */
 /* The stack slot of variable v. */
 int slot(int v) {
     return -8 * (v + 1);
+}
+
+/* Where variable v is, as an operand: its stack slot ("-8(%rbp)"), or for
+ * an orbit variable its place in the data section ("mxo_score(%rip)",
+ * "mxo_math.PI(%rip)" for a fetched file's). A few results stay valid at
+ * once, so one fprintf can use where() twice. */
+const char *where(int v) {
+    static char buffers[4][160];
+    static int next = 0;
+    char *buf = buffers[next];
+    next = (next + 1) % 4;
+    if (!is_global(v)) {
+        snprintf(buf, sizeof buffers[0], "%d(%%rbp)", slot(v));
+    } else if (vars[v].module == 0) {
+        snprintf(buf, sizeof buffers[0], "mxo_%.*s(%%rip)", vars[v].name.len, vars[v].name.start);
+    } else {
+        snprintf(buf, sizeof buffers[0], "mxo_%s.%.*s(%%rip)", modules[vars[v].module].name,
+                 vars[v].name.len, vars[v].name.start);
+    }
+    return buf;
 }
 
 const char *VAR_REGS64[MAX_REGS] = { "rbx", "r12", "r13", "r14", "r15" };
@@ -110,7 +133,7 @@ void loc(int v, char *buf) {
     if (r >= 0) {
         sprintf(buf, "%%%s", VAR_REGS32[r]);
     } else {
-        sprintf(buf, "%d(%%rbp)", slot(v));
+        sprintf(buf, "%s", where(v));
     }
 }
 
@@ -180,9 +203,9 @@ void gen_narrow(int bits, FILE *out) {
 /* Store the value just computed (as `type`) in number variable v. */
 void store_number(int v, Type type, int bits, FILE *out) {
     if (type == T_DEC) {
-        fprintf(out, "    movsd %%xmm0, %d(%%rbp)\n", slot(v));
+        fprintf(out, "    movsd %%xmm0, %s\n", where(v));
     } else if (type == T_NUM64) {
-        fprintf(out, "    movq %%rax, %d(%%rbp)\n", slot(v));
+        fprintf(out, "    movq %%rax, %s\n", where(v));
     } else {
         gen_narrow(bits, out);
         char where[40];
@@ -216,7 +239,7 @@ void gen_runtime_call(const char *name, FILE *out) {
 
 /* Load collection variable v's address into a register. */
 void gen_load_collection(int v, const char *reg, FILE *out) {
-    fprintf(out, "    movq %d(%%rbp), %%%s\n", slot(v), reg);
+    fprintf(out, "    movq %s, %%%s\n", where(v), reg);
 }
 
 /* Leave a new collection of `kind` in %rax that nobody else uses yet, made

@@ -19,6 +19,7 @@ library; all their names start with `mx_`.
 | [`textfn.c`](../../src/runtime/textfn.c) | the text functions (`upper`, `find`, `replace`, `num(t)` ...) |
 | [`io.c`](../../src/runtime/io.c) | `print` of texts and collections, `scan`, showing decimals |
 | [`menu.c`](../../src/runtime/menu.c) | the built-in `menu` |
+| [`args.c`](../../src/runtime/args.c) | the command line of a program with `Args`: `mx_args`, the cheat sheet, "did you mean" |
 | [`errors.c`](../../src/runtime/errors.c) | runtime errors and the crash handler |
 | [`stats.c`](../../src/runtime/stats.c) | the counters `monorax --stats` shows |
 
@@ -178,6 +179,21 @@ order.
   with the usual `SIGINT`.
 - **Otherwise** (a pipe, a file, a test) it prints a numbered list and
   reads numbers until one is valid.
+
+## Command-line options
+
+`mx_args(argc, argv, spec)` runs before `main` in a program with an `Args`
+block. `spec` (`MxArgs`, with one `MxOption` per option) is a table the
+compiler writes, so its layout must not change on its own. Each option
+points at its variable's 8 bytes: a flag or num is stored as an `int` (a
+`long long` for `num(64)`) after `parse_int` checks it fits, a dec with
+`parse_dec`, and a text option's text gets the new characters. The other
+arguments are pushed to the rest trail. The cheat sheet shows each
+option's default as it was before the command line was read. `--help`
+and a mistake call the program's `mx_orbits_end` before `exit`, so even
+those runs free everything. "Did you mean" picks the name with the
+smallest Levenshtein distance, if it is at most 2 and under half the
+length of what was typed.
 
 ## Runtime errors and crashes
 

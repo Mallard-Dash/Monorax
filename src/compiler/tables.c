@@ -176,13 +176,39 @@ long long *slot_uses;
 
 char *slot_banned;
 
-static void *table(size_t entry_size) {
-    void *t = calloc((size_t)capacity, entry_size);
+/* vars[] and the slot counts have room for twice as many: the second
+ * half, from global_base on, holds the orbit variables of every file. */
+int global_base = 0;
+
+int global_count = 0;
+
+/* The hidden cell that starts every orbit (in funcs[]), or -1 when the
+ * program has no Orbit. */
+int orbit_cell = -1;
+
+Option *options;
+
+int option_count = 0;
+
+int args_used = 0;
+
+char *args_about = NULL;
+
+int args_rest = -1;
+
+char *args_rest_help = NULL;
+
+static void *table_of(size_t count, size_t entry_size) {
+    void *t = calloc(count, entry_size);
     if (t == NULL) {
         fprintf(stderr, "out of memory\n");
         exit(1);
     }
     return t;
+}
+
+static void *table(size_t entry_size) {
+    return table_of((size_t)capacity, entry_size);
 }
 
 /* malloc that stops the compiler when memory runs out. */
@@ -200,14 +226,16 @@ void allocate_tables(size_t source_length) {
     parts = table(sizeof(Part));
     funcs = table(sizeof(Function));
     stmts = table(sizeof(Stmt));
-    vars = table(sizeof(Var));
+    global_base = capacity;
+    vars = table_of(2 * (size_t)capacity, sizeof(Var));
     nodes = table(sizeof(Expr));
-    slot_uses = table(sizeof(long long));
-    slot_banned = table(sizeof(char));
+    slot_uses = table_of(2 * (size_t)capacity, sizeof(long long));
+    slot_banned = table_of(2 * (size_t)capacity, sizeof(char));
     depths = table(sizeof(int));
     args = table(sizeof(int));
     loops = table(sizeof(Loop));
     owned = table(sizeof(int));
+    options = table(sizeof(Option));
 }
 
 /* ---------- helpers ---------- */

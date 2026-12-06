@@ -7,7 +7,13 @@
 ##     }
 ##
 ## Every value is a num (a 32-bit whole number). Results that don't fit in
-## 32 bits wrap around, as everywhere in Monorax.
+## 32 bits wrap around, as everywhere in Monorax. The two constants are
+## decs: math.PI and math.E.
+
+Orbit {
+    latch dec PI = 3.141592653589793
+    latch dec E = 2.718281828459045
+}
 
 ## The distance of n from 0: abs(-5) is 5. (abs(-2147483648) stays
 ## -2147483648, because 2147483648 doesn't fit in a num.)

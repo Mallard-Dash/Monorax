@@ -382,18 +382,31 @@ static int parse_primary(void) {
     if (is_call_start()) {
         return parse_call();
     }
+    int var = -1;
+    Token name = peek();
     if (peek().type == TOK_NAME && peek_at(1).type == TOK_SYMBOL &&
         is_text(peek_at(1), ".")) {
-        /* math.pi or t.len without ( ): a fetched file only gives cells,
-         * and a variable has no methods. */
-        Token name = advance();
-        fetched_module(name, peek());
-        fail(30, "a call, like math.abs(x) (a fetched file gives cells only)",
-             peek_at(1));
+        /* math.PI: a variable or latch of a fetched file's Orbit (read
+         * only here). t.len has no meaning: a variable has no methods. */
+        advance();
+        int module = fetched_module(name, peek());
+        Token member = peek_at(1);
+        var = member.type == TOK_NAME ? find_global(module, member) : -1;
+        if (var < 0) {
+            char expected[200];
+            snprintf(expected, sizeof expected, "a call or an Orbit variable, like "
+                     "math.abs(x) or math.PI (%s.mx has no Orbit variable called "
+                     "%.*s)", modules[module].name, member.len, member.start);
+            fail(30, expected, member);
+        }
+        advance();
+        name = advance();
     }
-    if (peek().type == TOK_NAME) {
-        Token name = advance();
-        int var = find_var(name);
+    if (var >= 0 || peek().type == TOK_NAME) {
+        if (var < 0) {
+            name = advance();
+            var = find_var(name);
+        }
         if (var < 0 && is_text(name, "not")) {
             fail(27, "a value (did you mean '!' instead?)", name);
         }
@@ -406,11 +419,22 @@ static int parse_primary(void) {
         if (var < 0) {
             fail(12, "a declared variable", name);
         }
-        if (vars[var].type == T_NUM) {
+        /* A latch whose value is a number is that number, so it can be
+         * worked out while compiling (latch num H = 60 * 60). */
+        int start = vars[var].latch ? vars[var].start : -1;
+        if (start >= 0 && nodes[start].kind == EXPR_NUMBER &&
+            nodes[start].type == vars[var].type) {
+            Expr number = nodes[start];
+            number.op = name;
+            return new_node(number);
+        }
+        if (vars[var].type == T_NUM && !is_global(var)) {
             use_slot(var, 1);
         }
-        Expr e = { EXPR_VARIABLE, var, name, 0, vars[var].borrowed,
-                   vars[var].type, 0 };
+        /* An orbit's text or collection belongs to the orbit: like a
+         * borrowed parameter, a cell never frees it or hands it on. */
+        int borrowed = vars[var].borrowed || is_global(var);
+        Expr e = { EXPR_VARIABLE, var, name, 0, borrowed, vars[var].type, 0 };
         return new_node(e);
     }
     if (peek().type == TOK_SYMBOL && is_text(peek(), "(")) {

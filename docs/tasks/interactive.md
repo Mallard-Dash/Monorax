@@ -188,6 +188,23 @@ pieces can be mixed freely in one line. The codes are ordinary characters:
 a terminal shows them as colors, but a file gets them as they are, and
 `len` counts them.
 
+## 6. Options on the command line
+
+A program can also take options when it starts, such as `--name Ada`, so
+the first question can be skipped. An `Args` block declares them, and
+`./store --help` lists them:
+
+```text
+Args "store: a small computer store" {
+    text name      "-n, --name"     "Your name (skips the question)"
+    num  balance   "-b, --balance"  "Credits to start with"   = 5000
+}
+```
+
+In `main`, ask for the name only when it wasn't given:
+`if name == "" { ... scan ... }`. See
+[Command-line options](../reference/language.md#command-line-options-args).
+
 ## Tips
 
 - **Keep each screen in its own cell.** A cell like

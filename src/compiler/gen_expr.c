@@ -8,7 +8,15 @@
 
 /* Two texts: left in %rdi, right in %rsi, their flags in %edx and %ecx. */
 static void gen_two_texts(int left, int right, FILE *out) {
-    int free_left = gen_text(left, out);
+    int free_left;
+    if (nodes[left].kind == EXPR_VARIABLE && left_first(left, right)) {
+        /* g + f() with g an orbit text: f may change g, so take a copy
+         * of g first (a text variable keeps its address when it changes). */
+        gen_text_owned(left, out);
+        free_left = 1;
+    } else {
+        free_left = gen_text(left, out);
+    }
     fprintf(out, "    pushq %%rax\n");
     push_depth++;
     int free_right = gen_text(right, out);
@@ -169,7 +177,7 @@ int gen_text(int n, FILE *out) {
         gen_text_function(e, out);
         return 1;
     case EXPR_VARIABLE:
-        fprintf(out, "    movq %d(%%rbp), %%rax\n", slot(e.value));
+        fprintf(out, "    movq %s, %%rax\n", where(e.value));
         return 0;
     case EXPR_TEXT:
         gen_text_value(e, out);
@@ -182,15 +190,40 @@ int gen_text(int n, FILE *out) {
             gen_get_any(e, out);            /* an element of a trail(text) */
             return 1;
         }
+        if (is_global(e.left) && has_call(e.right)) {
+            /* g[f()]: f may change g, so read a copy taken before it. */
+            fprintf(out, "    movq %s, %%rdi\n", where(e.left));
+            gen_runtime_call("mx_text_copy", out);
+            fprintf(out, "    pushq %%rax\n");
+            push_depth++;
+            gen_expr(e.right, out);
+            fprintf(out, "    movl %%eax, %%esi\n");
+            fprintf(out, "    popq %%rdi\n");
+            push_depth--;
+            fprintf(out, "    movl $%d, %%edx\n", e.op.line);
+            fprintf(out, "    movl $1, %%ecx\n");
+            gen_runtime_call("mx_text_at", out);
+            return 1;
+        }
         gen_expr(e.right, out);
         fprintf(out, "    movl %%eax, %%esi\n");
-        fprintf(out, "    movq %d(%%rbp), %%rdi\n", slot(e.left));
+        fprintf(out, "    movq %s, %%rdi\n", where(e.left));
         fprintf(out, "    movl $%d, %%edx\n", e.op.line);
         fprintf(out, "    movl $0, %%ecx\n");
         gen_runtime_call("mx_text_at", out);
         return 1;
     case EXPR_SLICE: {                      /* t[a:b] */
         int from = args[e.left], to = args[e.left + 1];
+        /* g[f():b] of an orbit text g: f may change g, so slice a copy
+         * taken before the ends are worked out. */
+        int copy = is_global((int)e.value) && (has_call(from) || has_call(to));
+        if (copy) {
+            fprintf(out, "    movq %s, %%rdi\n", where(e.value));
+            gen_runtime_call("mx_text_copy", out);
+            fprintf(out, "    pushq %%rax\n");
+            fprintf(out, "    subq $8, %%rsp\n");   /* keeps %rsp aligned */
+            push_depth += 2;
+        }
         if (from >= 0) {
             gen_expr(from, out);
             fprintf(out, "    pushq %%rax\n");
@@ -208,14 +241,20 @@ int gen_text(int n, FILE *out) {
         } else {
             fprintf(out, "    movl $0, %%esi\n");
         }
-        fprintf(out, "    movq %d(%%rbp), %%rdi\n", slot(e.value));
+        if (copy) {
+            fprintf(out, "    movq 8(%%rsp), %%rdi\n");
+            fprintf(out, "    addq $16, %%rsp\n");
+            push_depth -= 2;
+        } else {
+            fprintf(out, "    movq %s, %%rdi\n", where(e.value));
+        }
         fprintf(out, "    movl $%d, %%ecx\n", (from >= 0) | (to >= 0) << 1);
-        fprintf(out, "    movl $0, %%r8d\n");
+        fprintf(out, "    movl $%d, %%r8d\n", copy);
         gen_runtime_call("mx_text_slice", out);
         return 1;
     }
     case EXPR_REV:                          /* rev[t] */
-        fprintf(out, "    movq %d(%%rbp), %%rdi\n", slot(e.left));
+        fprintf(out, "    movq %s, %%rdi\n", where(e.left));
         fprintf(out, "    movl $0, %%esi\n");
         gen_runtime_call("mx_text_rev", out);
         return 1;
@@ -281,15 +320,15 @@ void gen_expr(int n, FILE *out) {
         }
         fprintf(out, "    movl $%d, %%edx\n", free_prompt);
         if (e.right == T_TEXT) {
-            fprintf(out, "    movq %d(%%rbp), %%rdi\n", slot(e.value));
+            fprintf(out, "    movq %s, %%rdi\n", where(e.value));
             gen_runtime_call("mx_scan_text", out);
         } else if (e.right == T_DEC) {
-            fprintf(out, "    leaq %d(%%rbp), %%rdi\n", slot(e.value));
+            fprintf(out, "    leaq %s, %%rdi\n", where(e.value));
             gen_runtime_call("mx_scan_dec", out);
         } else {
             /* mx_scan_int(&x, prompt, free_prompt, bits): the line must
              * fit in x's width */
-            fprintf(out, "    leaq %d(%%rbp), %%rdi\n", slot(e.value));
+            fprintf(out, "    leaq %s, %%rdi\n", where(e.value));
             fprintf(out, "    movl $%d, %%ecx\n", e.bits);
             gen_runtime_call("mx_scan_int", out);
         }
@@ -364,9 +403,9 @@ void gen_expr(int n, FILE *out) {
             /* Only as an argument to a cell, which shares it. */
             gen_load_collection(e.value, "rax", out);
         } else if (e.type == T_NUM64) {
-            fprintf(out, "    movq %d(%%rbp), %%rax\n", slot(e.value));
+            fprintf(out, "    movq %s, %%rax\n", where(e.value));
         } else if (e.type == T_DEC) {
-            fprintf(out, "    movsd %d(%%rbp), %%xmm0\n", slot(e.value));
+            fprintf(out, "    movsd %s, %%xmm0\n", where(e.value));
         } else {
             char where[40];
             loc(e.value, where);
@@ -570,4 +609,80 @@ int mentions(int n, int var) {
 
 int scans_into(int n, int var) {
     return uses(n, var, 1);
+}
+
+/* Does test() hold for expression n or any expression inside it? */
+static int any_part(int n, int (*test)(Expr e)) {
+    if (n < 0) {
+        return 0;
+    }
+    Expr e = nodes[n];
+    if (test(e)) {
+        return 1;
+    }
+    switch (e.kind) {
+    case EXPR_INDEX:
+        return any_part(e.right, test);
+    case EXPR_SLICE:
+        return any_part(args[e.left], test) || any_part(args[e.left + 1], test);
+    case EXPR_SCAN: case EXPR_UNARY: case EXPR_CONVERT:
+        return any_part(e.left, test);
+    case EXPR_BINARY:
+        return any_part(e.left, test) || any_part(e.right, test);
+    case EXPR_CALL: case EXPR_BUILTIN: case EXPR_LIST: case EXPR_TEXTFN: {
+        int count = e.type == T_LITERAL_PAIRS ? 2 * e.right : e.right;
+        for (int i = 0; i < count; i++) {
+            if (any_part(args[e.left + i], test)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    case EXPR_TEXT:
+        for (int i = e.left; i < e.left + e.right; i++) {
+            if (parts[i].kind == PART_VALUE && any_part(parts[i].expr, test)) {
+                return 1;
+            }
+        }
+        return 0;
+    default:
+        return 0;
+    }
+}
+
+static int is_global_read(Expr e) {
+    switch (e.kind) {
+    case EXPR_VARIABLE:
+        return is_global((int)e.value);
+    case EXPR_INDEX: case EXPR_REV:
+        return is_global(e.left);
+    case EXPR_SLICE: case EXPR_SCAN:
+        return is_global((int)e.value);
+    default:
+        return 0;
+    }
+}
+
+/* Something that may change a variable while it runs: a call (the cell
+ * may change an orbit variable), scan, push or pull. */
+static int is_change(Expr e) {
+    return e.kind == EXPR_CALL || e.kind == EXPR_SCAN ||
+           (e.kind == EXPR_BUILTIN && (e.value == B_PUSH || e.value == B_PULL));
+}
+
+int reads_global(int n) {
+    return any_part(n, is_global_read);
+}
+
+int has_call(int n) {
+    return any_part(n, is_change);
+}
+
+/* The failsafe for orbit variables: the code computes the right side of
+ * an operator first when that is faster, which is the same as left first
+ * as long as the right side can't change what the left side reads. A call
+ * can change an orbit variable, so when the left side reads one and the
+ * right side calls something, the left side must go first, as written. */
+int left_first(int left, int right) {
+    return reads_global(left) && has_call(right);
 }

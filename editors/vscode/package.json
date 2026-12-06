@@ -50,8 +50,35 @@
           "type": "boolean",
           "default": true,
           "description": "Check the file while typing. When off, files are only checked when opened or saved."
+        },
+        "monorax.highlightOrbit": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the Orbit and Args keywords in bold and in colors of their own (monorax.orbitForeground and monorax.argsForeground, which can be changed under workbench.colorCustomizations), so a file's global variables and the program's options stand out."
         }
       }
-    }
+    },
+    "colors": [
+      {
+        "id": "monorax.orbitForeground",
+        "description": "The color of the Orbit keyword (a file's global variables) in Monorax files.",
+        "defaults": {
+          "dark": "#FFAB40",
+          "light": "#C25E00",
+          "highContrast": "#FFC266",
+          "highContrastLight": "#9A4A00"
+        }
+      },
+      {
+        "id": "monorax.argsForeground",
+        "description": "The color of the Args keyword (the program's command-line options) in Monorax files.",
+        "defaults": {
+          "dark": "#4DD0E1",
+          "light": "#00838F",
+          "highContrast": "#80DEEA",
+          "highContrastLight": "#006064"
+        }
+      }
+    ]
   }
 }

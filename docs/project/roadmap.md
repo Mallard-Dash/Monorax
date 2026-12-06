@@ -9,15 +9,17 @@ In this order, with `x += 1` first:
 
 | # | Change | Effort | What you gain |
 |---|---|---|---|
-| 1 | **`x += 1`** | Small | Less typing everywhere |
+| 1 | **`x += 1`** *(done)* | Small | Less typing everywhere |
 | 2 | **Print without a line break, and a left-aligned width** | Small | Easier tables and drawings |
 | 3 | **Let `repeat` run zero times** when there's nothing to count | Small to medium | Fewer surprising bugs |
-| 4 | **Global variables and constants** | Medium | No more constants disguised as cells, and `random` becomes possible |
+| 4 | **Global variables and constants** *(done: `Orbit` and `latch`)* | Medium | No more constants disguised as cells, and `random` becomes possible |
 | 5 | **Read and write files** | Medium | Programs that keep their data between runs, and real tools |
 | 6 | **`route`** (switch) | Medium | Replaces long `if / else if` chains |
 | 7 | **`shape`** (structs) | Large | Much cleaner programs: the biggest step up |
 
-1. **`x += 1`**: today it is `ERROR 27` with a hint to write `x = x + 1`.
+1. **`x += 1`** *(done)*: `x += e` and `t[k] += e` (see
+   [Assignment](../reference/language.md#assignment)). `-=`, `*=` and the
+   others still get a hint to write `x = x - e`.
 2. **Print without a line break, and a left-aligned width.** `print`
    always ends the line, so a table row or a line of a drawing has to be
    built as one text first. The width option (`${t|10}`) only pads on the
@@ -26,10 +28,11 @@ In this order, with `x += 1` first:
    runs at least once, so `repeat i in 0->len(t) - 1` runs for an empty
    `t` too (for `0` and `-1`), and such loops need `chase` instead. See
    [repeat over a range](../reference/language.md#repeat-over-a-range).
-4. **Global variables and constants**, so a fetched file can keep state
-   and offer values like `math.PI` instead of a cell that returns one; with
-   a clock, a `random` library (the bitwise operators help there). Show the
-   file's name in runtime errors from fetched files.
+4. **Global variables and constants** *(done)*: a file's `Orbit`
+   holds its global variables, and `latch` makes values that never change
+   (see [Orbits and latches](../reference/language.md#orbits-and-latches)).
+   Still to do: a `random` library that keeps its state in an orbit, and
+   the file's name in runtime errors from fetched files.
 5. **Files**: reading and writing text files, for example a file's lines
    as a `trail(text)`. Today C's `fgets` and `read` can't be called,
    since they need a buffer (a pointer).
@@ -45,16 +48,35 @@ After these:
 - **More control over memory**, as planned [below](#memory-handling-planned).
 
 
+### Done since: command-line options
+
+An `Args` block declares a program's options; `--help` and mistakes show
+a generated cheat sheet (see
+[Command-line options](../reference/language.md#command-line-options-args)).
+Still open there: combined short flags (`-lq`) and options that must be
+given.
+
+### Next to design: catching errors
+
+Something like Python's `try` / `except`, so a program can handle a
+runtime error (a text that isn't a number, a missing file, dividing by
+zero) instead of stopping. The question to answer first is memory: when
+an error jumps out of several cells, the texts and collections those
+cells made must still be freed, which today happens at the end of each
+block. It needs a runtime list of what to free (or another way) before
+the syntax is worth fixing.
+
 ## Known limitations
 
-- No global variables: everything a cell needs comes in as parameters.
+- An orbit variable starts with a fixed value (numbers, texts, lists and
+  latches); a value that needs a call is set in `main` or a cell.
 - Collections hold `num(32)`s or texts: no collections of `dec`s,
   `num(64)`s or other collections.
 - A collection passed to a cell or a collection built-in must be a
   variable: `f([1, 2])` or `len(split(t, ","))` is an error. Store it in a
   variable first.
 - At most 6 parameters per cell.
-- No shortcuts like `x += 1`, and `print` always ends the line.
+- No shortcuts other than `+=`, and `print` always ends the line.
 - No hex, binary or exponent literals (`0x2A`, `1e9`), though `dec(t)` and
   `scan` read exponents.
 - A runtime error in a fetched file gives the line, but not the file's
@@ -126,7 +148,7 @@ any warning.
 | Library | How it works underneath (Linux) | Monorax needs first | Difficulty |
 |---|---|---|---|
 | Basic math | `abs`, `min`, `max`, integer power and square root | functions, loops | Easy *(done: [`lib/math.mx`](../../lib/math.mx))* |
-| Random numbers | a formula such as xorshift, plus a seed | global variables (for its state), a seed such as the clock; `^` and shifts help | Easy |
+| Random numbers | a formula such as xorshift, plus a seed | global variables *(done: `Orbit`)* for its state, a seed such as the clock (`time` through `extern cell`); `^` and shifts help | Easy |
 | Text coloring | ANSI escape codes | an escape for the ESC character in text (`\e`) | Easy *(done: [`lib/color.mx`](../../lib/color.mx))* |
 | File handling | C functions such as `fopen` | collections of text *(done)*, C calls *(done)* | Medium (step 5 of the next steps) |
 | Interactive menus | `termios` for key presses, escape codes for redraw | collections of text | Medium *(done: the built-in `menu(options)`)* |
@@ -136,7 +158,7 @@ any warning.
 ### Build order
 
 - Functions and `fetch`, then basic math *(done)*
-- Global variables and a clock, then random numbers
+- Global variables *(done)* and a clock, then random numbers
 - An ESC escape in text, then colors *(done)*
 - Calling C with numbers and texts *(done: `extern cell`)*; pointers and
   C structs later
@@ -155,7 +177,7 @@ any warning.
 
 `color` is built as cells that wrap a text (`color.red("Server is down")`),
 so it needs no constants. A form with constants, like
-`color.print(color.RED, ...)`, can come once there are global constants.
+`color.print(color.RED, ...)`, is possible now with latches in its orbit.
 
 ## The compiler (planned)
 
@@ -165,7 +187,7 @@ intermediate form in between (simple instructions on numbered values,
 like `t3 = add t1, t2`) would make two things much easier:
 
 - **Faster code**: building a constant `[...]` once instead of at every
-  call, inlining small cells (like a constant written as a cell), and
+  call, inlining small cells, and
   leaving out index checks that can never fail (`t[i]` in
   `repeat i in 0->len(t) - 1`). These are hard to do on the tree, and
   natural on simple instructions.

@@ -36,10 +36,24 @@ second), with the `.s` extension that the GNU assembler and `gcc` expect:
    name, Monorax doesn't, so it can't clash with a cell of your own).
    `extern cell`s get no code: they are C's.
 2. Small helpers that some programs need, such as `.Lmx_div_zero` (only
-   when the program divides by a variable).
+   when the program divides by a variable). With an `Orbit`, also
+   `mx_orbits_start` (the hidden cell that gives every orbit variable its
+   start value), `mx_orbits_end` (frees their texts and collections) and
+   `main`, which runs start, the program's own `main` (then called
+   `mxc_main`), end, and returns its exit code. A program whose orbits
+   only hold number latches needs none of this. With `Args`, `main` keeps
+   `argc` and `argv` and calls `mx_args(argc, argv, &.Largs)` after the
+   start cell has set the defaults; `.Largs` (in `.data`, written by
+   `gen_args_data()`) holds the description, the rest trail, the address
+   of `mx_orbits_end` and one record per option, laid out like `MxArgs`
+   and `MxOption` in `runtime.h`.
 3. `.section .rodata`: the format strings for `print`, and the plain
    pieces of every text (`.Ltext_N`).
-4. `.section .note.GNU-stack`, which tells the linker the program doesn't
+4. `.bss`: 8 bytes for each orbit variable, which start as `0`. The main
+   file's `score` is `mxo_score`, a fetched file's `mxo_math.PI`;
+   `where(v)` gives either a stack slot (`-8(%rbp)`) or such a label
+   (`mxo_score(%rip)`), so the same code reads and writes both.
+5. `.section .note.GNU-stack`, which tells the linker the program doesn't
    need an executable stack.
 
 Labels inside a cell get a number (`.Lif_else_3`, `.Lrepeat_top_7`), from
@@ -306,6 +320,21 @@ frees temporaries when it is done with them. `t = t + a + b` is special:
 it appends to `t`'s own text in place (`mx_text_append`, whose room
 doubles), so building a text in a loop takes time in proportion to its
 length.
+
+## Orbit variables and order
+
+The generator computes the right side of an operator first when that is
+faster (`gen_operands()`): a number or local variable on the left can be
+read afterwards, because nothing in between can change it. A call can
+change an orbit variable, though, so when the left side reads one and the
+right side calls something (`left_first()`, with the walkers
+`reads_global()` and `has_call()`), the left side goes first, as written.
+The same rule holds for num(64)s (`gen_binary64()`), decs
+(`gen_binary_dec()`) and texts, where an orbit text on the left is copied
+before the call (a text variable keeps its address when it changes),
+and for `g[f()]` and `g[f():]`. `x = x + e` and `t = t + e` are only done
+in place when `e` can't change `x`, and an orbit text is never lent to a
+cell. Programs without an orbit get exactly the code they got before.
 
 ## Freeing texts and collections
 

@@ -5,6 +5,10 @@ Editor support for `.mx` files:
 - **File icon**: the Monorax logo next to every `.mx` file.
 - **Syntax highlighting**: keywords, types, numbers, operators, `##`
   comments, and function names after `cell`. A `;` is shown as an error.
+- **Orbit and Args stand out**: `Orbit` (a file's global variables) and
+  `Args` (the program's command-line options) are shown in bold and in
+  colors of their own (orange and teal by default), whatever the color
+  theme.
 - **Editing help**: `Ctrl+/` toggles a `##` comment, and brackets are closed
   and indented for you.
 - **Live error checking**: the Monorax parser runs as you type, and its error
@@ -60,13 +64,24 @@ most one problem at a time.
 |---|---|---|
 | `monorax.parserPath` | `${workspaceFolder}/build/parser` | Which parser program to run (user settings only: a folder's own settings can't change it) |
 | `monorax.checkWhileTyping` | `true` | Turn off to check only on open and save |
+| `monorax.highlightOrbit` | `true` | Show `Orbit` and `Args` in bold and in their own colors |
+
+Their colors are the theme colors `monorax.orbitForeground` and
+`monorax.argsForeground`. To pick others, add them to your settings:
+
+```json
+"workbench.colorCustomizations": {
+    "monorax.orbitForeground": "#40C4FF",
+    "monorax.argsForeground": "#FF80AB"
+}
+```
 
 ## Files
 
 | File | What it is |
 |---|---|
 | `package.json` | Tells the editor about the language, file extension, icon and settings |
-| `extension.js` | Runs the parser and shows its errors |
+| `extension.js` | Runs the parser and shows its errors; colors `Orbit` and `Args` |
 | `syntaxes/monorax.tmLanguage.json` | Highlighting rules. Keep the keywords in step with `KEYWORDS[]` in `src/compiler/lexer.c` |
 | `language-configuration.json` | Comment style, brackets, indentation |
 | `icons/monorax.svg` | File icon: the flat logo, cropped and with thicker lines so it shows at 16 px |

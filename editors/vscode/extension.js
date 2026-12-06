@@ -1,6 +1,8 @@
 // Monorax for VS Code / VSCodium.
 //
-// Runs the Monorax parser on .mx files and shows its errors in the editor.
+// Runs the Monorax parser on .mx files and shows its errors in the editor,
+// and shows the Orbit and Args keywords (a file's global variables, the
+// program's command-line options) in colors of their own.
 // The parser prints errors like:
 //   [ERROR 1 - Expected }, Got end of file on ln 3]
 // and stops at the first one, so there is at most one error per file.
@@ -20,9 +22,56 @@ let timers = new Map(); // document uri -> pending timer
 let warnedMissingParser = false;
 let checkDir; // private folder for the files being checked, see tempDir
 
+// Orbit and Args start a line at the top level of a file. Each gets its
+// theme color (monorax.orbitForeground, monorax.argsForeground: see
+// package.json, which also gives their defaults) and bold, whatever the
+// color theme does with the grammar's scopes.
+const BLOCKS = [
+    { pattern: /^[ \t]*(Orbit)\b/gm, color: "monorax.orbitForeground" },
+    { pattern: /^[ \t]*(Args)\b/gm, color: "monorax.argsForeground" },
+];
+
+function decorateOrbits(editor) {
+    if (!editor || editor.document.languageId !== "monorax") {
+        return;
+    }
+    const on = vscode.workspace.getConfiguration("monorax").get("highlightOrbit");
+    const doc = editor.document;
+    const text = doc.getText();
+    for (const block of BLOCKS) {
+        const ranges = [];
+        let m;
+        block.pattern.lastIndex = 0;
+        while (on && (m = block.pattern.exec(text)) !== null) {
+            const start = m.index + m[0].length - m[1].length;
+            ranges.push(new vscode.Range(doc.positionAt(start),
+                                         doc.positionAt(start + m[1].length)));
+        }
+        editor.setDecorations(block.decoration, ranges);
+    }
+}
+
 function activate(context) {
     diagnostics = vscode.languages.createDiagnosticCollection("monorax");
     context.subscriptions.push(diagnostics);
+
+    for (const block of BLOCKS) {
+        block.decoration = vscode.window.createTextEditorDecorationType({
+            color: new vscode.ThemeColor(block.color),
+            fontWeight: "bold",
+        });
+        context.subscriptions.push(block.decoration);
+    }
+    context.subscriptions.push(
+        vscode.window.onDidChangeActiveTextEditor(decorateOrbits),
+        vscode.window.onDidChangeVisibleTextEditors(editors => editors.forEach(decorateOrbits)),
+        vscode.workspace.onDidChangeTextDocument(event => {
+            vscode.window.visibleTextEditors
+                .filter(editor => editor.document === event.document)
+                .forEach(decorateOrbits);
+        })
+    );
+    vscode.window.visibleTextEditors.forEach(decorateOrbits);
 
     context.subscriptions.push(
         vscode.workspace.onDidOpenTextDocument(doc => check(doc)),
@@ -39,6 +88,7 @@ function activate(context) {
             if (event.affectsConfiguration("monorax")) {
                 warnedMissingParser = false;
                 vscode.workspace.textDocuments.forEach(check);
+                vscode.window.visibleTextEditors.forEach(decorateOrbits);
             }
         })
     );

@@ -28,10 +28,19 @@ statement (a name, a number, a text, `)`, `]`, `}`, `return`, `print`,
 
 ```text
 program    = NEWLINE* { "fetch" NAME NEWLINE NEWLINE* }
-             function { NEWLINE* function } NEWLINE* EOF
+             part { NEWLINE* part } NEWLINE* EOF
+part       = function | orbit | args            (at most one orbit per file;
+                                                 args: once, in the program's file)
 function   = "cell" type NAME "(" [ param { "," param } ] ")" block
            | "extern" "cell" type NAME "(" [ param { "," param } ] ")"
 param      = type NAME
+orbit      = "Orbit" "{" NEWLINE* { declare NEWLINE NEWLINE* } "}"
+args       = "Args" [ STRING ] "{" NEWLINE* { option NEWLINE NEWLINE* } "}"
+option     = ( "flag" | "num" [ "(" NUMBER ")" ] | "dec" | "text" )
+             NAME STRING STRING [ "=" expr ]
+           | "trail" "(" "text" ")" NAME [ STRING ]
+declare    = [ "latch" ] type NAME [ "=" expr ]
+           | ( "array" | "trail" ) [ "(" element ")" ] NAME "[" expr "]"
 type       = "num" [ "(" NUMBER ")" ]           (8, 16, 32 or 64)
            | "flag" | "dec" | "text"
            | ( "array" | "trail" ) [ "(" element ")" ]
@@ -44,10 +53,9 @@ element    = "num" | "text"
 ```text
 block      = "{" NEWLINE* { statement } "}"
 statement  = ( "return" expr
-             | type NAME [ "=" expr ]
-             | ( "array" | "trail" ) [ "(" element ")" ] NAME "[" expr "]"
-             | NAME "=" expr
-             | NAME "[" expr "]" "=" expr
+             | declare
+             | NAME ( "=" | "+=" ) expr
+             | NAME "[" expr "]" ( "=" | "+=" ) expr
              | if
              | "chase" expr block
              | repeat
@@ -78,7 +86,7 @@ sum        = product { ( "+" | "-" ) product }
 product    = unary { ( "*" | "/" | "%" ) unary }
 unary      = ( "-" | "!" | "~" ) unary | power
 power      = primary [ "**" unary ]
-primary    = NUMBER | STRING | NAME | call | scan | rev | list
+primary    = NUMBER | STRING | NAME | NAME "." NAME | call | scan | rev | list
            | NAME "[" expr "]"
            | NAME "[" [ expr ] ":" [ expr ] "]"
            | "(" expr ")"

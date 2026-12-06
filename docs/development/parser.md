@@ -100,6 +100,19 @@ or checks for room.
 2. **First pass: headers.** `read_header()` reads every cell's header in
    every file (name, parameter types, result type) into `funcs[]` and skips
    its body by counting braces.
+2b. **Orbits.** The first pass only notes where each file's `Orbit` is
+   (`Module.orbit_pos`) and skips it. `parse_orbits()` then reads every
+   orbit, the files a file fetches first (`parse_orbit()` follows
+   `Module.fetched`), so `latch dec TAU = math.PI * 2` finds `math.PI`.
+   Its declarations become the body of a hidden cell
+   (`Function.orbit_start`, `orbit_cell`) that the program runs before
+   `main`. A start value must pass `is_fixed()` (`ERROR 31`). The
+   program's `Args` block is noted the same way (`Module.args_pos`) and
+   read by `parse_args()` after the orbits, so a default can be a latch:
+   each option is an orbit variable of the program's file, its default a
+   statement of the start cell, and its names and help line go in
+   `options[]` (`Option`). Both blocks are in
+   [`parse_orbit.c`](../../src/compiler/parse_orbit.c).
 3. **Second pass: bodies.** `parse_function()` parses each body. Because
    every header is already known, a call can be checked as soon as it is
    read, even to a cell further down the file.
@@ -179,6 +192,21 @@ variables**, with an empty name (`new_hidden_var()`).
 While parsing, every use of a num variable is counted in `slot_uses[]`
 (times 8 inside a loop, `use_slot()`), and a slot whose address is taken
 (`scan(x)`, `repeat x in t`) is banned from registers (`ban_slot()`).
+
+**Orbit variables** live in the second half of `vars[]`, from
+`global_base` on (`is_global(v)`), so `vars[v].type` works for them like
+for any variable; `add_var()` puts a variable there while
+`declaring_orbit` is set. `find_var()` looks at the cell's variables
+first, then the current file's orbit (`find_global()`); `file.name` finds
+another file's. They are never reused, never get a register, and are
+read-only outside their file: `need_changeable()` checks every `=`,
+`scan`, `push`, `pull` and shared argument, and stops a change to a latch
+(`Var.latch`) too.
+
+A **latch** whose value folds to a number (`Var.start` is an
+`EXPR_NUMBER` of the latch's own type) is replaced by that number in
+`parse_primary()`, so it takes part in constant folding and range checks.
+An orbit latch like that needs no storage at all (`Var.folded`).
 
 > Because places in `vars[]` are reused, the code generator, which runs
 > after all parsing, must not read a variable's type from `vars[]`: by

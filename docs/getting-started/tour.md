@@ -53,6 +53,7 @@ cell num main() {
   [Numbers](../reference/language.md#whole-numbers) for smaller and bigger ones,
   and for decimals.
 - `/` rounds toward zero and `%` is the remainder. `**` is the power.
+  `x += 5` is short for `x = x + 5`.
   The full list, with precedence, is in [Operators](../reference/language.md#operator-precedence).
 - `${...}` puts the value of any expression into text; see
   [Values in text](../reference/language.md#values-in-text).
@@ -781,6 +782,85 @@ Your own files work the same way: put `shapes.mx` next to your program and
 write `fetch shapes`, then `shapes.area(2, 3)`. Its cells keep their own
 names, so they never clash with yours. See [Using other files](../reference/language.md#fetch)
 and the [Standard library](../reference/library.md).
+
+## Globals and constants: Orbit and latch
+
+A file keeps its global variables in an `Orbit` block, and a `latch`
+is a value that can never change:
+
+```
+fetch math
+
+Orbit {
+    num games = 0
+    trail(text) winners
+    latch num POINTS = 3
+}
+
+cell num record(text winner) {
+    games = games + 1
+    push(winners, winner)
+    return games * POINTS
+}
+
+cell num main() {
+    record("Ada")
+    record("Linus")
+    print("${games} games, ${winners}, ${games * POINTS} points")
+    print("pi is about ${math.PI|.2}")
+}
+```
+
+```output
+2 games, ["Ada", "Linus"], 6 points
+pi is about 3.14
+```
+
+- `Orbit` is always written with a capital O, the only keyword that is,
+  so it stands out. A file has at most one, and it holds only declarations.
+- Every cell of the file uses its variables by name. Their start values
+  are fixed: numbers, texts, lists and latches, not calls.
+- Another file reads them with its name in front, like `math.PI`, but
+  can't change them: only the file itself does.
+- A latch can be declared in a cell too: `latch num LIMIT = 10`.
+
+See [Orbits and latches](../reference/language.md#orbits-and-latches).
+
+## Command-line options: Args
+
+An `Args` block declares the options a program's user can give on the
+command line. Each becomes a variable the cells use, and `--help` shows a
+cheat sheet made from the block:
+
+```
+Args "count: counts to a number" {
+    num  upto    "-u, --upto"   "Where to stop"     = 3
+    flag quiet   "-q, --quiet"  "Only print the total"
+}
+
+cell num main() {
+    num total = 0
+    repeat i in 1->upto {
+        total += i
+        if !quiet {
+            print(i)
+        }
+    }
+    print("total ${total}")
+}
+```
+
+```output
+1
+2
+3
+total 6
+```
+
+Run as `./count --upto 5 -q`, it prints only `total 15`. A misspelled
+option, like `--utpo`, prints "did you mean --upto?" and the cheat sheet,
+and the program ends with exit code 2. See
+[Command-line options](../reference/language.md#command-line-options-args).
 
 ## When something goes wrong
 

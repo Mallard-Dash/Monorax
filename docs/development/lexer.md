@@ -192,7 +192,7 @@ Change the language there and leave "THE MACHINERY" below it alone.
 |---|---|---|
 | `KEYWORDS[]` | Reserved words. The list must end with `NULL` | Add `"loop"` before `NULL` |
 | `SYMBOLS` | Allowed one-character symbols | Add `;` to allow semicolons again |
-| `OPERATORS[]` | Multi-character operators, checked before `SYMBOLS`. Must end with `NULL` | Add `"+="` |
+| `OPERATORS[]` | Multi-character operators, checked before `SYMBOLS`. Must end with `NULL` | Add `"-="` |
 | `COMMENT_START` | What starts a line comment. `""` turns comments off | Change to `"//"` |
 | `is_name_start()` | Which characters can start a name | Also allow `$` |
 | `is_name_part()` | Which characters can continue a name | Also allow `-` |

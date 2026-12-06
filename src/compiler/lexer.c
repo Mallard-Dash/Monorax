@@ -13,7 +13,7 @@ static const char *KEYWORDS[] = {
     "if", "else", "chase", "repeat", "num", "sym", "stop", "skip", "none",
     "print", "flag", "mass", "fetch", "route", "shape", "cell",
     "array", "trail", "atlas", "rev", "text", "scan", "dec",
-    "return", "extern", NULL
+    "return", "extern", "latch", "Orbit", "Args", NULL
 };
  
 /* 2. One-character symbols. No ';': a line break ends a statement. */
@@ -23,7 +23,7 @@ static const char *SYMBOLS = "(){}[]<>*+=-|/!,%:&^~";
 static const char *COMMENT_START = "##";
 
 /* 2b. Two-character operators. Checked before SYMBOLS so "==" wins over "=". */
-static const char *OPERATORS[] = { "==", "!=", ">=", "<=", "**", "->",
+static const char *OPERATORS[] = { "==", "+=", "!=", ">=", "<=", "**", "->",
                                    "&&", "||", "<<", ">>", NULL };
 
 /* 4. Which characters may START a name? */

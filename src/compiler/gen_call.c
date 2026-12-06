@@ -152,6 +152,9 @@ void gen_call(Expr e, FILE *out) {
             for (int j = i + 1; j < e.right && nodes[arg].kind == EXPR_VARIABLE; j++) {
                 scanned |= scans_into(args[e.left + j], (int)nodes[arg].value);
             }
+            /* An orbit text is never lent: the cell may change it while it
+             * reads the parameter. It gets a copy, made for this call. */
+            scanned |= nodes[arg].kind == EXPR_VARIABLE && is_global((int)nodes[arg].value);
             if (scanned) {
                 gen_text_owned(arg, out);   /* a copy, for this call only */
                 lent_temp[i] = 1;

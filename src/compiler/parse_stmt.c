@@ -8,8 +8,8 @@
 
 static int parse_statement(void);
 
-static int new_stmt(StmtKind kind) {
-    Stmt s = { kind, -1, 0, peek(), -1, -1, -1, -1, -1, -1, T_NUM, 32 };
+int new_stmt(StmtKind kind) {
+    Stmt s = { kind, -1, 0, peek(), -1, -1, -1, -1, -1, -1, T_NUM, 32, 0 };
     stmts[stmt_count] = s;
     return stmt_count++;
 }
@@ -115,12 +115,20 @@ static int parse_if(void) {
     return s;
 }
 
-/*   declare = type NAME [ "=" expr ]
+/*   declare = [ "latch" ] type NAME [ "=" expr ]
  *           | ( "array" | "trail" ) NAME "[" expr "]"     (size zeros)
  * (without the NEWLINE after it). Without "= expr" the variable starts
- * empty: 0 for a num or dec, "" for a text, [] for a collection. */
-static int parse_declare(void) {
+ * empty: 0 for a num or dec, "" for a text, [] for a collection.
+ * A latch is a variable that never changes: it needs its value here, and
+ * holds a num, dec, flag or text. */
+int parse_declare(void) {
     int s = new_stmt(STMT_DECLARE);
+    int latch = 0;
+    Token latch_at = peek();
+    if (is_keyword(peek(), "latch")) {
+        advance();
+        latch = 1;
+    }
     int bits;
     Type type = parse_type(&bits);
     int given = type_given;
@@ -146,6 +154,13 @@ static int parse_declare(void) {
         }
         need_fit_bits(type, bits, stmts[s].value);
     }
+    if (latch && is_collection(type)) {
+        fail(28, "num, dec, flag or text after latch (a latch can't hold a "
+             "collection, which could still be changed)", latch_at);
+    }
+    if (latch && stmts[s].value < 0) {
+        fail(1, "= and a value (a latch gets its value once, here)", peek());
+    }
     stmts[s].name = name;
     stmts[s].type = type;
     stmts[s].bits = bits;
@@ -153,14 +168,45 @@ static int parse_declare(void) {
     if (bits) {
         vars[stmts[s].var].bits = bits;
     }
+    if (latch) {
+        stmts[s].latch = 1;
+        vars[stmts[s].var].latch = 1;
+        vars[stmts[s].var].start = stmts[s].value;
+    }
     if (type == T_NUM) {
         use_slot(stmts[s].var, 1);
     }
     return s;
 }
 
-/*   assign = NAME "=" expr
- *          | NAME "[" expr "]" "=" expr      (one element)
+/* x -= 1, x *= 2 and the like: Monorax has = and += only. */
+static void hint_compound(Token name, int element) {
+    if ((at_symbol(SUM_OPS) || at_symbol(PRODUCT_OPS)) &&
+        peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), "=")) {
+        const char *at = element ? "[...]" : "";
+        char expected[200];
+        snprintf(expected, sizeof expected, "= or += (write %.*s%s = %.*s%s %.*s ... "
+                 "instead of %.*s%s %.*s= ...)", name.len, name.start, at, name.len,
+                 name.start, at, peek().len, peek().start, name.len, name.start, at,
+                 peek().len, peek().start);
+        fail(27, expected, peek());
+    }
+}
+
+static int at_plus_equals(void) {
+    return peek().type == TOK_SYMBOL && is_text(peek(), "+=");
+}
+
+/* x += e is x = x + e: a + node with x (or t[k]) on its left, made the way
+ * x + e would be, so the type checks and the code are the same. */
+static int plus_equals(int left) {
+    Token plus = advance();
+    plus.len = 1;                       /* the + of += */
+    return new_binary(plus, left, parse_expr());
+}
+
+/*   assign = NAME ( "=" | "+=" ) expr
+ *          | NAME "[" expr "]" ( "=" | "+=" ) expr      (one element)
  * (without the NEWLINE after it) */
 static int parse_assign(void) {
     int s = new_stmt(STMT_ASSIGN);
@@ -175,6 +221,7 @@ static int parse_assign(void) {
                  "t = t[:1] + \"x\" + t[2:])", name);
         }
         stmts[s].var = collection_var(name);
+        need_changeable(stmts[s].var, name);
         Type type = vars[stmts[s].var].type;
         advance();
         stmts[s].end = parse_expr();
@@ -184,8 +231,21 @@ static int parse_assign(void) {
             need_num(stmts[s].end);
         }
         expect_symbol("]");
-        expect_symbol("=");
-        stmts[s].value = parse_expr();
+        hint_compound(name, 1);
+        if (at_plus_equals()) {
+            /* t[k] += e: t[k] is read, then set. The index is worked out
+             * for both, so it may not call anything. */
+            if (has_call(stmts[s].end)) {
+                fail(28, "an index without a call for += (it would run twice: "
+                     "put the index in a variable first)", peek());
+            }
+            Expr read = { EXPR_INDEX, type, name, stmts[s].var, stmts[s].end,
+                          elem_type(type), 0 };
+            stmts[s].value = plus_equals(new_node(read));
+        } else {
+            expect_symbol("=");
+            stmts[s].value = parse_expr();
+        }
         if (elem_type(type) == T_TEXT) {
             need_fit(T_TEXT, stmts[s].value);
         } else {
@@ -198,19 +258,18 @@ static int parse_assign(void) {
     if (stmts[s].var < 0) {
         fail(12, "a declared variable", name);
     }
+    need_changeable(stmts[s].var, name);
     note_changed(stmts[s].var);
-    /* x += 1 and the like: Monorax has only =. */
-    if ((at_symbol(SUM_OPS) || at_symbol(PRODUCT_OPS)) &&
-        peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), "=")) {
-        char expected[128];
-        snprintf(expected, sizeof expected, "= (write %.*s = %.*s %.*s ... "
-                 "instead of %.*s %.*s= ...)", name.len, name.start, name.len,
-                 name.start, peek().len, peek().start, name.len, name.start,
-                 peek().len, peek().start);
-        fail(27, expected, peek());
+    hint_compound(name, 0);
+    if (at_plus_equals()) {
+        int var = stmts[s].var;
+        Expr read = { EXPR_VARIABLE, var, name, 0, vars[var].borrowed || is_global(var),
+                      vars[var].type, 0 };
+        stmts[s].value = plus_equals(new_node(read));
+    } else {
+        expect_symbol("=");
+        stmts[s].value = parse_expr();
     }
-    expect_symbol("=");
-    stmts[s].value = parse_expr();
     stmts[s].type = vars[stmts[s].var].type;
     stmts[s].bits = vars[stmts[s].var].bits;
     if (stmts[s].type == T_NUM) {
@@ -322,6 +381,8 @@ static void hint_other_language(Token start) {
         { "string", "text" }, { "str", "text" }, { "input", "scan" },
         { "float", "dec" }, { "double", "dec" }, { "long", "num(64)" },
         { "bool", "flag" }, { "boolean", "flag" },
+        { "const", "latch" }, { "final", "latch" },
+        { "global", "Orbit" }, { "static", "Orbit" },
         { NULL, NULL }
     };
     if (peek_at(1).type == TOK_SYMBOL &&
@@ -353,7 +414,7 @@ static int parse_statement(void) {
     int s;
 
     if (is_keyword(start, "num") || is_keyword(start, "dec") ||
-        is_keyword(start, "flag") ||
+        is_keyword(start, "flag") || is_keyword(start, "latch") ||
         is_keyword(start, "array") || is_keyword(start, "trail") ||
         is_keyword(start, "atlas") || is_keyword(start, "text")) {
         s = parse_declare();
@@ -370,6 +431,16 @@ static int parse_statement(void) {
     } else if (is_call_start()) {
         s = new_stmt(STMT_CALL);
         stmts[s].value = parse_call();
+    } else if (start.type == TOK_NAME && peek_at(1).type == TOK_SYMBOL &&
+               is_text(peek_at(1), ".") && peek_at(2).type == TOK_NAME) {
+        /* math.x = 1: another file's orbit variable is read-only here. */
+        int module = fetched_module(start, peek_at(1));
+        int var = find_global(module, peek_at(2));
+        if (var >= 0) {
+            need_changeable(var, peek_at(2));
+        }
+        s = new_stmt(STMT_CALL);
+        stmts[s].value = parse_expr();     /* reports what is wrong */
     } else if (start.type == TOK_NAME) {
         hint_other_language(start);
         s = parse_assign();

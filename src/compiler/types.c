@@ -151,7 +151,8 @@ double bits_dec(long long b) {
     return d;
 }
 
-/* Which variable has this name? Returns its index, or -1 if none. */
+/* Which variable has this name? The cell's own variables first, then the
+ * orbit of the file being parsed. Returns its index, or -1 if none. */
 int find_var(Token name) {
     for (int i = 0; i < var_count; i++) {
         if (vars[i].name.len == name.len &&
@@ -159,7 +160,79 @@ int find_var(Token name) {
             return i;
         }
     }
+    return find_global(current_module, name);
+}
+
+int is_global(int v) {
+    return v >= global_base;
+}
+
+/* The orbit variable `name` of file `module`, or -1. */
+int find_global(int module, Token name) {
+    for (int g = global_base; g < global_base + global_count; g++) {
+        if (vars[g].module == module && vars[g].name.len == name.len &&
+            strncmp(vars[g].name.start, name.start, name.len) == 0) {
+            return g;
+        }
+    }
     return -1;
+}
+
+/* var is about to get a new value (=, scan, or a change to its
+ * collection): only a variable of this file's own, and not a latch. */
+void need_changeable(int var, Token at) {
+    char expected[200];
+    if (vars[var].latch) {
+        snprintf(expected, sizeof expected, "a variable that can change (%.*s is "
+                 "a latch: its value is set once, where it is declared)",
+                 vars[var].name.len, vars[var].name.start);
+        fail(31, expected, at);
+    }
+    if (is_global(var) && vars[var].module != current_module) {
+        snprintf(expected, sizeof expected, "a variable of this file (only %s.mx "
+                 "changes its own Orbit variables: give it a cell that does, "
+                 "or copy the value into a variable of your own)",
+                 modules[vars[var].module].name);
+        fail(31, expected, at);
+    }
+}
+
+/* Is the expression a fixed value, known without running the program?
+ * Numbers, texts, [...] lists of them, latches, and operators and text
+ * functions on those. An orbit variable starts with one. */
+int is_fixed(int n) {
+    if (n < 0) {
+        return 1;
+    }
+    Expr e = nodes[n];
+    switch (e.kind) {
+    case EXPR_NUMBER:
+        return 1;
+    case EXPR_VARIABLE:
+        return vars[e.value].latch;
+    case EXPR_UNARY: case EXPR_CONVERT:
+        return is_fixed(e.left);
+    case EXPR_BINARY:
+        return is_fixed(e.left) && is_fixed(e.right);
+    case EXPR_LIST: case EXPR_TEXTFN: {
+        int count = e.type == T_LITERAL_PAIRS ? 2 * e.right : e.right;
+        for (int i = 0; i < count; i++) {
+            if (!is_fixed(args[e.left + i])) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    case EXPR_TEXT:
+        for (int i = e.left; i < e.left + e.right; i++) {
+            if (parts[i].kind == PART_VALUE && !is_fixed(parts[i].expr)) {
+                return 0;
+            }
+        }
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 /* Variable var gets a new value (= or scan). For a parameter, remember
@@ -208,8 +281,52 @@ void ban_slot(int v) {
     slot_banned[v] = 1;
 }
 
-/* Add a variable in the next free slot and return the slot. */
+/* The part of a start value that isn't fixed (n itself, or the first
+ * part inside it that isn't), for the error message. */
+int unfixed_part(int n) {
+    Expr e = nodes[n];
+    switch (e.kind) {
+    case EXPR_UNARY: case EXPR_CONVERT:
+        return is_fixed(e.left) ? n : unfixed_part(e.left);
+    case EXPR_BINARY:
+        return !is_fixed(e.left) ? unfixed_part(e.left)
+             : !is_fixed(e.right) ? unfixed_part(e.right) : n;
+    case EXPR_LIST: case EXPR_TEXTFN: {
+        int count = e.type == T_LITERAL_PAIRS ? 2 * e.right : e.right;
+        for (int i = 0; i < count; i++) {
+            if (!is_fixed(args[e.left + i])) {
+                return unfixed_part(args[e.left + i]);
+            }
+        }
+        return n;
+    }
+    case EXPR_TEXT:
+        for (int i = e.left; i < e.left + e.right; i++) {
+            if (parts[i].kind == PART_VALUE && !is_fixed(parts[i].expr)) {
+                return unfixed_part(parts[i].expr);
+            }
+        }
+        return n;
+    default:
+        return n;
+    }
+}
+
+/* 1 while an Orbit is parsed: add_var then adds orbit variables. */
+int declaring_orbit = 0;
+
+/* Add a variable in the next free slot and return the slot (in an orbit:
+ * the next orbit variable). */
 int add_var(Token name, Type type, int borrowed) {
+    if (declaring_orbit) {
+        int g = global_base + global_count++;
+        Var v = { name, type, type == T_NUM64 ? 64 : 32, 0, 0, current_module, -1, 0 };
+        vars[g] = v;
+        return g;
+    }
+    vars[var_count].latch = 0;
+    vars[var_count].start = -1;
+    vars[var_count].module = current_module;
     vars[var_count].name = name;
     vars[var_count].type = type;
     vars[var_count].bits = type == T_NUM64 ? 64 : 32;
@@ -427,5 +544,9 @@ void need_printable(int n) {
  * is empty, so find_var never finds it. */
 int new_hidden_var(void) {
     Token none = { TOK_NAME, "", 0, 0 };
-    return add_var(none, T_NUM, 0);
+    int saved = declaring_orbit;        /* a slot of the cell, even in an orbit */
+    declaring_orbit = 0;
+    int v = add_var(none, T_NUM, 0);
+    declaring_orbit = saved;
+    return v;
 }

@@ -31,8 +31,11 @@ anything that isn't ASCII may appear in text and comments, and counts as
 one character per byte.
 
 A program consists of optional `fetch` lines (other files it uses),
-followed by one or more cells. One of the program's own cells must be
-called `main`:
+followed by one or more cells, at most one
+[`Orbit`](#orbits-and-latches) (the file's global variables) and, in the
+program's own file, at most one [`Args`](#command-line-options-args) (its
+command-line options). One of the program's own cells must be called
+`main`:
 
 ```
 fetch math
@@ -106,7 +109,10 @@ name, `stop` a keyword. `2player` is the number `2` followed by the name
 `player`.
 
 The words `in` and `by` are only special in a `repeat` header; everywhere
-else they are ordinary names. Words from other languages (`break`,
+else they are ordinary names. `Orbit` and `Args` are the only keywords
+with a capital letter (see [Orbits and latches](#orbits-and-latches) and
+[Command-line options](#command-line-options-args)), so they stand out;
+`orbit` and `args` are ordinary names. Words from other languages (`break`,
 `while`, `int`, `def`, `true` ...) are ordinary names too, but when one
 is used like a keyword the compiler suggests the Monorax word
 (`ERROR 27`).
@@ -132,6 +138,9 @@ These words are reserved and can't be used as names:
 | `print`, `scan` | show a value, read a line | `print`, `input` |
 | `rev` | back to front: `rev[t]` | `reversed` |
 | `fetch` | use another file | `import` |
+| `Orbit` | the block of a file's global variables | global variables |
+| `latch` | a value that never changes | `const`, `final` |
+| `Args` | the block of the program's command-line options | `argparse` |
 | `sym`, `none`, `mass`, `route`, `shape` | reserved for later: a character, null, size of, switch, struct | `char`, `null`, `sizeof`, `switch`, `struct` |
 
 ### Symbols and operators
@@ -146,7 +155,7 @@ Two-character operators, each one token (the longest match wins, so `==`
 is one token and `= =` two):
 
 ```text
-==  !=  <=  >=  **  ->  &&  ||  <<  >>
+==  !=  <=  >=  **  ->  &&  ||  <<  >>  +=
 ```
 
 A `.` is only allowed between two names, as in `math.abs` (Monorax has no
@@ -294,23 +303,275 @@ The value is computed before the variable exists, so `num x = x + 1` is
 ### Assignment
 
 ```text
-assignment = NAME "=" expr
-           | NAME "[" expr "]" "=" expr
+assignment = NAME ( "=" | "+=" ) expr
+           | NAME "[" expr "]" ( "=" | "+=" ) expr
 ```
 
 The variable must be declared (`ERROR 12`), and the value must fit its
 type. `t[i] = v` changes one element of an array or trail, or sets a key
 of an atlas (adding it if it is new). A text can't be changed this way
-(`ERROR 28`): give it a new value instead. There are no shortcuts like
-`x += 1` (`ERROR 27` with a hint).
+(`ERROR 28`): give it a new value instead.
+
+`x += e` is short for `x = x + e`, for a number of any kind, a dec or a
+text (`name += "!"`), and `t[k] += e` for one element. It follows the
+same rules as `+`: `t += 5` with a text `t` is `ERROR 28`. The index of
+`t[k] += e` is used twice, to read the element and to set it, so it may
+not call a cell (`ERROR 28`): put it in a variable first. Atlas keys that
+aren't there yet read as `0` or `""`, which makes counting short:
+
+```
+cell num main() {
+    atlas(text: num) counts
+    trail(text) words = split("to be or not to be", " ")
+    repeat w in words {
+        counts[w] += 1
+    }
+    num total = 0
+    total += len(words)
+    print("${counts} ${total}")
+}
+```
+
+```output
+["to": 2, "be": 2, "or": 1, "not": 1] 6
+```
+
+`-=`, `*=`, `/=` and `%=` don't exist (`ERROR 27` with a hint to write
+`x = x - e`).
 
 ### Scope
 
 A variable exists from its declaration to the end of the block (`{ ... }`)
-it was declared in. Each cell has its own variables; there are no global
-variables. A name that is still in use can't be declared again, not even
-in an inner block (`ERROR 13`), but two separate blocks may each declare
-their own variable with the same name.
+it was declared in. Each cell has its own variables, and every cell of a
+file also sees the file's [orbit variables](#orbits-and-latches). A name
+that is still in use can't be declared again, not even in an inner block
+or as a parameter, and not with the name of an orbit variable (`ERROR 13`);
+two separate blocks may each declare their own variable with the same
+name.
+
+## Orbits and latches
+
+### Orbit: global variables
+
+A file keeps its global variables in one `Orbit` block, always written
+with a capital O. It stands at the top level, next to the cells, and holds
+only declarations (`orbit` there gets a hint, `ERROR 27`). Every cell of the file
+uses its variables by name, and changes them with `=`, as its own:
+
+```
+Orbit {
+    num score = 0
+    trail(text) log
+}
+
+cell num add(num points) {
+    score = score + points
+    push(log, "+${points}")
+    return score
+}
+
+cell num main() {
+    add(5)
+    add(10)
+    print("${score} ${log}")
+}
+```
+
+```output
+15 ["+5", "+10"]
+```
+
+- A file has at most one orbit (`ERROR 31`), and it holds declarations
+  only (`ERROR 31`). Without a value a variable starts empty, as anywhere.
+- **Start values are fixed**: numbers, texts, `[...]` lists, latches, and
+  operators and text functions on those: `num LIMIT = 60 * 60`. A
+  variable or a call isn't (`ERROR 31`); set such a value in `main` or a
+  cell instead.
+- An orbit variable owns its value: `=` copies a text or collection into
+  it, and passing its collection to a cell shares it, as for any variable.
+- Its texts and collections live until the program ends. A cell that
+  returns one returns a copy.
+- A variable, parameter or loop counter can't take an orbit variable's
+  name (`ERROR 13`), and neither can a cell of the same file (`ERROR 17`).
+
+### latch: values that never change
+
+`latch` in front of a declaration makes a value that can't change: `=`
+or `scan` on it is `ERROR 31`. It gets its value where it is declared
+(`ERROR 1` without one) and holds a num, dec, flag or text, not a
+collection (`ERROR 28`). A latch can be declared in an orbit, for the
+whole file, or in a cell, for the rest of its block:
+
+```
+Orbit {
+    latch num HOUR = 60 * 60
+    latch num DAY = HOUR * 24
+    latch text TITLE = "Clock"
+}
+
+cell num main() {
+    latch num MINUTE = 60
+    num(16) small = HOUR / MINUTE
+    print("${TITLE}: ${DAY} seconds a day, ${small} minutes an hour")
+}
+```
+
+```output
+Clock: 86400 seconds a day, 60 minutes an hour
+```
+
+A latch whose value is a number is that number wherever it is used, so it
+is worked out while compiling and checked like a number written in the
+code (`num(8) x = HOUR` is `ERROR 4`). Outside an orbit and a cell a
+latch is `ERROR 5`. `const` and `final` get a hint (`ERROR 27`).
+
+### Another file's orbit
+
+A file that [fetches](#fetch) another reads that file's orbit variables
+and latches with the file's name in front, like its cells: `math.PI`,
+`game.score`. They are **read-only** there: only the file that declares a
+variable changes it. Giving it a new value, `scan` into it, `push` or
+`pull` on it, or passing its collection to a cell (which could change
+it) is `ERROR 31`. Copy it into a variable of your own to change it:
+`trail mine = game.log`.
+
+```
+fetch math
+
+cell num main() {
+    dec r = 2.0
+    print("${math.PI * r * r|.4}")
+}
+```
+
+```output
+12.5664
+```
+
+### Order: when a cell changes an orbit variable
+
+A program runs one cell at a time, so two cells never change an orbit
+variable at the same moment. A cell called in the middle of an
+expression can still change a variable the expression also reads, as in
+`score = score + bonus()` when `bonus` changes `score`. The result is
+always as if the expression were read from left to right: `score` is
+read before `bonus()` runs, a cell that changes an orbit text it was
+passed still sees the text from before, and a `repeat` over an orbit
+collection is safe while a called cell changes it.
+
+```
+Orbit {
+    num score = 10
+}
+
+cell num bonus() {
+    score = 100
+    return 1
+}
+
+cell num main() {
+    score = score + bonus()
+    print(score)
+}
+```
+
+```output
+11
+```
+
+## Command-line options: Args
+
+A program's own file can declare the options its user may give on the
+command line, in one `Args` block, written with a capital A like `Orbit`.
+After `Args` comes a description, then one option per line:
+
+```
+Args "greet: says hello to someone" {
+    flag loud     "-l, --loud"    "Shout the greeting"
+    text name     "-n, --name"    "Who to greet"      = "world"
+    num  times    "-t, --times"   "How many times"    = 1
+    trail(text) files             "files to greet"
+}
+
+cell num main() {
+    repeat i in 1->times {
+        if loud {
+            print(upper("hello ${name}!"))
+        } else {
+            print("hello ${name}")
+        }
+    }
+    print(files)
+}
+```
+
+```output
+hello world
+[]
+```
+
+That is what the program prints without options. With some:
+
+```text
+$ ./greet -l --name Ada --times 2 a.txt b.txt
+HELLO ADA!
+HELLO ADA!
+["a.txt", "b.txt"]
+```
+
+- **An option** is a `flag`, `num` (any size), `dec` or `text` variable,
+  then its names (`"-l, --loud"`: one `-` and a letter or digit, and/or
+  `--` and a word), then its line for the cheat sheet, and for a num, dec
+  or text an optional default, a fixed value as in an
+  [Orbit](#orbits-and-latches). A flag is `0`, and `1` when it is given.
+- **`trail(text)`** takes the arguments that aren't options, in order,
+  with an optional text saying what they are. Without one, such an
+  argument is a mistake.
+- The options are the file's global variables, like an orbit's: every
+  cell uses them by name, and may change them. They share their names
+  with the orbit (`ERROR 13`).
+- The user writes `-n Ada`, `--name Ada` or `--name=Ada`; a flag on its
+  own (`-l`, `--loud`). The last value given wins, and after `--`
+  everything is an argument, even when it starts with `-`.
+
+**`-h` and `--help`** print a cheat sheet made from the block, and end
+the program (exit code `0`) before `main` runs:
+
+```text
+$ ./greet --help
+greet: says hello to someone
+
+Usage: greet [options] [files...]
+
+Arguments:
+  files               files to greet
+
+Options:
+  -l, --loud          Shout the greeting
+  -n, --name <text>   Who to greet (default: world)
+  -t, --times <num>   How many times (default: 1)
+  -h, --help          Show this help
+```
+
+**A mistake** on the command line (an unknown option, a missing value, a
+value that isn't a number or doesn't fit the num, a value for a flag, an
+argument the program doesn't take) prints what is wrong, with a "did you
+mean" when an option's name is close, then the cheat sheet, on stderr,
+and ends the program with exit code `2`:
+
+```text
+$ ./greet --nmae Ada
+greet: unknown option --nmae (did you mean --name?)
+
+greet: says hello to someone
+...
+```
+
+The block's own rules (`ERROR 32`): only the program's own file has one,
+and only one; each name is written `-x` or `--word` and used once; `-h`
+and `--help` are taken; a flag has no default; every option has a help
+line; the texts are plain (no `${...}`); one `trail(text)` at most, and no
+other collections.
 
 ## Expressions
 
@@ -668,8 +929,9 @@ are then called with the file's name in front: `math.gcd(12, 18)`.
   however many files fetch it.
 - A fetched file's names are its own: `math.abs` and your own `abs` are
   different cells.
-- A fetched file gives cells only (there are no global variables), so
-  `math.pi` without `( )` is `ERROR 30`.
+- A fetched file gives its cells and its [orbit](#another-files-orbit)'s
+  variables and latches (`math.PI`), which are read-only there. A name it
+  doesn't have, like `math.pi`, is `ERROR 30`.
 - A fetched file needs no `main`; if it has one, it is an ordinary cell.
 
 Errors in a fetched file are reported with its name:
@@ -708,21 +970,22 @@ out for, is described in [Call C functions](../tasks/c-functions.md).
 Texts and collections live on the heap and are freed automatically: each
 when the block that declared its variable ends, also when `stop`, `skip`
 or `return` leave the block early. A text or collection a cell returns is
-handed to the caller instead of being freed. There is nothing to free by
+handed to the caller instead of being freed. An orbit variable's text or
+collection lives until the program ends. There is nothing to free by
 hand, and no garbage collector: when memory is freed is known when the
 program is compiled. See [Values, copies and
 sharing](../concepts/overview.md#values-copies-and-sharing).
 
 ## Not supported yet
 
-- Global variables and constants.
 - Collections of `dec`s, of `num(64)`s, and collections inside
   collections.
 - Character literals (`'a'`) and the `sym` type: a character is a
   one-character text.
 - `route` (switch), `shape` (struct), `none`, `mass`.
 - Hex, binary and exponent number literals.
-- Shortcuts like `x += 1`, and printing without a line break.
+- Shortcuts other than `+=` (like `x -= 1`), and printing without a
+  line break.
 - Block comments.
 
 What is planned is on the [Roadmap](../project/roadmap.md).

@@ -25,12 +25,12 @@ found instead. The codes are stable: tools like the
 | 2 | A token of the wrong kind (a name, a number, a line break) | `Expected a name, Got 5` |
 | 3 | A size in `num(...)` that isn't 8, 16, 32 or 64, or a size for `dec` or `flag` | `Expected 8, 16, 32 or 64 bits, Got 12` |
 | 4 | A number written in the code doesn't fit where it goes: too big for its num, not `0` or `1` for a flag, or a negative shift | `Expected a number that fits in num(8) (-128 to 127), Got 300` |
-| 5 | Something other than a `cell` or `extern cell` at the top level | `Expected cell or end of file, Got num` |
+| 5 | Something other than a `cell`, `extern cell`, `Orbit` or `Args` at the top level | `Expected cell, Orbit, Args or end of file, Got num` |
 | 6 | No `cell` called `main` | `Expected a cell called main, Got end of file` |
 | 8 | A character Monorax doesn't know (the lexer) | `Expected a valid character (Monorax has no semicolons: ...), Got ;` |
 | 10 | Two comparisons in a row | `Expected one comparison at a time (join them with &&), Got <` |
 | 12 | A name that isn't a declared variable | `Expected a declared variable, Got y` |
-| 13 | A variable declared while its name is still in use | `Expected a new variable name, Got x` |
+| 13 | A variable or parameter declared while its name is still in use, also by an orbit variable | `Expected a new variable name, Got x` |
 | 14 | `else` on the line after `}` | `Expected else on the same line as }, Got else` |
 | 15 | A call to a cell that doesn't exist, with a hint for well-known names | `Expected a cell that exists (did you mean 'push' instead?), Got append` |
 | 16 | The wrong number of arguments | `Expected 1 argument for f, Got 2 arguments` |
@@ -46,7 +46,9 @@ found instead. The codes are stable: tools like the
 | 27 | A word or form from another language, with the Monorax one | `Expected a statement (did you mean 'stop' instead?), Got break` |
 | 28 | A value of the wrong type, with what it is | `Expected a num (t is a trail), Got t` |
 | 29 | Code nested more than 1000 levels, or an expression more than 10000 levels deep | `Expected less nesting (at most 1000 levels deep), Got (` |
-| 30 | `fetch` problems: a file that can't be found, `fetch` after a cell, a file that wasn't fetched, or `math.pi` without `( )` | `Expected a fetched file (write fetch math at the top of the file), Got math` |
+| 30 | `fetch` problems: a file that can't be found, `fetch` after a cell, a file that wasn't fetched, or a name the file has neither as a cell nor in its orbit (`math.pi`) | `Expected a fetched file (write fetch math at the top of the file), Got math` |
+| 31 | [Orbit and latch](language.md#orbits-and-latches) rules: changing a latch, changing another file's orbit variable (also with `scan`, `push`, `pull` or by passing its collection to a cell), a second `Orbit` in a file, something other than a declaration in an orbit, or a start value (also an option's default) that isn't fixed | `Expected a variable that can change (MAX is a latch: its value is set once, where it is declared), Got MAX` |
+| 32 | [Args](language.md#command-line-options-args) rules: `Args` in a fetched file or twice, an option name that isn't `-x` or `--word` or is used twice, `-h`/`--help` (built in), a flag with a default, a missing help line, `${...}` in its texts, a second `trail(text)` or another collection | `Expected names no other option has (each -x and --word once), Got "-v"` |
 
 Codes 7, 9, 11 and 25 are no longer used (they were for size limits that
 are gone).
@@ -60,7 +62,10 @@ Code that looks like another language gets the Monorax way in the message:
 | `break`, `continue`, `while`, `for`, `def`, `elif` | `stop`, `skip`, `chase`, `repeat`, `cell`, `else if` (`ERROR 27`) |
 | `int`, `float`, `bool`, `string`, `list`, `dict` | `num`, `dec`, `flag`, `text`, `trail`, `atlas` (`ERROR 27`) |
 | `and`, `or`, `not`, `true`, `false` | `&&`, `\|\|`, `!`, `1`, `0` (`ERROR 27`) |
-| `x += 1` | `x = x + 1` (`ERROR 27`) |
+| `const`, `final`, `global`, `static` | `latch`, `latch`, `Orbit`, `Orbit` (`ERROR 27`) |
+| `orbit { ... }` (any spelling but `Orbit`) | `Orbit`, always with a capital O (`ERROR 27`) |
+| `args { ... }` (any spelling but `Args`) | `Args`, always with a capital A (`ERROR 27`) |
+| `x -= 1`, `x *= 2` ... | `x = x - 1` ... (`ERROR 27`; `+=` exists) |
 | `if x = 1 {` | `==` (`ERROR 27`) |
 | `t.upper()`, `t.push(5)` | `upper(t)`, `push(t, 5)` (`ERROR 8`) |
 | `append`, `pop`, `length`, `input`, `int(...)` ... | `push`, `pull`, `len`, `scan`, `num(...)` (`ERROR 15`) |
