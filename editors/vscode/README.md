@@ -4,7 +4,8 @@ Editor support for `.mx` files:
 
 - **File icon**: the Monorax logo next to every `.mx` file.
 - **Syntax highlighting**: keywords, types, numbers, operators, `##`
-  comments, and function names after `cell`. A `;` is shown as an error.
+  comments, function names after `cell`, and shape names (after `shape`,
+  and `Point p` or `Point(x: 1)`). A `;` is shown as an error.
 - **Orbit and Args stand out**: `Orbit` (a file's global variables) and
   `Args` (the program's command-line options) are shown in bold and in
   colors of their own (orange and teal by default), whatever the color

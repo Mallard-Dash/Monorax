@@ -78,7 +78,7 @@ monorax: run stats
     exit code         3
     collections       3 made     1 array, 1 trail, 1 atlas
     texts             52 made
-    most alive        5          collections and texts at one time
+    most alive        5          collections, texts and shapes at one time
     grown             66 times   a collection or text made bigger
     freed             55         all freed
 ```
@@ -86,8 +86,9 @@ monorax: run stats
 The time and memory are measured by `build/measure`
 ([`src/tools/measure.c`](../../src/tools/measure.c)), and peak memory is
 the largest resident set size, C library included. The last five lines
-come from counters in the [runtime library](../development/runtime.md#counters-for---stats).
-When `main` returns, every collection and text should be freed; `never
+come from counters in the [runtime library](../development/runtime.md#counters-for---stats);
+a program that makes shapes gets a `shapes` line too.
+When `main` returns, every collection, text and shape should be freed; `never
 freed` in red means a bug in the compiler. After a runtime error, what
 was still in use is shown without a color, and a program stopped by a
 signal has no counters.

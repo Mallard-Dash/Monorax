@@ -25,7 +25,7 @@ second), with the `.s` extension that the GNU assembler and `gcc` expect:
 | `.S` | the same, run through the C preprocessor first |
 | `.asm` | NASM, FASM or MASM, Intel syntax |
 
-`generate()` in [`gen_stmt.c`](../../src/compiler/gen_stmt.c) writes:
+`generate()` in [`gen_program.c`](../../src/compiler/gen_program.c) writes:
 
 1. `.text`, then each cell in turn (`generate_function()`). `main` keeps
    its name and is the only global symbol. Every other cell gets `mxc_` in
@@ -34,7 +34,10 @@ second), with the `.s` extension that the GNU assembler and `gcc` expect:
    all start with `mx_`). A cell of a fetched file also gets the file's
    name: `math.abs` becomes `mxc_math.abs` (the assembler allows a dot in a
    name, Monorax doesn't, so it can't clash with a cell of your own).
-   `extern cell`s get no code: they are C's.
+   `extern cell`s get no code: they are C's. A `route`'s jump table and
+   a text route's values are written right after its dispatch, into
+   `.rodata` and `.data.rel.ro` (`.pushsection` ... `.popsection`), so the
+   cell's code goes on in `.text` (see [Route](#route)).
 2. Small helpers that some programs need, such as `.Lmx_div_zero` (only
    when the program divides by a variable). With an `Orbit`, also
    `mx_orbits_start` (the hidden cell that gives every orbit variable its
@@ -75,8 +78,8 @@ and ends with `leave` (undo the frame) and `ret`. Every variable gets an
 at `-8(%rbp)`. Eight bytes are room for a `num(64)`, a `dec`, or the
 address of a text or collection; a `num` uses the lower four. Because every
 call gets a fresh frame, the variables of a recursive cell never overwrite
-each other. The parameters arrive in registers and are stored in the
-first slots straight away, after which they are ordinary variables.
+each other. The parameters arrive in registers (from the 7th on, on the
+stack) and are stored in the first slots straight away, after which they are ordinary variables.
 
 ### Registers
 
@@ -217,6 +220,44 @@ collection, so it keeps every key in its place meanwhile (see
 [Runtime library](runtime.md#atlas)). Over a text, `mx_walk_text` gives one
 character at a time.
 
+## Route
+
+[`gen_route.c`](../../src/compiler/gen_route.c) writes `route`. The
+parser ([`parse_route.c`](../../src/compiler/parse_route.c)) has already
+checked the values (fixed, no overlaps) and put them in `route_items[]`;
+each arm is a `STMT_ARM` statement reached only through its route.
+
+The subject is worked out once into `%eax` (`%rax` for a `num(64)`).
+Then the values, sorted, become one of two dispatches:
+
+- **A jump table** when there are at least 4 values or ranges, all
+  within 1024 numbers, and at least half of those numbers belong to an
+  arm. Each entry is 4 bytes in `.rodata`: the distance from the table to
+  the arm's code, so the program can be loaded anywhere (PIE):
+
+  ```text
+      subl $lo, %eax              ## 0 for the lowest value
+      cmpl $(hi - lo), %eax
+      ja .Lroute_else_N           ## below lo wraps to a big unsigned number
+      leaq .Lroute_table_N(%rip), %rdx
+      movslq (%rdx,%rax,4), %rax
+      addq %rdx, %rax
+      jmp *%rax
+  ```
+
+- **A chain of compares** otherwise, and always for a `num(64)`: `cmpl`
+  and `je` per value; a range `lo->hi` is one unsigned compare,
+  `leal -lo(%rax), %edx`, `cmpl $(hi - lo), %edx`, `jbe`.
+
+A text route calls `mx_route_text` with the subject and a table of its
+values (each a pointer to the `"..."` in `.rodata` and its length, in
+`.data.rel.ro` because the loader fills in the addresses). It gives the
+value's place, or `-1`, and frees a text made for the route; that number
+is then dispatched like a num route's.
+
+Each arm ends with a jump past the others, to `.Lroute_end_N`, so exactly
+one runs; the else block (maybe empty) is at `.Lroute_else_N`.
+
 ## Calls
 
 [`gen_call.c`](../../src/compiler/gen_call.c) writes calls.
@@ -239,6 +280,15 @@ add(1, square(2))            movl $1, %eax
                              popq %rdi           ## 1st argument
                              call mxc_add
 ```
+
+From the 7th argument on, the arguments go on the stack, as in C: the
+registers are loaded from the pushed values without popping them, then
+`gen_stack_args()` pushes arguments 7, 8 ... again, last first, so the
+7th sits right above the return address, with 8 bytes of padding before
+them when `%rsp` would not be a multiple of 16 at the call. The cell's
+prologue copies them from `16(%rbp)`, `24(%rbp)` ... into their slots
+(`gen_stack_param()` in `gen_stmt.c`), so they are ordinary variables
+like the others. After the call, the caller drops them all.
 
 Between Monorax cells, a `dec` travels in an ordinary register as the 64
 bits of its double, and a collection as its address (shared). A text goes
@@ -274,7 +324,8 @@ ABI (`gen_extern_call()`):
    to be freed after the call.
 2. The registers are loaded from the stack: whole numbers and strings into
    `%rdi`, `%rsi`, `%rdx`, `%rcx`, `%r8`, `%r9` in order, decs into `%xmm0`
-   to `%xmm7`.
+   to `%xmm7`. Whole numbers and strings past the 6th and decs past the
+   8th go on the stack in the order they are written (`gen_stack_args()`).
 3. `%al` is set to the number of `%xmm` registers used, which variadic
    functions like `printf` need.
 4. `call name@PLT`, through the procedure linkage table, so the C library
@@ -335,6 +386,42 @@ before the call (a text variable keeps its address when it changes),
 and for `g[f()]` and `g[f():]`. `x = x + e` and `t = t + e` are only done
 in place when `e` can't change `x`, and an orbit text is never lent to a
 cell. Programs without an orbit get exactly the code they got before.
+
+## Shapes and fields
+
+A shape is on the heap, like a collection, and a variable holds its
+address. Field `k` is at `16 + 8 * k` from that address (the runtime's
+`MxShape`): a num, a `num(64)`, a `dec`'s bits, or the address of a text,
+collection or shape of the shape's own, never NULL.
+
+A field is a path variable (see [the parser](parser.md#shapes-and-fields)),
+and `where(v)` gives every variable's operand. For a path it calls
+`path_where()` in [`gen_shape.c`](../../src/compiler/gen_shape.c), which
+writes the code that finds the place right before the instruction that
+uses it (through `gen_out`, the file being written):
+
+- **Fields only** (`e.pos.x`): a load of the root into `%r11`, one load
+  per shape on the way, and the operand `24(%r11)`. Nothing else uses
+  `%r11`, so no value in another register is touched.
+- **Through an element** (`t[i].x`): the registers that may hold a value
+  (`%rax`, `%rcx`, `%rdx`, `%rsi`, `%rdi`, `%r8`, `%r9`, `%xmm0`,
+  `%xmm1`) are saved on the stack, the key is worked out, `mx_place()`
+  finds the element (and adds an atlas key that is missing), and the
+  place ends up in `%r11` with the registers back as they were.
+
+Because a path's operand is only valid right away, `simple_operand()`
+never gives one for a path (it would be used after other code ran), and
+`x = x + e` is not done in place for a field.
+
+Making a shape (`gen_new_shape()`) calls `mx_shape_new()` with the
+shape's table, keeps the address in the node's hidden slot, and sets each
+named field with `mx_shape_put()`. `gen_shape()` gives a shape's address
+and whether it is fresh (made here, a cell's result, `pull`), which the
+code using it must free or keep: `Point p = q` copies (`mx_shape_copy`),
+`Point p = f()` keeps; `p = q` copies into the same shape
+(`mx_shape_assign`, so whoever shares `p` sees the change). The shape
+tables (`gen_shape_data()`) are the runtime's `MxShapeInfo` and
+`MxField`, in `.data`: names, field kinds, start values.
 
 ## Freeing texts and collections
 

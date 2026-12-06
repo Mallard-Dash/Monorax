@@ -37,6 +37,7 @@ static void stats_write(void) {
     fprintf(report, "trails %lld\n", mx_stats.made[MX_TRAIL]);
     fprintf(report, "atlases %lld\n", mx_stats.made[MX_ATLAS]);
     fprintf(report, "texts %lld\n", mx_stats.made[MX_TEXT]);
+    fprintf(report, "shapes %lld\n", mx_stats.made[MX_SHAPE]);
     fprintf(report, "freed %lld\n", mx_stats.freed);
     fprintf(report, "peak_alive %lld\n", mx_stats.peak_alive);
     fprintf(report, "grown %lld\n", mx_stats.grown);

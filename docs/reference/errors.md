@@ -25,23 +25,23 @@ found instead. The codes are stable: tools like the
 | 2 | A token of the wrong kind (a name, a number, a line break) | `Expected a name, Got 5` |
 | 3 | A size in `num(...)` that isn't 8, 16, 32 or 64, or a size for `dec` or `flag` | `Expected 8, 16, 32 or 64 bits, Got 12` |
 | 4 | A number written in the code doesn't fit where it goes: too big for its num, not `0` or `1` for a flag, or a negative shift | `Expected a number that fits in num(8) (-128 to 127), Got 300` |
-| 5 | Something other than a `cell`, `extern cell`, `Orbit` or `Args` at the top level | `Expected cell, Orbit, Args or end of file, Got num` |
+| 5 | Something other than a `cell`, `extern cell`, `shape`, `Orbit` or `Args` at the top level | `Expected cell, shape, Orbit, Args or end of file, Got num` |
 | 6 | No `cell` called `main` | `Expected a cell called main, Got end of file` |
-| 8 | A character Monorax doesn't know (the lexer) | `Expected a valid character (Monorax has no semicolons: ...), Got ;` |
+| 8 | A character Monorax doesn't know (the lexer), or a `.` where it can't go (a method call, a field of a cell's result) | `Expected a valid character (Monorax has no semicolons: ...), Got ;` |
 | 10 | Two comparisons in a row | `Expected one comparison at a time (join them with &&), Got <` |
 | 12 | A name that isn't a declared variable | `Expected a declared variable, Got y` |
 | 13 | A variable or parameter declared while its name is still in use, also by an orbit variable | `Expected a new variable name, Got x` |
 | 14 | `else` on the line after `}` | `Expected else on the same line as }, Got else` |
 | 15 | A call to a cell that doesn't exist, with a hint for well-known names | `Expected a cell that exists (did you mean 'push' instead?), Got append` |
 | 16 | The wrong number of arguments | `Expected 1 argument for f, Got 2 arguments` |
-| 17 | Two cells with the same name, or a cell named like a built-in | `Expected a new cell name (this one is built in), Got len` |
-| 18 | More than 6 parameters or arguments | `Expected at most 6 parameters, Got num` |
+| 17 | Two cells with the same name, or a cell named like a built-in or a shape | `Expected a new cell name (this one is built in), Got len` |
+| 18 | More than 32 parameters or arguments | `Expected at most 32 parameters, Got num` |
 | 19 | `main` with parameters | `Expected no parameters for main, Got num` |
 | 20 | `stop` or `skip` outside a loop | `Expected a chase or repeat loop around it, Got stop` |
 | 21 | Text without a closing `"` on its line (the lexer) | `Expected " to close the text, Got end of line` |
 | 22 | A broken `${...}`: no `}`, nothing inside, or more than one value | `Expected } to close ${, Got ${n` |
 | 23 | A wrong format option, with a hint where possible | `Expected x, b or a width (did you mean 'x' instead?), Got hex` |
-| 24 | An unknown escape in text | `Expected an escape: \n, \t, \e, \", \\ or \$, Got \q` |
+| 24 | An unknown escape in text | `Expected an escape: \n, \t, \r, \e, \", \\ or \$, Got \q` |
 | 26 | `by 0` in a `repeat` | `Expected a step that isn't 0, Got by` |
 | 27 | A word or form from another language, with the Monorax one | `Expected a statement (did you mean 'stop' instead?), Got break` |
 | 28 | A value of the wrong type, with what it is | `Expected a num (t is a trail), Got t` |
@@ -49,6 +49,8 @@ found instead. The codes are stable: tools like the
 | 30 | `fetch` problems: a file that can't be found, `fetch` after a cell, a file that wasn't fetched, or a name the file has neither as a cell nor in its orbit (`math.pi`) | `Expected a fetched file (write fetch math at the top of the file), Got math` |
 | 31 | [Orbit and latch](language.md#orbits-and-latches) rules: changing a latch, changing another file's orbit variable (also with `scan`, `push`, `pull` or by passing its collection to a cell), a second `Orbit` in a file, something other than a declaration in an orbit, or a start value (also an option's default) that isn't fixed | `Expected a variable that can change (MAX is a latch: its value is set once, where it is declared), Got MAX` |
 | 32 | [Args](language.md#command-line-options-args) rules: `Args` in a fetched file or twice, an option name that isn't `-x` or `--word` or is used twice, `-h`/`--help` (built in), a flag with a default, a missing help line, `${...}` in its texts, a second `trail(text)` or another collection | `Expected names no other option has (each -x and --word once), Got "-v"` |
+| 33 | [Shape](language.md#shapes) rules: a shape name without a capital letter or used twice in a file, two fields with one name, a field that doesn't exist (the message lists the fields), a field named twice or not named in `Point(...)`, a latch field, a start value that isn't a number or text written out (or one for a collection or shape field), a shape that holds itself | `Expected a field of Point (x, y), Got z` |
+| 34 | [route](language.md#route) rules: a value that isn't fixed (not a number or text written out, a constant expression or a latch), a value in two arms (also through a range), a range from high to low, a range in a text route, an arm after `else` | `Expected a value that no other arm of this route has (...), Got 2` |
 
 Codes 7, 9, 11 and 25 are no longer used (they were for size limits that
 are gone).

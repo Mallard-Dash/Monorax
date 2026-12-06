@@ -15,6 +15,7 @@ library; all their names start with `mx_`.
 | [`runtime.h`](../../src/runtime/runtime.h) | `MxColl`, the kinds, and every function the generated code calls |
 | [`collections.c`](../../src/runtime/collections.c) | making, copying and freeing collections; array, trail and atlas of nums; the hash table; walking |
 | [`colltext.c`](../../src/runtime/colltext.c) | collections with texts in them; `split` and `join` |
+| [`shape.c`](../../src/runtime/shape.c) | shapes: making, copying, assigning, freeing, comparing, showing; collections of shapes |
 | [`text.c`](../../src/runtime/text.c) | texts: making, joining, comparing, indexing, slicing; building `"${...}"` |
 | [`textfn.c`](../../src/runtime/textfn.c) | the text functions (`upper`, `find`, `replace`, `num(t)` ...) |
 | [`io.c`](../../src/runtime/io.c) | `print` of texts and collections, `scan`, showing decimals |
@@ -91,6 +92,12 @@ parameter is lent the caller's text instead of a copy (see
 Characters are bytes. `t[-1]` counts from the end; a slice's ends are moved
 to the edges of the text, so a slice is never an error.
 
+`mx_route_text(t, values, count, free_t)` is the dispatch of a `route` on
+a text: `values` is a table the compiler writes (`MxRouteText`: the
+characters and the length of each value), and the result is the place
+of the value equal to `t`, or `-1`. It frees `t` when it was made for the
+route.
+
 ## Arrays and trails
 
 An array or trail is `values[0..len)`, an array of 64-bit places. A place
@@ -143,6 +150,36 @@ text:
 
 Collections of nums keep their own functions (`mx_get`, `mx_set` ...), so
 adding texts didn't slow them down.
+
+## Shapes
+
+A shape is an `MxShape`: `kind` (`MX_SHAPE`, in the same place as a
+`MxColl`'s, so `mx_free()` can tell them apart), its `MxShapeInfo` (the
+compiler writes one per shape: its name and an `MxField` per field, with
+the field's kind and start value), then one 64-bit place per field. A
+text, collection or shape field always holds one of the shape's own,
+never NULL, so the generated code can use it like a variable.
+
+- `mx_shape_new(info)` makes one with every field at its start value,
+  `mx_shape_copy()` copies it with everything in it, and freeing frees
+  everything in it.
+- `mx_shape_assign(dst, src)` is `=`: a copy of `src` is moved into `dst`
+  field by field, keeping `dst`'s texts, collections and shapes the same
+  objects (`mx_text_set`, `mx_assign`), so whoever shares one of them
+  still has the right one. Copying first makes `e = e.next` safe.
+- `same_shape()` compares field by field (`==`, and `has` on a collection
+  of shapes); `text_add_shape()` writes `Point(x: 1, y: 2)`.
+
+A collection of shapes is an ordinary `MxColl` whose `shape` points at
+the shapes' `MxShapeInfo` (`mx_shapes_of()` sets it, and makes an array's
+elements). Its elements are shapes of its own, kept as addresses: going
+in they are copied unless temporary, as for texts, but coming out they
+are **not** copied. `mx_place()` gives the address of an element's place,
+which the generated code reads right away, so `t[i].x = 1` changes the
+shape in the trail, and `mx_walk_shape()` gives `repeat` the element
+itself. That is why pulling from a collection of shapes, or giving it a
+new value, while a loop goes through it is a runtime error: it would free
+the loop's shape.
 
 ## Print and scan
 
@@ -214,7 +251,8 @@ since the sanitizer explains crashes better.
 
 `mx_stats` ([`stats.c`](../../src/runtime/stats.c)) counts what a program
 does with its memory: `mx_new` adds one to `made[kind]` and to `alive`
-(keeping the highest in `peak_alive`), `mx_free` adds one to `freed`, and
+(keeping the highest in `peak_alive`; `mx_shape_new` and `mx_shape_copy`
+count `made[MX_SHAPE]`), `mx_free` adds one to `freed`, and
 `reserve` and text growth add one to `grown`. These are a few additions,
 so they stay on in every program. A constructor reads the environment
 variable `MONORAX_STATS_FILE` (and removes it, so programs this one starts

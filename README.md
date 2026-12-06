@@ -42,11 +42,17 @@ statement.
   and `x += e`
 - `if` / `else`, `chase` (while) and `repeat` (counting) loops, with `stop`
   and `skip` (break and continue)
+- `route` (switch) on a number or text, with ranges (`90->100`) and
+  `else`; dense numbers compile to a jump table
 - Text (`text`) with formatted values (`"${n|x}"`) and Python-like text
   functions
 - Collections: `array`, `trail` (a growable list) and `atlas` (a
-  dictionary) of numbers or text (`trail(text)`, `atlas(text: num)`),
-  freed automatically, with `split` and `join` for text
+  dictionary) of numbers, text or shapes (`trail(text)`,
+  `atlas(text: num)`, `trail(Enemy)`), freed automatically, with `split`
+  and `join` for text
+- Shapes (structs): `shape Point { ... }` declares named fields,
+  `Point(x: 1, y: 2)` makes one, fields go as deep as needed
+  (`game.enemies[i].hp`), `=` copies and passing to a cell shares
 - A built-in arrow-key menu: `num pick = menu(["Status", "Exit"])`
 - Console input and output with `scan` and `print`
 - Other files and a standard library through `fetch` (`fetch math`,

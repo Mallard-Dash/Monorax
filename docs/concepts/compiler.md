@@ -164,17 +164,24 @@ The compiler's files share their types and functions through
 | `compiler/parse_stmt.c` | parser | statements, blocks, `if`, declarations, assignments, `repeat` |
 | `compiler/program.c` | parser | reading files and `fetch`, the two passes, registers per cell, `main()` |
 | `compiler/parse_orbit.c` | parser | the top-level blocks: `Orbit` (global variables and latches) and `Args` (command-line options), into the hidden start cell |
+| `compiler/parse_route.c` | parser | the `route` statement: its arms, fixed values and ranges, overlap checks (ERROR 34) |
+| `compiler/parse_shape.c` | parser | shapes: finding and reading them, shape names in types, `Point(x: 1)` (`parse_new`), fields as paths (`parse_postfix`) |
 | `compiler/gen_util.c` | code generator | stack slots and registers, number conversions, runtime calls, building collections |
 | `compiler/gen_math.c` | code generator | operands, conditions (`gen_branch`), division, bitwise operators, `num(64)` and `dec` operators, runtime-error helpers |
 | `compiler/gen_expr.c` | code generator | `gen_expr`, texts (`gen_text`), text functions |
+| `compiler/expr_info.c` | code generator | questions about an expression: what it uses (`mentions`, `scans_into`), whether it reads an orbit variable or calls something (`left_first`) |
+| `compiler/gen_shape.c` | code generator | shapes: where a field is (`path_where`), making one, comparing, the shape tables for the runtime |
 | `compiler/gen_call.c` | code generator | calls to cells and to C functions, the collection built-ins and `menu` |
 | `compiler/gen_loops.c` | code generator | `repeat` loops |
-| `compiler/gen_stmt.c` | code generator | statements, blocks, a cell's start and end, the whole file |
+| `compiler/gen_route.c` | code generator | `route`: a jump table for dense numbers, otherwise a chain of compares; texts through `mx_route_text` |
+| `compiler/gen_stmt.c` | code generator | statements, blocks, a cell's start and end (stack parameters) |
+| `compiler/gen_program.c` | code generator | the whole file: cells, the main wrapper of an orbit, error helpers, texts, orbit/Args/shape data |
 | `compiler/tree.c` | — | the tree printout |
 | `runtime/runtime.h` | runtime | `MxColl` and every `mx_*` function the generated code calls |
 | `runtime/errors.c` | runtime | runtime errors, the crash handler |
 | `runtime/collections.c` | runtime | array, trail and atlas, the hash table |
 | `runtime/colltext.c` | runtime | collections of text, `split`, `join` |
+| `runtime/shape.c` | runtime | shapes: making, copying, assigning, freeing, comparing and showing them; collections of shapes |
 | `runtime/text.c`, `textfn.c` | runtime | texts and building them; the text functions |
 | `runtime/io.c` | runtime | `print`, `scan`, showing decimals |
 | `runtime/menu.c` | runtime | the built-in `menu` |
@@ -208,7 +215,8 @@ A good order to read the compiler in:
    and the two passes.
 4. [`parse_stmt.c`](../../src/compiler/parse_stmt.c) and
    [`parse_expr.c`](../../src/compiler/parse_expr.c): the grammar as code.
-5. [`gen_stmt.c`](../../src/compiler/gen_stmt.c) and
+5. [`gen_program.c`](../../src/compiler/gen_program.c),
+   [`gen_stmt.c`](../../src/compiler/gen_stmt.c) and
    [`gen_expr.c`](../../src/compiler/gen_expr.c): the tree as assembly.
 6. [`runtime.h`](../../src/runtime/runtime.h): what the generated code
    calls.

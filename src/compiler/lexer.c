@@ -239,15 +239,23 @@ int lex_from_line(const char *p, Token *out, int max, int first_line) {
             can_end = strchr(ENDING_SYMBOLS, c) != NULL;
             p++;
 
-        } else if (c == '.' && n > 0 && out[n - 1].type == TOK_NAME &&
+        } else if (c == '.' && n > 0 && (out[n - 1].type == TOK_NAME ||
+                   (out[n - 1].type == TOK_SYMBOL && out[n - 1].start[0] == ']')) &&
                    out[n - 1].start + out[n - 1].len == p &&
                    is_name_start((unsigned char)p[1])) {
-            /* math.abs: a dot right between two names. Whether the first
-             * is a fetched file is up to the parser. */
+            /* math.abs or e.x: a dot right between two names; t[i].x: after
+             * a ]. Whether the first is a fetched file is up to the parser. */
             EMIT(TOK_SYMBOL, p, 1);
             can_end = 0;
             p++;
 
+        } else if (c == '.' && n > 0 && out[n - 1].type == TOK_SYMBOL &&
+                   out[n - 1].start[0] == ')' && out[n - 1].start + 1 == p &&
+                   is_name_start((unsigned char)p[1])) {
+            /* f().x: a field of a value that isn't in a variable */
+            lex_error(8, "a valid character (to use a field, store the shape in "
+                      "a variable first: Point p = f(), then p.x)", p, 1, line);
+            return -1;
         } else if (c == '.' && p[1] == '.') {
             /* A range from Rust, Kotlin or Ruby: 0..3 */
             lex_error(8, "a valid character (write a range with ->, like "

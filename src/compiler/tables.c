@@ -20,16 +20,36 @@
 
 const char *type_name(Type t) {
     /* A few names at a time, so two can go into one message. */
-    static char names[4][40];
+    static char names[4][160];
     static int next = 0;
-    if (BASE(t) == T_ATLAS && (t & TEXT_FLAGS)) {
+    int id = SHAPE_ID(t);
+    char value[80];
+    if (id >= 0) {
+        snprintf(value, sizeof value, "%.*s", shapes[id].name.len, shapes[id].name.start);
+    } else {
+        snprintf(value, sizeof value, "%s", t & TEXT_VALUES ? "text" : "num");
+    }
+    if (BASE(t) == T_SHAPE) {
         char *name = names[next++ % 4];
-        snprintf(name, sizeof names[0], "atlas(%s: %s)",
-                 t & TEXT_KEYS ? "text" : "num", t & TEXT_VALUES ? "text" : "num");
+        snprintf(name, sizeof names[0], "%s", value);
         return name;
     }
-    if ((BASE(t) == T_ARRAY || BASE(t) == T_TRAIL) && (t & TEXT_VALUES)) {
-        return BASE(t) == T_ARRAY ? "array(text)" : "trail(text)";
+    if (BASE(t) == T_ATLAS && (t & ANY_FLAGS)) {
+        char *name = names[next++ % 4];
+        snprintf(name, sizeof names[0], "atlas(%s: %s)",
+                 t & TEXT_KEYS ? "text" : "num", value);
+        return name;
+    }
+    if ((BASE(t) == T_ARRAY || BASE(t) == T_TRAIL) && (t & VALUE_FLAGS)) {
+        char *name = names[next++ % 4];
+        snprintf(name, sizeof names[0], "%s(%s)",
+                 BASE(t) == T_ARRAY ? "array" : "trail", value);
+        return name;
+    }
+    if (BASE(t) == T_LITERAL_LIST && id >= 0) {
+        char *name = names[next++ % 4];
+        snprintf(name, sizeof names[0], "[...] of %ss", value);
+        return name;
     }
     if (BASE(t) == T_LITERAL_LIST && (t & TEXT_VALUES)) {
         return "[...] of texts";
@@ -73,6 +93,9 @@ int is_collection(Type t) {
 /* What one element of a collection (or [...]) is: a text or a num. For
  * an atlas, its values. */
 Type elem_type(Type t) {
+    if (SHAPE_ID(t) >= 0) {
+        return T_SHAPE | (t & SHAPE_MASK);
+    }
     return t & TEXT_VALUES ? T_TEXT : T_NUM;
 }
 
@@ -92,7 +115,7 @@ int is_fresh(int n) {
 /* Values that live on the heap: a variable holds their address, and the
  * block that made them frees them (see owned[]). */
 int is_heap(Type t) {
-    return is_collection(t) || t == T_TEXT;
+    return is_collection(t) || t == T_TEXT || IS_SHAPE(t);
 }
 
 /* The tables below have no fixed size: allocate_tables() makes each one
@@ -141,6 +164,10 @@ Stmt *stmts;
 
 int stmt_count = 0;
 
+RouteItem *route_items;         /* the values of every route's arms */
+
+int route_item_count = 0;
+
 Var *vars;
 
 int var_count = 0;
@@ -181,6 +208,20 @@ char *slot_banned;
 int global_base = 0;
 
 int global_count = 0;
+
+/* vars[] has a third part, from path_base on, for paths (fields, see
+ * monorax.h), with their steps in steps[]. */
+int path_base = 0;
+
+int path_count = 0;
+
+int *steps;
+
+int step_total = 0;
+
+Shape *shapes;
+
+int shape_count = 0;
 
 /* The hidden cell that starts every orbit (in funcs[]), or -1 when the
  * program has no Orbit. */
@@ -226,8 +267,12 @@ void allocate_tables(size_t source_length) {
     parts = table(sizeof(Part));
     funcs = table(sizeof(Function));
     stmts = table(sizeof(Stmt));
+    route_items = table(sizeof(RouteItem));
     global_base = capacity;
-    vars = table_of(2 * (size_t)capacity, sizeof(Var));
+    path_base = 2 * capacity;
+    vars = table_of(3 * (size_t)capacity, sizeof(Var));
+    steps = table_of(6 * (size_t)capacity, sizeof(int));
+    shapes = table(sizeof(Shape));
     nodes = table(sizeof(Expr));
     slot_uses = table_of(2 * (size_t)capacity, sizeof(long long));
     slot_banned = table_of(2 * (size_t)capacity, sizeof(char));

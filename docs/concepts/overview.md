@@ -33,7 +33,7 @@ The language borrows from two families:
   statement.
 
 Its keywords are its own: a function is a `cell`, a while loop is `chase`,
-a list is a `trail`. Words from other languages get a hint when used by
+a switch is a `route`, a list is a `trail`. Words from other languages get a hint when used by
 mistake.
 
 ## Checked before it runs
@@ -96,6 +96,7 @@ What `=` and passing to a cell do depends on the kind of value:
 | a number | copies it | copies it |
 | a text | copies it (a text never changes anyway) | copies it (a cell that only reads it reads the caller's, which works the same and is faster) |
 | a collection | copies all its elements into `b` | **shares** it: the cell works on the caller's collection |
+| a [shape](../reference/language.md#shapes) | copies every field (and the texts, collections and shapes in it) into `b` | **shares** it, like a collection |
 
 Sharing collections is what makes a cell like `add_item(trail(text) cart)`
 useful: changes made in the cell are seen by the caller, as with lists in

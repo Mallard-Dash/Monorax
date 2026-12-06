@@ -6,14 +6,43 @@
 
 #include "monorax.h"
 
+/* The arguments that don't fit in registers go on the stack (System V
+ * x86-64): the first of them at the lowest address, right above the
+ * return address, and %rsp a multiple of 16 at the call. They have
+ * already been worked out and pushed; offsets[k] is where stack argument
+ * k is from %rsp now. They are pushed again in the order the call wants,
+ * last first, with 8 bytes of padding before them when the stack would
+ * be misaligned. Gives how many bytes to drop after the call. */
+static int gen_stack_args(const int *offsets, int count, FILE *out) {
+    int pad = (push_depth + count) % 2;
+    if (pad) {
+        fprintf(out, "    subq $8, %%rsp\n");
+    }
+    for (int j = 0; j < count; j++) {
+        int k = count - 1 - j;
+        fprintf(out, "    pushq %d(%%rsp)\n", offsets[k] + 8 * (pad + j));
+    }
+    push_depth += pad + count;
+    return 8 * (pad + count);
+}
+
+/* Drop what gen_stack_args pushed, once the call is done. */
+static void drop_stack_args(int bytes, FILE *out) {
+    if (bytes > 0) {
+        fprintf(out, "    addq $%d, %%rsp\n", bytes);
+        push_depth -= bytes / 8;
+    }
+}
+
 /* A call to an extern cell: a C function, called the way C calls it (the
  * System V x86-64 convention). Each argument is computed and pushed:
  * a num as a whole number, a dec as its 64 bits, a text as its C string
  * (char *, from mx_text_chars), with the text itself pushed too when it
  * has to be freed after the call. Then the registers are loaded from the
  * stack: whole numbers and strings in %rdi, %rsi, %rdx, %rcx, %r8, %r9 in
- * order, decs in %xmm0 ... %xmm7, and %al says how many %xmm registers
- * are used (printf and other variadic functions need that). */
+ * order, decs in %xmm0 ... %xmm7, the ones that don't fit on the stack,
+ * and %al says how many %xmm registers are used (printf and other
+ * variadic functions need that). */
 static void gen_extern_call(Expr e, FILE *out) {
     Function *f = &funcs[e.value];
     int count = e.right;
@@ -41,17 +70,29 @@ static void gen_extern_call(Expr e, FILE *out) {
         push_depth++;
         slots[i] = pushed++;
     }
+    /* Whole numbers and strings past the 6th, and decs past the 8th, go
+     * on the stack, in the order they are written (gen_stack_args). */
     int ints = 0, decs = 0;
+    int offsets[MAX_PARAMS];
+    int on_stack = 0;
     for (int i = 0; i < count; i++) {
         int offset = 8 * (pushed - 1 - slots[i]);
-        if (f->param_types[i] == T_DEC) {
+        if (f->param_types[i] == T_DEC && decs < 8) {
             fprintf(out, "    movsd %d(%%rsp), %%xmm%d\n", offset, decs++);
-        } else {
+        } else if (f->param_types[i] != T_DEC && ints < ARG_REG_COUNT) {
             fprintf(out, "    movq %d(%%rsp), %%%s\n", offset, ARG_REGS64[ints++]);
+        } else {
+            offsets[on_stack++] = offset;
         }
     }
+    int dropped = 0;
+    int misaligned = 0;
+    if (on_stack > 0) {
+        dropped = gen_stack_args(offsets, on_stack, out);
+    } else {
+        misaligned = push_depth % 2 != 0;
+    }
     fprintf(out, "    movl $%d, %%eax\n", decs);
-    int misaligned = push_depth % 2 != 0;
     if (misaligned) {
         fprintf(out, "    subq $8, %%rsp\n");
     }
@@ -59,6 +100,7 @@ static void gen_extern_call(Expr e, FILE *out) {
     if (misaligned) {
         fprintf(out, "    addq $8, %%rsp\n");
     }
+    drop_stack_args(dropped, out);
 
     /* What C gives back, as Monorax keeps it. */
     if (e.type == T_TEXT) {
@@ -154,7 +196,8 @@ void gen_call(Expr e, FILE *out) {
             }
             /* An orbit text is never lent: the cell may change it while it
              * reads the parameter. It gets a copy, made for this call. */
-            scanned |= nodes[arg].kind == EXPR_VARIABLE && is_global((int)nodes[arg].value);
+            scanned |= nodes[arg].kind == EXPR_VARIABLE &&
+                       (is_global((int)nodes[arg].value) || is_path((int)nodes[arg].value));
             if (scanned) {
                 gen_text_owned(arg, out);   /* a copy, for this call only */
                 lent_temp[i] = 1;
@@ -173,10 +216,14 @@ void gen_call(Expr e, FILE *out) {
         fprintf(out, "    pushq %%rax\n");
         push_depth++;
     }
-    if (any_temp) {
+    /* From the 7th on, the arguments go on the stack (gen_stack_args). */
+    int on_stack = e.right > ARG_REG_COUNT ? e.right - ARG_REG_COUNT : 0;
+    int keep = any_temp || on_stack > 0;
+    if (keep) {
         /* Keep the arguments on the stack, to free the texts made for
-         * the call afterwards: argument i is at 8 * (count - 1 - i). */
-        for (int i = 0; i < e.right; i++) {
+         * the call afterwards, or to push those that go on the stack:
+         * argument i is at 8 * (count - 1 - i). */
+        for (int i = 0; i < e.right && i < ARG_REG_COUNT; i++) {
             fprintf(out, "    movq %d(%%rsp), %%%s\n", 8 * (e.right - 1 - i),
                     ARG_REGS64[i]);
         }
@@ -187,7 +234,17 @@ void gen_call(Expr e, FILE *out) {
         }
     }
 
-    int misaligned = push_depth % 2 != 0;
+    int dropped = 0;
+    int misaligned = 0;
+    if (on_stack > 0) {
+        int offsets[MAX_PARAMS];
+        for (int k = 0; k < on_stack; k++) {
+            offsets[k] = 8 * (on_stack - 1 - k);   /* argument 6 + k */
+        }
+        dropped = gen_stack_args(offsets, on_stack, out);
+    } else {
+        misaligned = push_depth % 2 != 0;
+    }
     if (misaligned) {
         fprintf(out, "    subq $8, %%rsp\n");
     }
@@ -196,6 +253,11 @@ void gen_call(Expr e, FILE *out) {
     fprintf(out, "\n");
     if (misaligned) {
         fprintf(out, "    addq $8, %%rsp\n");
+    }
+    drop_stack_args(dropped, out);
+    if (keep && !any_temp) {
+        fprintf(out, "    addq $%d, %%rsp\n", 8 * e.right);
+        push_depth -= e.right;
     }
     if (any_temp) {
         /* Free them, keeping the result (in %rax, also for a dec) safe. */
@@ -236,7 +298,7 @@ void gen_builtin(Expr e, FILE *out) {
         return;
     }
 
-    if (e.value != B_LEN && (nodes[args[e.left]].type & TEXT_FLAGS)) {
+    if (e.value != B_LEN && (nodes[args[e.left]].type & ANY_FLAGS)) {
         gen_builtin_any(e, out);
         return;
     }

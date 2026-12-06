@@ -1,8 +1,8 @@
-/* gen_stmt.c: code for statements, cells and the whole program.
+/* gen_stmt.c: code for statements and cells.
  *
  * gen_stmt for each kind of statement (loops are in gen_loops.c), freeing
- * at the end of a block, a cell's start and end, and generate(), which
- * writes the whole assembly file. */
+ * at the end of a block, and a cell's start and end (generate_function;
+ * the rest of the file is in gen_program.c). */
 
 #include "monorax.h"
 
@@ -115,6 +115,11 @@ static void gen_stmt(Stmt s, FILE *out) {
         return;
     }
 
+    if (s.kind == STMT_ROUTE) {
+        gen_route(s, out);
+        return;
+    }
+
     if (s.kind == STMT_STOP || s.kind == STMT_SKIP) {
         /* Jumping out of blocks is safe: variables live in the frame, and
          * between statements nothing is left pushed on the stack. The
@@ -129,7 +134,7 @@ static void gen_stmt(Stmt s, FILE *out) {
         return;
     }
 
-    if (s.kind == STMT_SET && (s.type & TEXT_FLAGS)) {
+    if (s.kind == STMT_SET && (s.type & ANY_FLAGS)) {
         /* t[key] = value with texts: mx_set_any(t, key, value, flags,
          * line); flags say which of the two are temporary texts. */
         int key_temp = gen_any(s.end, key_type(s.type), out);
@@ -165,10 +170,7 @@ static void gen_stmt(Stmt s, FILE *out) {
     if (s.kind == STMT_DECLARE && s.value < 0 && s.end < 0) {
         /* num x, text t, trail t ... without a value: 0, "" or []. */
         if (is_heap(var_type)) {
-            fprintf(out, "    movl $%d, %%edi\n", var_type);
-            fprintf(out, "    movl $0, %%esi\n");
-            fprintf(out, "    movl $%d, %%edx\n", s.name.line);
-            gen_runtime_call("mx_new", out);
+            gen_empty(var_type, s.name.line, out);
             fprintf(out, "    movq %%rax, %s\n", where(s.var));
             own(s.var);
         } else if (var_type == T_NUM) {
@@ -185,14 +187,38 @@ static void gen_stmt(Stmt s, FILE *out) {
             /* array a[size]: size zeros. */
             gen_expr(s.end, out);
             fprintf(out, "    movl %%eax, %%esi\n");
-            fprintf(out, "    movl $%d, %%edi\n", var_type);
+            fprintf(out, "    movl $%d, %%edi\n", RUNTIME_KIND(var_type));
             fprintf(out, "    movl $%d, %%edx\n", s.name.line);
             gen_runtime_call("mx_new", out);
+            gen_shapes_of(var_type, out);
         } else {
             gen_new_collection(s.value, var_type, out);
         }
         fprintf(out, "    movq %%rax, %s\n", where(s.var));
         own(s.var);
+        return;
+    }
+    if (s.kind == STMT_DECLARE && IS_SHAPE(var_type)) {
+        /* Enemy e = value: e's own shape (a copy, unless nobody else has
+         * the value). */
+        if (!gen_shape(s.value, out)) {
+            fprintf(out, "    movq %%rax, %%rdi\n");
+            gen_runtime_call("mx_shape_copy", out);
+        }
+        fprintf(out, "    movq %%rax, %s\n", where(s.var));
+        own(s.var);
+        return;
+    }
+    if (s.kind == STMT_ASSIGN && IS_SHAPE(var_type)) {
+        /* e = value: e stays the same shape (others may share it) and gets
+         * a copy of the value's fields. */
+        int temp = gen_shape(s.value, out);
+        fprintf(out, "    pushq %%rax\n");
+        push_depth++;
+        fprintf(out, "    movq %s, %%rdi\n", where(s.var));
+        fprintf(out, "    popq %%rsi\n");
+        push_depth--;
+        gen_runtime_call(temp ? "mx_shape_assign_free" : "mx_shape_assign", out);
         return;
     }
     if (s.kind == STMT_DECLARE && var_type == T_TEXT) {
@@ -245,11 +271,21 @@ static void gen_stmt(Stmt s, FILE *out) {
             } else {
                 gen_new_collection(s.value, type, out);
             }
+        } else if (IS_SHAPE(type)) {
+            Expr e = nodes[s.value];
+            if (e.kind == EXPR_VARIABLE && !e.right) {
+                gen_load_collection(e.value, "rax", out);   /* hand it on */
+                keep = e.value;
+            } else if (!gen_shape(s.value, out)) {
+                fprintf(out, "    movq %%rax, %%rdi\n");     /* someone else's */
+                gen_runtime_call("mx_shape_copy", out);
+            }
         } else if (type == T_TEXT) {
             Expr e = nodes[s.value];
             int lent = e.kind == EXPR_VARIABLE &&
                        ((e.value < funcs[current_func].param_count &&
-                         is_lent(current_func, (int)e.value)) || is_global((int)e.value));
+                         is_lent(current_func, (int)e.value)) || is_global((int)e.value) ||
+                        is_path((int)e.value));
             if (e.kind == EXPR_VARIABLE && !lent) {
                 gen_load_collection(e.value, "rax", out);   /* hand it on */
                 keep = e.value;
@@ -287,6 +323,16 @@ static void gen_stmt(Stmt s, FILE *out) {
 
     if (s.kind == STMT_PRINT && s.value >= 0 && is_collection(nodes[s.value].type)) {
         gen_print_collection(s.value, 10, 0, 0, out);
+        fprintf(out, "    movl $10, %%edi\n");      /* '\n' */
+        fprintf(out, "    call putchar@PLT\n");
+        return;
+    }
+
+    if (s.kind == STMT_PRINT && s.value >= 0 && IS_SHAPE(nodes[s.value].type)) {
+        int free_it = gen_shape(s.value, out);
+        fprintf(out, "    movq %%rax, %%rdi\n");
+        fprintf(out, "    movl $%d, %%esi\n", free_it);
+        gen_runtime_call("mx_print_shape", out);
         fprintf(out, "    movl $10, %%edi\n");      /* '\n' */
         fprintf(out, "    call putchar@PLT\n");
         return;
@@ -355,8 +401,9 @@ static void gen_stmt(Stmt s, FILE *out) {
  * x + e in %eax and storing it. Only when e doesn't use x, so it sees the
  * same x either way. Gives 1 when it wrote the code. */
 static int gen_update_in_place(Stmt s, FILE *out) {
-    if (s.kind != STMT_ASSIGN || s.type != T_NUM || s.bits != 32) {
-        return 0;               /* a num(8) or num(16) must wrap first */
+    if (s.kind != STMT_ASSIGN || s.type != T_NUM || s.bits != 32 || is_path(s.var)) {
+        return 0;               /* a num(8) or num(16) must wrap first; a
+                                 * field's place is found right before use */
     }
     Expr e = nodes[s.value];
     if (e.kind != EXPR_BINARY || e.type != T_NUM || nodes[e.right].type != T_NUM ||
@@ -389,18 +436,38 @@ void gen_block(int first, FILE *out) {
     owned_count = height;
 }
 
+/* Parameter i (the 7th or later) came on the stack: the caller pushed it
+ * above the return address, at 16(%rbp) for the 7th, 24(%rbp) for the
+ * 8th ... (see gen_call). It is copied into its slot like the others. */
+static void gen_stack_param(Function f, int i, FILE *out) {
+    int from = 16 + 8 * (i - ARG_REG_COUNT);
+    if (f.param_types[i] == T_NUM) {
+        /* A num(8) or num(16) parameter keeps only the bits it holds. */
+        const char *load = f.param_bits[i] == 8 ? "movsbl"
+                         : f.param_bits[i] == 16 ? "movswl" : "movl";
+        char where[40];
+        loc(i, where);
+        fprintf(out, "    %s %d(%%rbp), %%eax\n", load, from);
+        fprintf(out, "    movl %%eax, %s\n", where);
+    } else {
+        fprintf(out, "    movq %d(%%rbp), %%rax\n", from);
+        fprintf(out, "    movq %%rax, %d(%%rbp)\n", -8 * (i + 1));
+    }
+}
+
 /* A cell starts by setting up a stack frame: %rbp marks where it begins,
  * and %rsp moves down to make room for the variables. A call leaves %rsp
  * 8 bytes off a multiple of 16 (the return address); pushing %rbp makes
  * up for that, and the frame is rounded up to 16 bytes, so %rsp is a
  * multiple of 16 again, ready for calls.
  *
- * The arguments arrive in registers and are stored in the first variable
- * slots, so from then on a parameter is just a variable.
+ * The arguments arrive in registers (from the 7th on, on the stack) and
+ * are stored in the first variable slots, so from then on a parameter is
+ * just a variable.
  *
  * A `return` computes its value into %eax and leaves. If no `return` is
  * reached, the cell returns 0. */
-static void generate_function(int index, FILE *out) {
+void generate_function(int index, FILE *out) {
     Function f = funcs[index];
     int frame = ((f.frame_vars + f.reg_count) * 8 + 15) / 16 * 16;
 
@@ -419,7 +486,9 @@ static void generate_function(int index, FILE *out) {
         fprintf(out, "    movq %%%s, %d(%%rbp)\n", VAR_REGS64[k], save_slot(k));
     }
     for (int i = 0; i < f.param_count; i++) {
-        if (f.param_types[i] == T_NUM) {
+        if (i >= ARG_REG_COUNT) {
+            gen_stack_param(f, i, out);
+        } else if (f.param_types[i] == T_NUM) {
             /* A num(8) or num(16) parameter keeps only the bits it holds. */
             static const char *REGS8[]  = { "dil", "sil", "dl", "cl", "r8b", "r9b" };
             static const char *REGS16[] = { "di", "si", "dx", "cx", "r8w", "r9w" };
@@ -451,197 +520,9 @@ static void generate_function(int index, FILE *out) {
 
     /* No return was reached: give 0, or an empty collection or text. */
     if (is_heap(f.type)) {
-        fprintf(out, "    movl $%d, %%edi\n", f.type);
-        fprintf(out, "    movl $0, %%esi\n");
-        fprintf(out, "    movl $0, %%edx\n");
-        gen_runtime_call("mx_new", out);
+        gen_empty(f.type, 0, out);
     } else {
         fprintf(out, "    movl $0, %%eax\n");
     }
     gen_return(out);
-}
-
-/* An orbit variable's label, without the (%rip) where() adds. */
-static void put_global_label(int v, FILE *out) {
-    const char *w = where(v);
-    fprintf(out, "%.*s", (int)(strlen(w) - strlen("(%rip)")), w);
-}
-
-/* A program with an Orbit: main starts every orbit (mx_orbits_start,
- * the hidden start cell), runs the program's main cell, frees the orbits'
- * texts and collections (mx_orbits_end), and returns main's exit code.
- * Every orbit variable has 8 bytes in .bss, which start as 0. */
-static void gen_orbits(FILE *out) {
-    fprintf(out, "\n    .globl main\n");
-    fprintf(out, "main:\n");
-    fprintf(out, "    pushq %%rbp\n");
-    fprintf(out, "    movq %%rsp, %%rbp\n");
-    if (args_used) {
-        /* main(argc, argv): keep them for mx_args, which reads the
-         * command line once the defaults are set (see gen_args_data). */
-        fprintf(out, "    pushq %%rdi\n");
-        fprintf(out, "    pushq %%rsi\n");
-        fprintf(out, "    call mx_orbits_start\n");
-        fprintf(out, "    movl -8(%%rbp), %%edi\n");
-        fprintf(out, "    movq -16(%%rbp), %%rsi\n");
-        fprintf(out, "    leaq .Largs(%%rip), %%rdx\n");
-        fprintf(out, "    call mx_args@PLT\n");
-    } else {
-        fprintf(out, "    call mx_orbits_start\n");
-    }
-    fprintf(out, "    call mxc_main\n");
-    fprintf(out, "    pushq %%rax\n");             /* the exit code */
-    fprintf(out, "    subq $8, %%rsp\n");
-    fprintf(out, "    call mx_orbits_end\n");
-    fprintf(out, "    addq $8, %%rsp\n");
-    fprintf(out, "    popq %%rax\n");
-    fprintf(out, "    leave\n");
-    fprintf(out, "    ret\n");
-
-    fprintf(out, "\nmx_orbits_end:\n");
-    fprintf(out, "    pushq %%rbp\n");
-    fprintf(out, "    movq %%rsp, %%rbp\n");
-    for (int v = global_base; v < global_base + global_count; v++) {
-        if (is_heap(vars[v].type)) {
-            fprintf(out, "    movq %s, %%rdi\n", where(v));
-            fprintf(out, "    call mx_free@PLT\n");
-        }
-    }
-    fprintf(out, "    leave\n");
-    fprintf(out, "    ret\n");
-}
-
-/* The program's Args, for mx_args (runtime/args.c: MxArgs and MxOption,
- * which this layout must match): the description, the rest trail, the
- * cell that frees the orbits (so --help and mistakes can end the program
- * cleanly), and one record per option. The texts go in .rodata. */
-static void gen_args_data(FILE *out) {
-    if (!args_used) {
-        return;
-    }
-    fprintf(out, "    .section .rodata\n");
-    fprintf(out, ".Largs_about:\n    .string ");
-    put_asm_string(args_about ? args_about : "", args_about ? (int)strlen(args_about) : 0, out);
-    fprintf(out, "\n.Largs_rest_help:\n    .string ");
-    put_asm_string(args_rest_help ? args_rest_help : "",
-                   args_rest_help ? (int)strlen(args_rest_help) : 0, out);
-    fprintf(out, "\n.Largs_rest_name:\n    .string ");
-    if (args_rest >= 0) {
-        put_asm_string(vars[args_rest].name.start, vars[args_rest].name.len, out);
-    } else {
-        put_asm_string("", 0, out);
-    }
-    fprintf(out, "\n");
-    for (int i = 0; i < option_count; i++) {
-        const char *texts[3] = { options[i].short_name, options[i].long_name, options[i].help };
-        for (int k = 0; k < 3; k++) {
-            fprintf(out, ".Largs_%d_%d:\n    .string ", i, k);
-            put_asm_string(texts[k], (int)strlen(texts[k]), out);
-            fprintf(out, "\n");
-        }
-    }
-    fprintf(out, "    .data\n");
-    fprintf(out, "    .p2align 3\n");
-    fprintf(out, ".Largs:\n");
-    fprintf(out, "    .quad .Largs_about\n");
-    fprintf(out, "    .quad .Largs_rest_name\n");
-    fprintf(out, "    .quad .Largs_rest_help\n");
-    if (args_rest >= 0) {
-        fprintf(out, "    .quad ");
-        put_global_label(args_rest, out);
-        fprintf(out, "\n");
-    } else {
-        fprintf(out, "    .quad 0\n");
-    }
-    fprintf(out, "    .quad mx_orbits_end\n");
-    fprintf(out, "    .long %d\n", option_count);
-    fprintf(out, "    .long 0\n");
-    fprintf(out, "    .quad .Largs_options\n");
-    fprintf(out, ".Largs_options:\n");
-    for (int i = 0; i < option_count; i++) {
-        Var v = vars[options[i].var];
-        /* the kind: 0 flag, 1 num (bits 8 ... 64), 2 dec, 3 text */
-        int kind = v.type == T_DEC ? 2 : v.type == T_TEXT ? 3 : v.bits == 1 ? 0 : 1;
-        fprintf(out, "    .quad .Largs_%d_0\n", i);
-        fprintf(out, "    .quad .Largs_%d_1\n", i);
-        fprintf(out, "    .quad .Largs_%d_2\n", i);
-        fprintf(out, "    .quad ");
-        put_global_label(options[i].var, out);
-        fprintf(out, "\n");
-        fprintf(out, "    .long %d\n", kind);
-        fprintf(out, "    .long %d\n", v.type == T_NUM64 ? 64 : v.bits);
-    }
-}
-
-static void gen_orbit_data(FILE *out) {
-    if (orbit_cell < 0) {
-        return;
-    }
-    gen_args_data(out);
-    fprintf(out, "    .bss\n");
-    fprintf(out, "    .p2align 3\n");
-    for (int v = global_base; v < global_base + global_count; v++) {
-        if (vars[v].folded) {
-            continue;
-        }
-        put_global_label(v, out);
-        fprintf(out, ":\n    .zero 8\n");
-    }
-}
-
-void generate(FILE *out) {
-    fprintf(out, "    .text\n");
-    for (int i = 0; i < func_count; i++) {
-        if (funcs[i].external || (funcs[i].orbit_start && orbit_cell < 0)) {
-            continue;                   /* a C function: linked in; or an
-                                         * orbit with nothing to start */
-        }
-        if (i > 0) {
-            fprintf(out, "\n");
-        }
-        current_func = i;
-        generate_function(i, out);
-    }
-    if (orbit_cell >= 0) {
-        gen_orbits(out);
-    }
-
-    if (uses_div_check) {
-        gen_error_helper("mx_div_zero", out);
-    }
-    if (uses_shift_check) {
-        gen_error_helper("mx_shift_negative", out);
-    }
-
-    /* The plain pieces of every "...", in the read-only data section. */
-    if (uses_print || uses_print64 || part_count > 0 || uses_div_check ||
-        uses_shift_check) {
-        fprintf(out, "    .section .rodata\n");
-    }
-    if (uses_div_check) {
-        fprintf(out, ".Lmx_div_zero_message:\n");
-        fprintf(out, "    .string \"[RUNTIME ERROR - division by zero on ln %%d]\\n\"\n");
-    }
-    if (uses_shift_check) {
-        fprintf(out, ".Lmx_shift_negative_message:\n");
-        fprintf(out, "    .string \"[RUNTIME ERROR - shift by a negative number on ln %%d]\\n\"\n");
-    }
-    if (uses_print) {
-        fprintf(out, ".Lprint_format:\n");
-        fprintf(out, "    .string \"%%d\\n\"\n");
-    }
-    if (uses_print64) {
-        fprintf(out, ".Lprint_format64:\n");
-        fprintf(out, "    .string \"%%lld\\n\"\n");
-    }
-    for (int i = 0; i < part_count; i++) {
-        if (parts[i].kind == PART_TEXT) {
-            fprintf(out, ".Ltext_%d:\n    .string ", i);
-            put_asm_string(parts[i].text, parts[i].len, out);
-            fprintf(out, "\n");
-        }
-    }
-    gen_orbit_data(out);
-    /* Tell the linker this program doesn't need an executable stack. */
-    fprintf(out, "    .section .note.GNU-stack,\"\",@progbits\n");
 }

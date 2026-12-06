@@ -7,6 +7,9 @@
 #include "monorax.h"
 
 static int parse_unary(void);
+static int parse_index(Token name, int var);
+static int parse_element_of(int n);
+static int parse_name(void);
 
 /* ---------- expressions ----------
  *
@@ -217,7 +220,31 @@ int is_bitwise(Token op) {
     return 0;
 }
 
+/* Two shapes can only be compared with == and != (every field the same).
+ * Anything else with a shape is an error. */
+static int new_shape_binary(Token op, int left, int right) {
+    int shape = IS_SHAPE(nodes[left].type) ? left : right;
+    int other = shape == left ? right : left;
+    char expected[200];
+    if (!is_text(op, "==") && !is_text(op, "!=")) {
+        snprintf(expected, sizeof expected, "== or != with a shape (a %s can only "
+                 "be compared; use its fields for math, like p.x + 1)",
+                 type_name(nodes[shape].type));
+        fail(28, expected, op);
+    }
+    if (nodes[other].type != nodes[shape].type) {
+        snprintf(expected, sizeof expected, "a %s on both sides of %.*s",
+                 type_name(nodes[shape].type), op.len, op.start);
+        fail(28, expected, nodes[other].op);
+    }
+    Expr e = { EXPR_BINARY, 0, op, left, right, T_NUM, 0 };
+    return new_node(e);
+}
+
 int new_binary(Token op, int left, int right) {
+    if (IS_SHAPE(nodes[left].type) || IS_SHAPE(nodes[right].type)) {
+        return new_shape_binary(op, left, right);
+    }
     if (nodes[left].type == T_TEXT || nodes[right].type == T_TEXT) {
         return new_text_binary(op, left, right);
     }
@@ -349,42 +376,76 @@ static int parse_primary(void) {
     if (peek().type == TOK_KEYWORD && is_text(peek(), "rev")) {
         return parse_rev();
     }
+    int length;
+    if (shape_type_at(&length) >= 0 && peek_at(length).type == TOK_SYMBOL &&
+        is_text(peek_at(length), "(")) {
+        return parse_new();             /* Enemy(x: 1, y: 2) */
+    }
     if (peek().type == TOK_NAME && peek_at(1).type == TOK_SYMBOL &&
         is_text(peek_at(1), "[")) {
         /* t[i]: one element */
         Token name = advance();
         int var = collection_or_text_var(name);
-        advance();
-        if (vars[var].type == T_TEXT) {
-            return parse_text_index(name, var);
+        if (SHAPE_ID(vars[var].type) >= 0) {
+            /* t[i] of shapes: the element itself, like a variable */
+            Expr e = { EXPR_VARIABLE, var, name, 0, 1, vars[var].type, 0 };
+            return parse_element_of(parse_postfix(new_node(e)));
         }
-        if (peek().type == TOK_SYMBOL && is_text(peek(), ":")) {
-            fail(28, "an index (slices like [1:3] are only for text, for now)", peek());
-        }
-        int index = parse_expr();
-        if (peek().type == TOK_SYMBOL && is_text(peek(), ":")) {
-            fail(28, "] (slices like [1:3] are only for text, for now)", peek());
-        }
-        /* A position, or an atlas's key: a num, or a text for
-         * atlas(text: ...). The element is a num or a text. */
-        Type type = vars[var].type;
-        if (key_type(type) == T_TEXT) {
-            need_fit(T_TEXT, index);
-        } else {
-            need_num(index);
-        }
-        expect_symbol("]");
-        /* value: the collection's type, for the code (vars[] is reused
-         * by later variables by then); 0 marks t[i] of a text. */
-        Expr e = { EXPR_INDEX, type, name, var, index, elem_type(type), 0 };
-        return new_node(e);
+        return parse_index(name, var);
     }
     if (is_call_start()) {
         return parse_call();
     }
+    return parse_name();
+}
+
+/* After t[ : an element of a collection of nums or texts, or a character
+ * of a text (or a part, t[a:b]). var may be a field (e.path[0]). */
+static int parse_index(Token name, int var) {
+    advance();
+    if (vars[var].type == T_TEXT) {
+        return parse_text_index(name, var);
+    }
+    if (peek().type == TOK_SYMBOL && is_text(peek(), ":")) {
+        fail(28, "an index (slices like [1:3] are only for text, for now)", peek());
+    }
+    int index = parse_expr();
+    if (peek().type == TOK_SYMBOL && is_text(peek(), ":")) {
+        fail(28, "] (slices like [1:3] are only for text, for now)", peek());
+    }
+    /* A position, or an atlas's key: a num, or a text for
+     * atlas(text: ...). The element is a num or a text. */
+    Type type = vars[var].type;
+    if (key_type(type) == T_TEXT) {
+        need_fit(T_TEXT, index);
+    } else {
+        need_num(index);
+    }
+    expect_symbol("]");
+    /* value: the collection's type, for the code (vars[] is reused
+     * by later variables by then); 0 marks t[i] of a text. */
+    Expr e = { EXPR_INDEX, type, name, var, index, elem_type(type), 0 };
+    return new_node(e);
+}
+
+/* A field ending in a collection or text, then [: e.path[0], e.name[1:]. */
+static int parse_element_of(int n) {
+    Expr e = nodes[n];
+    if (e.kind == EXPR_VARIABLE && peek().type == TOK_SYMBOL && is_text(peek(), "[") &&
+        (is_collection(e.type) || e.type == T_TEXT)) {
+        return parse_index(e.op, (int)e.value);
+    }
+    return n;
+}
+
+/* A variable (with its fields: e.x), a fetched file's orbit variable
+ * (math.PI), or a value in ( ). */
+static int parse_name(void) {
     int var = -1;
     Token name = peek();
-    if (peek().type == TOK_NAME && peek_at(1).type == TOK_SYMBOL &&
+    int field_next = peek().type == TOK_NAME && find_var(name) >= 0 &&
+                     IS_SHAPE(vars[find_var(name)].type);
+    if (!field_next && peek().type == TOK_NAME && peek_at(1).type == TOK_SYMBOL &&
         is_text(peek_at(1), ".")) {
         /* math.PI: a variable or latch of a fetched file's Orbit (read
          * only here). t.len has no meaning: a variable has no methods. */
@@ -435,7 +496,7 @@ static int parse_primary(void) {
          * borrowed parameter, a cell never frees it or hands it on. */
         int borrowed = vars[var].borrowed || is_global(var);
         Expr e = { EXPR_VARIABLE, var, name, 0, borrowed, vars[var].type, 0 };
-        return new_node(e);
+        return parse_element_of(parse_postfix(new_node(e)));
     }
     if (peek().type == TOK_SYMBOL && is_text(peek(), "(")) {
         advance();

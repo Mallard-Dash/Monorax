@@ -59,9 +59,12 @@ static void read_header(void) {
     /* Only the program's own main is where it starts. A fetched file may
      * have a cell called main too; it is an ordinary cell there. */
     int is_main = is_text(f.name, "main") && current_module == 0;
-    if (f.external && is_collection(f.type)) {
+    if (f.external && (is_collection(f.type) || IS_SHAPE(f.type))) {
         fail(28, "num, flag, dec or text for an extern cell (C has no "
-             "collections)", type_at);
+             "collections or shapes)", type_at);
+    }
+    if (find_shape(current_module, f.name) >= 0) {
+        fail(17, "a new cell name (a shape is called that)", f.name);
     }
     if (f.external && is_main) {
         fail(17, "a new cell name (main is where the program starts)", f.name);
@@ -78,14 +81,14 @@ static void read_header(void) {
                 fail(19, "no parameters for main", peek());
             }
             if (f.param_count == MAX_PARAMS) {
-                fail(18, "at most 6 parameters", peek());
+                fail(18, "at most 32 parameters", peek());
             }
             int bits;
             Token param_at = peek();
             Type type = parse_type(&bits);
-            if (f.external && is_collection(type)) {
+            if (f.external && (is_collection(type) || IS_SHAPE(type))) {
                 fail(28, "num, flag, dec or text for an extern cell's "
-                     "parameter (C has no collections)", param_at);
+                     "parameter (C has no collections or shapes)", param_at);
             }
             Token name = expect_type(TOK_NAME, "a name");
             for (int i = 0; i < f.param_count; i++) {
@@ -173,7 +176,7 @@ static void parse_function(int index) {
                  "variable with this name)", f->params[i]);
         }
         add_var(f->params[i], f->param_types[i],
-                is_collection(f->param_types[i]));
+                is_collection(f->param_types[i]) || IS_SHAPE(f->param_types[i]));
         if (f->param_bits[i]) {
             vars[i].bits = f->param_bits[i];
         }
@@ -194,6 +197,8 @@ static void parse_function(int index) {
  * second parses the bodies. That way a call can be checked as soon as it
  * is parsed, even when the cell it calls is defined further down. */
 static void parse_program(void) {
+    find_shapes();
+    parse_shapes();
     for (int m = 0; m < module_count; m++) {
         use_module(m);
         pos = modules[m].start;
@@ -212,6 +217,11 @@ static void parse_program(void) {
                 skip_newlines();
                 continue;
             }
+            if (is_keyword(peek(), "shape")) {
+                skip_shape();           /* read by find_shapes */
+                skip_newlines();
+                continue;
+            }
             if (peek().type == TOK_NAME && peek().len == 4 &&
                 strncasecmp(peek().start, "args", 4) == 0) {
                 fail(27, "Args (the block of command-line options is written "
@@ -227,7 +237,7 @@ static void parse_program(void) {
                      "goes in the file's Orbit { ... })", peek());
             }
             if (!is_keyword(peek(), "cell") && !is_keyword(peek(), "extern")) {
-                fail(5, "cell, Orbit, Args or end of file", peek());
+                fail(5, "cell, shape, Orbit, Args or end of file", peek());
             }
             read_header();
             skip_newlines();

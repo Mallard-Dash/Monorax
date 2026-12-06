@@ -18,8 +18,17 @@ static void print_expr(int n, int depth) {
     } else if (e.kind == EXPR_CONVERT) {
         printf("Convert to %s\n", type_name(e.type));
         print_expr(e.left, depth + 1);
+    } else if (e.kind == EXPR_VARIABLE && is_path((int)e.value)) {
+        printf("Field %.*s\n", e.op.len, e.op.start);
     } else if (e.kind == EXPR_VARIABLE) {
         printf("Variable %.*s\n", e.op.len, e.op.start);
+    } else if (e.kind == EXPR_NEW) {
+        printf("New %.*s\n", e.op.len, e.op.start);
+        for (int i = 0; i < e.right; i++) {
+            Field f = shapes[SHAPE_ID(e.type)].fields[args[e.left + 2 * i]];
+            printf("%*s%.*s:\n", (depth + 1) * 2, "", f.name.len, f.name.start);
+            print_expr(args[e.left + 2 * i + 1], depth + 2);
+        }
     } else if (e.kind == EXPR_CALL) {
         printf("Call %.*s\n", e.op.len, e.op.start);
         for (int i = 0; i < e.right; i++) {
@@ -111,6 +120,8 @@ static void print_stmt(Stmt s, int depth) {
     case STMT_SKIP:    printf("Skip\n");   break;
     case STMT_SET:     printf("Set %.*s\n", s.name.len, s.name.start); break;
     case STMT_EACH:    printf("Repeat %.*s in\n", s.name.len, s.name.start); break;
+    case STMT_ROUTE:   printf("Route\n");  break;
+    case STMT_ARM:     printf("Arm\n");    break;
     }
     if (s.kind == STMT_SET) {
         printf("%*sIndex\n", (depth + 1) * 2, "");
@@ -123,6 +134,30 @@ static void print_stmt(Stmt s, int depth) {
         print_expr(s.value, depth + 1);
         printf("%*sDo\n", (depth + 1) * 2, "");
         print_block(s.body, depth + 2);
+        return;
+    }
+    if (s.kind == STMT_ROUTE) {
+        print_expr(s.value, depth + 1);
+        int item = s.end;
+        for (int arm = s.body; arm >= 0; arm = stmts[arm].next) {
+            printf("%*sWhen\n", (depth + 1) * 2, "");
+            for (; item < s.end + s.by && route_items[item].arm == stmts[arm].var; item++) {
+                RouteItem r = route_items[item];
+                if (s.type == T_TEXT) {
+                    print_expr(r.node, depth + 2);
+                } else if (r.lo == r.hi) {
+                    printf("%*s%lld\n", (depth + 2) * 2, "", r.lo);
+                } else {
+                    printf("%*s%lld->%lld\n", (depth + 2) * 2, "", r.lo, r.hi);
+                }
+            }
+            printf("%*sDo\n", (depth + 1) * 2, "");
+            print_block(stmts[arm].body, depth + 2);
+        }
+        if (s.else_body >= 0) {
+            printf("%*sElse\n", (depth + 1) * 2, "");
+            print_block(s.else_body, depth + 2);
+        }
         return;
     }
     if (s.kind == STMT_DECLARE && s.end >= 0) {

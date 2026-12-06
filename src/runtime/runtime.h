@@ -3,7 +3,7 @@
  *
  * The compiler turns a .mx file into assembly; `monorax` links it with the
  * files in src/runtime/ (built into build/runtime.o): errors.c,
- * collections.c, colltext.c, menu.c, text.c, textfn.c, io.c and stats.c. It holds the collections (array, trail, atlas) and text:
+ * collections.c, colltext.c, shape.c, menu.c, text.c, textfn.c, io.c and stats.c. It holds the collections (array, trail, atlas) and text:
  * making them, growing them, finding keys, joining and cutting text,
  * printing, reading input with scan, and the runtime errors that go with
  * them. The generated code calls these functions with the normal
@@ -44,13 +44,54 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
-/* The same numbers as the compiler's T_ARRAY ... T_TEXT. */
-enum { MX_ARRAY = 1, MX_TRAIL = 2, MX_ATLAS = 3, MX_TEXT = 4 };
+/* The same numbers as the compiler's T_ARRAY ... T_TEXT and T_SHAPE. */
+enum { MX_ARRAY = 1, MX_TRAIL = 2, MX_ATLAS = 3, MX_TEXT = 4, MX_SHAPE = 10 };
 
 /* Added to a kind: the elements (an atlas's values) are texts, and an
  * atlas's keys are texts. The same numbers as the compiler's TEXT_VALUES
  * and TEXT_KEYS. */
 enum { MX_TEXT_VALUES = 0x100, MX_TEXT_KEYS = 0x200, MX_KIND_MASK = 0xff };
+
+/* A shape (shape.c): a value with named fields. The compiler writes a
+ * MxShapeInfo for every shape of the program (gen_shape_data in
+ * gen_shape.c), so this layout must stay as it is there. Each field is
+ * kept in a 64-bit place: a num (sign-extended), a num(64), a dec's 64
+ * bits, or the address of a text, collection or shape of the shape's own
+ * (never NULL). */
+typedef struct MxShapeInfo MxShapeInfo;
+
+enum { MX_FIELD_NUM, MX_FIELD_NUM64, MX_FIELD_DEC, MX_FIELD_TEXT,
+       MX_FIELD_COLL, MX_FIELD_SHAPE };
+
+typedef struct {
+    const char *name;
+    int kind;                   /* MX_FIELD_NUM ...                      */
+    int bits;                   /* a num: 1 (flag), 8, 16 or 32          */
+    int coll_kind;              /* a collection: its kind for mx_new     */
+    int unused;
+    const MxShapeInfo *shape;   /* a shape: its info; a collection of
+                                 * shapes: theirs; else NULL             */
+    long long start;            /* a number: its start value (a dec's
+                                 * bits); a text: its characters or NULL */
+    int start_len;              /* a text: how many characters           */
+    int unused2;
+} MxField;
+
+struct MxShapeInfo {
+    const char *name;
+    int count;
+    int unused;
+    const MxField *fields;
+};
+
+/* The same first field (kind) as a MxColl, so mx_free can tell them apart.
+ * The generated code reads field k at offset 16 + 8 * k. */
+typedef struct {
+    int kind;                   /* MX_SHAPE */
+    int unused;
+    const MxShapeInfo *info;
+    long long f[];
+} MxShape;
 
 /* An atlas never removes a key's place right away: pull marks it dead,
  * so the places of the other keys stay where they are (a repeat loop
@@ -75,6 +116,9 @@ typedef struct {
     int slot_fill;      /* slots that aren't 0                          */
     int walking;        /* repeat loops going through it right now      */
     char *chars;        /* text only: the characters, then a '\0'       */
+    const MxShapeInfo *shape;   /* array, trail, atlas: the elements (an
+                                 * atlas's values) are shapes of this kind,
+                                 * kept as their addresses; else NULL    */
 } MxColl;
 
 /* An atlas holds at most this many keys, so its hash table (four slots
@@ -113,6 +157,22 @@ int mx_walk_any(MxColl *c, int *pos, MxColl *item, int reversed);
 MxColl *mx_text_split(MxColl *t, MxColl *sep, int flags, int line);
 MxColl *mx_text_joined(MxColl *list, MxColl *sep, int flags, int line);
 
+/* shape.c */
+MxShape *mx_shape_new(const MxShapeInfo *info);
+MxShape *mx_shape_copy(MxShape *s);
+void mx_shape_assign(MxShape *dst, MxShape *src);
+void mx_shape_assign_free(MxShape *dst, MxShape *src);
+void mx_shape_put(MxShape *s, int k, long long value, int temp);
+int mx_shape_equal(MxShape *a, MxShape *b, int flags);
+void mx_print_shape(MxShape *s, int free_s);
+void mx_text_add_shape(MxColl *t, MxShape *s, int free_s);
+MxColl *mx_shapes_of(MxColl *c, const MxShapeInfo *info);
+long long *mx_place(MxColl *c, long long key, int free_key, int line);
+int mx_walk_shape(MxColl *c, int *pos, MxShape **item, int reversed);
+void shape_free(MxShape *s);
+int same_shape(MxShape *a, MxShape *b);
+void text_add_shape(MxColl *t, MxShape *s);
+
 /* menu.c */
 int mx_menu(MxColl *options, int free_options, int line);
 
@@ -131,6 +191,14 @@ void mx_text_append(MxColl *t, MxColl *more, int free_more);
 MxColl *mx_text_join(MxColl *a, MxColl *b, int free_a, int free_b);
 MxColl *mx_text_repeat(MxColl *t, int count, int free_t);
 int mx_text_compare(MxColl *a, MxColl *b, int free_a, int free_b);
+
+/* route on a text: the values of its arms, as the compiler writes them
+ * (gen_route.c), and where t is among them, or -1. */
+typedef struct {
+    const char *chars;
+    long long len;
+} MxRouteText;
+int mx_route_text(MxColl *t, const MxRouteText *values, int count, int free_t);
 int mx_text_len(MxColl *t, int free_t);
 int mx_text_has(MxColl *t, MxColl *part, int free_t, int free_part);
 MxColl *mx_text_at(MxColl *t, int i, int line, int free_t);
@@ -205,7 +273,7 @@ int parse_int(const char *s, long long len, int bits, long long *out);
 int parse_dec(const char *s, long long len, double *out);
 
 /* args.c: a program's command-line options (its Args { ... } block). The
- * compiler writes these tables (gen_args_data in gen_stmt.c), so their
+ * compiler writes these tables (gen_args_data in gen_program.c), so their
  * layout must stay as it is here. */
 typedef struct {
     const char *short_name;     /* "l" for -l, or ""                     */
@@ -232,7 +300,7 @@ int text_index(MxColl *t, MxColl *part, int from);
 
 /* stats.c: what the program did, for monorax --stats (see stats.c). */
 typedef struct {
-    long long made[MX_TEXT + 1];    /* by kind: [MX_ARRAY] ... [MX_TEXT]  */
+    long long made[MX_SHAPE + 1];   /* by kind: [MX_ARRAY] ... [MX_SHAPE] */
     long long freed;
     long long alive;                /* made and not freed yet             */
     long long peak_alive;           /* the most alive at one time         */

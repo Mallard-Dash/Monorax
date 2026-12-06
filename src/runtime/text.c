@@ -121,7 +121,11 @@ void text_add_collection(MxColl *t, MxColl *c, int reversed, int base,
             text_add_element(t, c->keys[at], c->text_keys, base, width, zero_pad);
             text_append(t, ": ", 2);
         }
-        text_add_element(t, c->values[at], c->text_values, base, width, zero_pad);
+        if (c->shape) {
+            text_add_shape(t, (MxShape *)c->values[at]);
+        } else {
+            text_add_element(t, c->values[at], c->text_values, base, width, zero_pad);
+        }
     }
     text_append(t, "]", 1);
 }
@@ -252,6 +256,22 @@ int mx_text_compare(MxColl *a, MxColl *b, int free_a, int free_b) {
     drop(a, free_a);
     drop(b, free_b);
     return (result > 0) - (result < 0);
+}
+
+/* route t { "a" { } "b", "c" { } }: which of the route's values t is
+ * (0, 1 ...), or -1 for none. The compiler then jumps to that value's
+ * arm. A text made for the route is freed here. */
+int mx_route_text(MxColl *t, const MxRouteText *values, int count, int free_t) {
+    int found = -1;
+    for (int i = 0; i < count; i++) {
+        if (values[i].len == t->len &&
+            (t->len == 0 || memcmp(values[i].chars, t->chars, (size_t)t->len) == 0)) {
+            found = i;
+            break;
+        }
+    }
+    drop(t, free_t);
+    return found;
 }
 
 int mx_text_len(MxColl *t, int free_t) {

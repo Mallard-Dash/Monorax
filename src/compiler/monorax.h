@@ -27,7 +27,7 @@
  * [] any of the three. */
 typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
                T_LITERAL_LIST, T_LITERAL_PAIRS, T_LITERAL_EMPTY,
-               T_NUM64, T_DEC } Type;
+               T_NUM64, T_DEC, T_SHAPE } Type;
 
 /* What a collection holds is added to its Type: TEXT_VALUES for a
  * trail(text) or array(text) (an atlas: text values), TEXT_KEYS for an
@@ -39,6 +39,19 @@ typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
 #define TEXT_KEYS   0x200
 #define TEXT_FLAGS  (TEXT_VALUES | TEXT_KEYS)
 #define BASE(t)     ((Type)((t) & 0xff))
+
+/* Shapes. A shape's type is T_SHAPE with the shape's number (its index in
+ * shapes[]) added as SHAPE_BITS; a collection of shapes has the same bits
+ * added (trail(Enemy) is T_TRAIL | SHAPE_BITS(enemy)), the way
+ * TEXT_VALUES says it holds texts. SHAPE_ID gives the number back, or -1.
+ * The runtime never sees these bits (they are cut off before mx_new). */
+#define SHAPE_BITS(id)  ((Type)(((id) + 1) << 12))
+#define SHAPE_ID(t)     ((int)(((unsigned)(t) >> 12) & 0xfff) - 1)
+#define SHAPE_MASK      0xfff000
+#define VALUE_FLAGS     (TEXT_VALUES | SHAPE_MASK)   /* not just nums    */
+#define ANY_FLAGS       (TEXT_FLAGS | SHAPE_MASK)
+#define IS_SHAPE(t)     (BASE(t) == T_SHAPE)
+#define RUNTIME_KIND(t) ((int)(t) & 0xfff)           /* for mx_new       */
 
 /* The tree
  *
@@ -55,8 +68,12 @@ typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
 typedef enum { EXPR_NUMBER, EXPR_VARIABLE, EXPR_UNARY, EXPR_BINARY,
                EXPR_CALL, EXPR_LIST, EXPR_INDEX, EXPR_REV, EXPR_BUILTIN,
                EXPR_TEXT, EXPR_SLICE, EXPR_SCAN, EXPR_TEXTFN,
-               EXPR_CONVERT     /* num(d) or dec(n): left = the value,
+               EXPR_CONVERT,    /* num(d) or dec(n): left = the value,
                                  * type = what it becomes               */
+               EXPR_NEW         /* Enemy(x: 1, y: 2): value = a hidden
+                                 * slot that holds it while it is made,
+                                 * left = its first (field, value) pair
+                                 * in args[], right = how many pairs    */
              } ExprKind;
 
 /*   EXPR_TEXTFN   upper(t), find(t, part), num(t) ...: value = which one
@@ -128,8 +145,16 @@ typedef enum { STMT_RETURN, STMT_DECLARE, STMT_ASSIGN,
                STMT_IF, STMT_CHASE, STMT_PRINT, STMT_CALL,
                STMT_REPEAT, STMT_STOP, STMT_SKIP,
                STMT_SET,        /* t[i] = value: var = t, end = i       */
-               STMT_EACH        /* repeat x in t: value = t or rev[t],
+               STMT_EACH,       /* repeat x in t: value = t or rev[t],
                                  * var = x, hidden = the position       */
+               STMT_ROUTE,      /* route x { ... }: value = x, body =
+                                 * the first STMT_ARM, else_body = the
+                                 * else block or -1, end = its first
+                                 * value in route_items[], by = how many,
+                                 * type / bits = x's                    */
+               STMT_ARM         /* one arm of a route (only reached
+                                 * through it): body = its block, next =
+                                 * the next arm, var = its number       */
              } StmtKind;
 
 typedef struct {
@@ -156,6 +181,15 @@ typedef struct {
     int latch;          /* STMT_DECLARE: 1 for a latch                   */
 } Stmt;
 
+/* One value of a route arm: a number or a range lo->hi (lo == hi for a
+ * single number), or a text (node = its "..."). */
+typedef struct {
+    long long lo, hi;   /* a num route: the values it matches           */
+    int node;           /* the value's node (a text route: its "...")    */
+    int arm;            /* the arm it starts: 0, 1 ... in the order written */
+    Token at;           /* where it is written, for errors               */
+} RouteItem;
+
 /* print("total: ${n|x}") is split into parts: plain text ("total: ") and
  * values (n, shown in hex). Each print's parts sit next to each other in
  * parts[]. */
@@ -179,7 +213,9 @@ typedef struct {
 
 /* A cell. Its parameters are its first variables, so parameter i lives
  * in the same stack slot as variable i. */
-#define MAX_PARAMS 6    /* the arguments travel in 6 registers, see gen_call */
+#define MAX_PARAMS 32   /* the first 6 arguments travel in registers, the
+                         * rest on the stack (see gen_call)             */
+#define ARG_REG_COUNT 6 /* %rdi %rsi %rdx %rcx %r8 %r9                  */
 
 typedef struct {
     Token name;
@@ -197,8 +233,8 @@ typedef struct {
     int regs[5];        /* the variables kept in registers: regs[k] is
                          * the slot in register k (see choose_registers) */
     int reg_count;
-    int changed_params; /* bit i: parameter i gets a new value (= or
-                         * scan) in the body. A text parameter that
+    unsigned changed_params;    /* bit i: parameter i gets a new value
+                         * (= or scan) in the body. A text parameter that
                          * doesn't is lent by the caller (see is_lent). */
     int orbit_start;    /* the hidden cell that gives every orbit
                          * variable its start value (see parse_orbits)  */
@@ -242,7 +278,49 @@ typedef struct {
     int start;          /* a latch: the node of its value, or -1         */
     int folded;         /* an orbit latch whose every use is its number:
                          * it needs no storage and no start code         */
+    int root;           /* a field (a path, see below): the variable it
+                         * starts from                                   */
+    int step;           /* ... where its steps start in steps[]          */
+    int step_count;     /* ... and how many                              */
 } Var;
+
+/* Fields: e.x, e.pos.x, t[i].x, game.enemies[i].hp. Each one the parser
+ * meets becomes a path: a variable of its own (from path_base on in
+ * vars[], never reused), with no slot. It starts at a variable (root) and
+ * goes through steps: a field of a shape, or an element of a collection of
+ * shapes. The code finds its place when it is used (where() in
+ * gen_util.c), so a path works wherever a variable does: x = ..., x += 1,
+ * scan(x), push(x, ...), repeat over x, passing x to a cell.
+ *
+ * A step is three ints in steps[]: the field's number (or -1 for an
+ * element), the key's node (an element), and the type the step starts
+ * from (a shape, or the collection). */
+extern int path_base;
+extern int path_count;
+extern int *steps;
+extern int step_total;
+int is_path(int v);
+int root_of(int v);
+
+/* A shape: shape Enemy { num x ... } at the top of a file. */
+typedef struct {
+    Token name;
+    Type type;
+    int bits;           /* a num: 1, 8, 16, 32 or 64                    */
+    int start;          /* its start value's node, or -1                */
+} Field;
+
+typedef struct {
+    Token name;
+    int module;         /* the file it is in                             */
+    int pos;            /* where its "shape" is in the file's tokens     */
+    Field *fields;
+    int count;
+    int state;          /* 0 not read, 1 being read, 2 read              */
+} Shape;
+
+extern Shape *shapes;
+extern int shape_count;
 
 /* Orbit variables (a file's Orbit { ... }, its global variables and
  * latches) live in vars[] too, from global_base on, so vars[v].type and
@@ -319,6 +397,8 @@ extern Token *tokens;
 extern int pos;
 extern Stmt *stmts;
 extern int stmt_count;
+extern RouteItem *route_items;
+extern int route_item_count;
 extern Var *vars;
 extern int var_count;
 extern int max_vars;
@@ -349,8 +429,8 @@ extern int uses_print;
 extern int uses_print64;
 extern int push_depth;
 extern int loop_count;
-extern const char *ARG_REGS64[MAX_PARAMS];
-extern const char *ARG_REGS32[MAX_PARAMS];
+extern const char *ARG_REGS64[ARG_REG_COUNT];
+extern const char *ARG_REGS32[ARG_REG_COUNT];
 extern int uses_div_check;
 extern int uses_shift_check;
 extern const char *VAR_REGS64[MAX_REGS];
@@ -431,6 +511,12 @@ int parse_text_index(Token name, int var);
 int parse_text_value(void);
 int value_bits(int n);
 
+/* parse_route.c */
+int parse_route(void);
+
+/* gen_route.c */
+void gen_route(Stmt s, FILE *out);
+
 /* parse_stmt.c */
 int is_keyword(Token t, const char *text);
 void expect_open_brace(void);
@@ -442,6 +528,27 @@ int new_stmt(StmtKind kind);
 int same_name(Token a, Token b);
 int find_func(int module, Token name);
 void use_module(int m);
+
+/* parse_shape.c */
+void find_shapes(void);
+void parse_shapes(void);
+int shape_type_at(int *length);
+int find_shape(int module, Token name);
+int field_of(int id, Token name);
+int parse_new(void);
+int parse_postfix(int n);
+int fresh_shape(int n);
+void skip_shape(void);
+
+/* gen_shape.c */
+extern FILE *gen_out;
+void path_where(int v, char *buf, size_t size);
+void gen_new_shape(Expr e, FILE *out);
+void gen_empty(Type type, int line, FILE *out);
+int gen_shape(int n, FILE *out);
+void gen_shapes_of(Type type, FILE *out);
+void gen_shape_compare(Expr e, FILE *out);
+void gen_shape_data(FILE *out);
 
 /* parse_orbit.c */
 void skip_orbit(void);
@@ -489,6 +596,8 @@ void gen_builtin(Expr e, FILE *out);
 int gen_text(int n, FILE *out);
 void gen_text_owned(int n, FILE *out);
 void gen_expr(int n, FILE *out);
+
+/* expr_info.c */
 int mentions(int n, int var);
 int scans_into(int n, int var);
 int reads_global(int n);
@@ -501,6 +610,9 @@ void gen_each(Stmt s, FILE *out);
 
 /* gen_stmt.c */
 void gen_block(int first, FILE *out);
+void generate_function(int index, FILE *out);
+
+/* gen_program.c */
 void generate(FILE *out);
 
 /* tree.c */

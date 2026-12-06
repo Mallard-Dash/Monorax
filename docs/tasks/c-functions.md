@@ -79,7 +79,10 @@ replace each C type:
 - **Pointers and structs** aren't supported yet: functions that fill in a
   struct or a buffer (`read`, `stat`) can't be called. A pointer can be
   carried around as a `num(64)` when it only goes back to C.
-- **At most 6 parameters**, as for any cell.
+- **At most 32 parameters**, as for any cell. Arguments that don't fit in
+  registers (whole numbers past the 6th, decs past the 8th) go on the
+  stack, the way C expects, so functions like `printf` with many values
+  work.
 
 ## Wrap C in a library
 

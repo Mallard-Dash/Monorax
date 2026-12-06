@@ -42,24 +42,28 @@ read with `chase scan(x) { ... }` instead.
 `menu(options)` shows the options, lets the user pick one with the arrow
 keys and Enter, and gives its position (`0` for the first), or `-1` when
 they press `q` or Esc. The program decides what each choice does, usually
-in a `chase` loop:
+in a `chase` loop, with a [`route`](../reference/language.md#route) on
+the answer:
 
 ```
 trail options = ["Buy a part", "Show cart", "Leave"]
 num running = 1
 chase running {
-    num pick = menu(options)
-    if pick == 0 {
-        ## buy something
-    } else if pick == 1 {
-        ## show the cart
-    } else {
-        running = 0              ## "Leave", or -1 for q / Esc
+    route menu(options) {
+        0 {
+            ## buy something
+        }
+        1 {
+            ## show the cart
+        }
+        else {
+            running = 0          ## "Leave", or -1 for q / Esc
+        }
     }
 }
 ```
 
-Putting the leaving case in the final `else` makes `-1` leave too, so `q`
+Putting the leaving case in the `else` arm makes `-1` leave too, so `q`
 and Esc always work.
 
 ## 3. Menus built from data
@@ -99,27 +103,30 @@ cell num main() {
     trail options = ["Buy a part", "Show cart", "Leave"]
     num running = 1
     chase running {
-        num pick = menu(options)
-        if pick == 0 {
-            trail(text) labels
-            repeat p in parts {
-                push(labels, "${p}: ${price[p]} Cr")
-            }
-            num part = menu(labels)
-            if part >= 0 {
-                text chosen = parts[part]
-                if price[chosen] > balance {
-                    print("${chosen} costs ${price[chosen]} Cr, you have ${balance} Cr.")
-                } else {
-                    balance = balance - price[chosen]
-                    push(cart, chosen)
-                    print("Bought a ${chosen}.")
+        route menu(options) {
+            0 {
+                trail(text) labels
+                repeat p in parts {
+                    push(labels, "${p}: ${price[p]} Cr")
+                }
+                num part = menu(labels)
+                if part >= 0 {
+                    text chosen = parts[part]
+                    if price[chosen] > balance {
+                        print("${chosen} costs ${price[chosen]} Cr, you have ${balance} Cr.")
+                    } else {
+                        balance = balance - price[chosen]
+                        push(cart, chosen)
+                        print("Bought a ${chosen}.")
+                    }
                 }
             }
-        } else if pick == 1 {
-            print("${name}'s cart: ${cart}, ${balance} Cr left")
-        } else {
-            running = 0
+            1 {
+                print("${name}'s cart: ${cart}, ${balance} Cr left")
+            }
+            else {
+                running = 0
+            }
         }
     }
     print("Bye, ${name}!")

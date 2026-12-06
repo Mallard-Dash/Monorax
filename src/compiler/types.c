@@ -13,18 +13,24 @@
  * Without it, a declaration works it out from its value. */
 int type_given = 0;
 
-/* One kind of element: num or text. */
+/* One kind of element: num, text or a shape. */
 static Type parse_element(void) {
     if (peek().type == TOK_KEYWORD && is_text(peek(), "text")) {
         advance();
         return T_TEXT;
+    }
+    int length;
+    int id = shape_type_at(&length);
+    if (id >= 0) {
+        pos += length;
+        return T_SHAPE | SHAPE_BITS(id);
     }
     if (peek().type == TOK_KEYWORD && is_text(peek(), "num") &&
         !(peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), "("))) {
         advance();
         return T_NUM;
     }
-    fail(28, "num or text (a collection holds nums or texts)", peek());
+    fail(28, "num, text or a shape (a collection holds nums, texts or shapes)", peek());
     return T_NUM;
 }
 
@@ -35,28 +41,41 @@ static Type parse_element(void) {
  * when num or text follows, so in "cell trail () {" the parser still
  * reports the missing name. */
 static Type parse_contents(int atlas) {
+    int length;
+    int shape_next = 0;
+    if (peek().type == TOK_SYMBOL && is_text(peek(), "(")) {
+        pos++;
+        shape_next = shape_type_at(&length) >= 0;
+        pos--;
+    }
     if (!(peek().type == TOK_SYMBOL && is_text(peek(), "(") &&
-          peek_at(1).type == TOK_KEYWORD &&
+          (shape_next || (peek_at(1).type == TOK_KEYWORD &&
           (is_text(peek_at(1), "num") || is_text(peek_at(1), "text") ||
-           is_text(peek_at(1), "dec") || is_text(peek_at(1), "flag")))) {
+           is_text(peek_at(1), "dec") || is_text(peek_at(1), "flag")))))) {
         return 0;
     }
     advance();
     type_given = 1;
     Type flags = 0;
+    Token first_at = peek();
     Type first = parse_element();
     if (atlas) {
+        if (IS_SHAPE(first)) {
+            fail(28, "num or text as an atlas's key (a shape can be its value: "
+                 "atlas(text: Point))", first_at);
+        }
         if (!(peek().type == TOK_SYMBOL && is_text(peek(), ":"))) {
             fail(1, ": between the key and the value, like atlas(text: num)", peek());
         }
         advance();
         Type value = parse_element();
-        flags = (first == T_TEXT ? TEXT_KEYS : 0) | (value == T_TEXT ? TEXT_VALUES : 0);
+        flags = (first == T_TEXT ? TEXT_KEYS : 0) | (value == T_TEXT ? TEXT_VALUES : 0) |
+                (value & SHAPE_MASK);
     } else {
         if (peek().type == TOK_SYMBOL && is_text(peek(), ":")) {
             fail(28, ") (only an atlas has keys: atlas(text: num))", peek());
         }
-        flags = first == T_TEXT ? TEXT_VALUES : 0;
+        flags = (first == T_TEXT ? TEXT_VALUES : 0) | (first & SHAPE_MASK);
     }
     expect_symbol(")");
     return flags;
@@ -98,6 +117,12 @@ Type parse_type(int *bits) {
     if (is_text(peek(), "text") && peek().type == TOK_KEYWORD) {
         advance();
         return T_TEXT;
+    }
+    int length;
+    int id = shape_type_at(&length);
+    if (id >= 0) {
+        pos += length;
+        return T_SHAPE | SHAPE_BITS(id);
     }
     expect_keyword("num");
     /* "(" is only the start of a size like (32) when a number follows it.
@@ -164,7 +189,16 @@ int find_var(Token name) {
 }
 
 int is_global(int v) {
-    return v >= global_base;
+    return v >= global_base && v < path_base;
+}
+
+int is_path(int v) {
+    return v >= path_base;
+}
+
+/* The variable a path starts from (a variable is its own root). */
+int root_of(int v) {
+    return is_path(v) ? vars[v].root : v;
 }
 
 /* The orbit variable `name` of file `module`, or -1. */
@@ -182,6 +216,7 @@ int find_global(int module, Token name) {
  * collection): only a variable of this file's own, and not a latch. */
 void need_changeable(int var, Token at) {
     char expected[200];
+    var = root_of(var);
     if (vars[var].latch) {
         snprintf(expected, sizeof expected, "a variable that can change (%.*s is "
                  "a latch: its value is set once, where it is declared)",
@@ -214,6 +249,13 @@ int is_fixed(int n) {
         return is_fixed(e.left);
     case EXPR_BINARY:
         return is_fixed(e.left) && is_fixed(e.right);
+    case EXPR_NEW:
+        for (int i = 0; i < e.right; i++) {
+            if (!is_fixed(args[e.left + 2 * i + 1])) {
+                return 0;
+            }
+        }
+        return 1;
     case EXPR_LIST: case EXPR_TEXTFN: {
         int count = e.type == T_LITERAL_PAIRS ? 2 * e.right : e.right;
         for (int i = 0; i < count; i++) {
@@ -240,7 +282,7 @@ int is_fixed(int n) {
 void note_changed(int var) {
     Function *f = &funcs[current_func];
     if (var >= 0 && var < f->param_count) {
-        f->changed_params |= 1 << var;
+        f->changed_params |= 1u << var;
     }
 }
 
@@ -270,6 +312,9 @@ int is_lent(int func, int param) {
 int loop_depth;
 
 void use_slot(int v, long long times) {
+    if (is_path(v)) {
+        return;                 /* a field has no slot */
+    }
     long long weight = times;
     for (int i = 0; i < loop_depth && i < 6; i++) {
         weight *= 8;
@@ -278,6 +323,9 @@ void use_slot(int v, long long times) {
 }
 
 void ban_slot(int v) {
+    if (is_path(v)) {
+        return;
+    }
     slot_banned[v] = 1;
 }
 
@@ -286,6 +334,13 @@ void ban_slot(int v) {
 int unfixed_part(int n) {
     Expr e = nodes[n];
     switch (e.kind) {
+    case EXPR_NEW:
+        for (int i = 0; i < e.right; i++) {
+            if (!is_fixed(args[e.left + 2 * i + 1])) {
+                return unfixed_part(args[e.left + 2 * i + 1]);
+            }
+        }
+        return n;
     case EXPR_UNARY: case EXPR_CONVERT:
         return is_fixed(e.left) ? n : unfixed_part(e.left);
     case EXPR_BINARY:
@@ -320,7 +375,7 @@ int declaring_orbit = 0;
 int add_var(Token name, Type type, int borrowed) {
     if (declaring_orbit) {
         int g = global_base + global_count++;
-        Var v = { name, type, type == T_NUM64 ? 64 : 32, 0, 0, current_module, -1, 0 };
+        Var v = { name, type, type == T_NUM64 ? 64 : 32, 0, 0, current_module, -1, 0, g, 0, 0 };
         vars[g] = v;
         return g;
     }
@@ -429,8 +484,11 @@ static int fits(Type target, int n) {
     Type t = nodes[n].type;
     /* A collection's contents must match, except for an empty []. */
     if (is_collection(target) && BASE(t) != T_LITERAL_EMPTY &&
-        (t & TEXT_FLAGS) != (target & TEXT_FLAGS)) {
+        (t & ANY_FLAGS) != (target & ANY_FLAGS)) {
         return 0;
+    }
+    if (IS_SHAPE(target) || IS_SHAPE(t)) {
+        return t == target;
     }
     t = BASE(t);
     switch (BASE(target)) {
@@ -474,6 +532,10 @@ void need_fit(Type target, int n) {
     } else if (tb == T_LITERAL_LIST && targetb == T_ATLAS) {
         snprintf(expected, sizeof expected,
                  "key: value pairs for an atlas, like [1: 30, 2: 41]");
+    } else if (IS_SHAPE(target) && tb == T_LITERAL_PAIRS) {
+        snprintf(expected, sizeof expected, "a value for a %s (make one with "
+                 "%s(field: value, ...), with ( ) instead of [ ])",
+                 type_name(target), type_name(target));
     } else {
         snprintf(expected, sizeof expected, "a value for a%s %s (this is a%s %s)",
                  targetb == T_ARRAY || targetb == T_ATLAS ? "n" : "",

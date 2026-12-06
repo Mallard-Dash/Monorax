@@ -2,7 +2,8 @@
  *
  * gen_expr leaves a value in %eax (num), %rax (num(64), or the address of
  * a text or collection) or %xmm0 (dec). Also the code for text (gen_text).
- * Calls and the collection built-ins are in gen_call.c. */
+ * Calls and the collection built-ins are in gen_call.c; what an expression
+ * uses (mentions, has_call ...) is in expr_info.c. */
 
 #include "monorax.h"
 
@@ -70,6 +71,12 @@ static void gen_text_value(Expr e, FILE *out) {
             fprintf(out, "    movl $%d, %%edx\n", p.width);
             fprintf(out, "    movl $%d, %%ecx\n", free_it);
             gen_runtime_call("mx_text_add_text", out);
+        } else if (IS_SHAPE(v.type)) {
+            int free_it = gen_shape(p.expr, out);
+            fprintf(out, "    movq %%rax, %%rsi\n");
+            fprintf(out, "    movq %d(%%rbp), %%rdi\n", hidden);
+            fprintf(out, "    movl $%d, %%edx\n", free_it);
+            gen_runtime_call("mx_text_add_shape", out);
         } else if (is_collection(v.type)) {
             /* flags: 1 = back to front (rev[t]), 2 = free it afterwards (a
              * cell's result) */
@@ -348,6 +355,16 @@ void gen_expr(int n, FILE *out) {
         return;
     }
 
+    if (e.kind == EXPR_NEW) {
+        gen_new_shape(e, out);              /* Enemy(x: 1, ...) */
+        return;
+    }
+
+    if (e.kind == EXPR_BINARY && IS_SHAPE(nodes[e.left].type)) {
+        gen_shape_compare(e, out);          /* a == b of two shapes */
+        return;
+    }
+
     if (e.kind == EXPR_BINARY && nodes[e.left].type == T_TEXT && e.type == T_NUM) {
         /* Comparing two texts: mx_text_compare gives -1, 0 or 1, which is
          * compared with 0 the way two nums would be. */
@@ -399,7 +416,7 @@ void gen_expr(int n, FILE *out) {
     }
 
     if (e.kind == EXPR_VARIABLE) {
-        if (is_collection(e.type)) {
+        if (is_collection(e.type) || IS_SHAPE(e.type)) {
             /* Only as an argument to a cell, which shares it. */
             gen_load_collection(e.value, "rax", out);
         } else if (e.type == T_NUM64) {
@@ -555,134 +572,4 @@ void gen_expr(int n, FILE *out) {
         fprintf(out, "    %s %%al\n", set);
         fprintf(out, "    movzbl %%al, %%eax\n");
     }
-}
-
-/* Does expression n use variable var anywhere? With only_scans, does it
- * scan into var (scan(var) or scan(prompt, var)), the one way an
- * expression can change a variable? */
-static int uses(int n, int var, int only_scans) {
-    if (n < 0) {
-        return 0;
-    }
-    Expr e = nodes[n];
-    int direct = !only_scans;           /* a plain read counts */
-    switch (e.kind) {
-    case EXPR_VARIABLE:
-        return direct && e.value == var;
-    case EXPR_INDEX:
-        return (direct && e.left == var) || uses(e.right, var, only_scans);
-    case EXPR_REV:
-        return direct && e.left == var;
-    case EXPR_SLICE:
-        return (direct && e.value == var) || uses(args[e.left], var, only_scans) ||
-               uses(args[e.left + 1], var, only_scans);
-    case EXPR_SCAN:
-        return e.value == var || uses(e.left, var, only_scans);
-    case EXPR_UNARY: case EXPR_CONVERT:
-        return uses(e.left, var, only_scans);
-    case EXPR_BINARY:
-        return uses(e.left, var, only_scans) || uses(e.right, var, only_scans);
-    case EXPR_CALL: case EXPR_BUILTIN: case EXPR_LIST: case EXPR_TEXTFN: {
-        int count = e.type == T_LITERAL_PAIRS ? 2 * e.right : e.right;
-        for (int i = 0; i < count; i++) {
-            if (uses(args[e.left + i], var, only_scans)) {
-                return 1;
-            }
-        }
-        return 0;
-    }
-    case EXPR_TEXT:
-        for (int i = e.left; i < e.left + e.right; i++) {
-            if (parts[i].kind == PART_VALUE && uses(parts[i].expr, var, only_scans)) {
-                return 1;
-            }
-        }
-        return 0;
-    default:
-        return 0;
-    }
-}
-
-int mentions(int n, int var) {
-    return uses(n, var, 0);
-}
-
-int scans_into(int n, int var) {
-    return uses(n, var, 1);
-}
-
-/* Does test() hold for expression n or any expression inside it? */
-static int any_part(int n, int (*test)(Expr e)) {
-    if (n < 0) {
-        return 0;
-    }
-    Expr e = nodes[n];
-    if (test(e)) {
-        return 1;
-    }
-    switch (e.kind) {
-    case EXPR_INDEX:
-        return any_part(e.right, test);
-    case EXPR_SLICE:
-        return any_part(args[e.left], test) || any_part(args[e.left + 1], test);
-    case EXPR_SCAN: case EXPR_UNARY: case EXPR_CONVERT:
-        return any_part(e.left, test);
-    case EXPR_BINARY:
-        return any_part(e.left, test) || any_part(e.right, test);
-    case EXPR_CALL: case EXPR_BUILTIN: case EXPR_LIST: case EXPR_TEXTFN: {
-        int count = e.type == T_LITERAL_PAIRS ? 2 * e.right : e.right;
-        for (int i = 0; i < count; i++) {
-            if (any_part(args[e.left + i], test)) {
-                return 1;
-            }
-        }
-        return 0;
-    }
-    case EXPR_TEXT:
-        for (int i = e.left; i < e.left + e.right; i++) {
-            if (parts[i].kind == PART_VALUE && any_part(parts[i].expr, test)) {
-                return 1;
-            }
-        }
-        return 0;
-    default:
-        return 0;
-    }
-}
-
-static int is_global_read(Expr e) {
-    switch (e.kind) {
-    case EXPR_VARIABLE:
-        return is_global((int)e.value);
-    case EXPR_INDEX: case EXPR_REV:
-        return is_global(e.left);
-    case EXPR_SLICE: case EXPR_SCAN:
-        return is_global((int)e.value);
-    default:
-        return 0;
-    }
-}
-
-/* Something that may change a variable while it runs: a call (the cell
- * may change an orbit variable), scan, push or pull. */
-static int is_change(Expr e) {
-    return e.kind == EXPR_CALL || e.kind == EXPR_SCAN ||
-           (e.kind == EXPR_BUILTIN && (e.value == B_PUSH || e.value == B_PULL));
-}
-
-int reads_global(int n) {
-    return any_part(n, is_global_read);
-}
-
-int has_call(int n) {
-    return any_part(n, is_change);
-}
-
-/* The failsafe for orbit variables: the code computes the right side of
- * an operator first when that is faster, which is the same as left first
- * as long as the right side can't change what the left side reads. A call
- * can change an orbit variable, so when the left side reads one and the
- * right side calls something, the left side must go first, as written. */
-int left_first(int left, int right) {
-    return reads_global(left) && has_call(right);
 }

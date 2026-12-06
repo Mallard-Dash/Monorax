@@ -66,8 +66,17 @@ int is_builtin(Token name) {
  * of its column (first is -1 for the first entry itself). */
 static void need_element(int n, int first) {
     if (first < 0) {
-        if (nodes[n].type != T_TEXT) {
+        if (nodes[n].type != T_TEXT && !IS_SHAPE(nodes[n].type)) {
             need_num(n);
+        }
+        return;
+    }
+    if (IS_SHAPE(nodes[first].type) || IS_SHAPE(nodes[n].type)) {
+        if (nodes[n].type != nodes[first].type) {
+            char expected[160];
+            snprintf(expected, sizeof expected, "a %s, like the first one (a [...] "
+                     "holds one kind of value)", type_name(nodes[first].type));
+            fail(28, expected, nodes[n].op);
         }
         return;
     }
@@ -87,10 +96,10 @@ static void need_element(int n, int first) {
 /* What goes into a collection, or is looked up in one, must be of the
  * kind it holds there: a text or a num. */
 static void need_kind(Type kind, int n) {
-    if (kind == T_TEXT) {
-        need_fit(T_TEXT, n);
-    } else {
+    if (kind == T_NUM) {
         need_num(n);
+    } else {
+        need_fit(kind, n);
     }
 }
 
@@ -137,10 +146,17 @@ int parse_list(void) {
     /* What it holds: texts or nums, decided by the first entry. */
     Type type = pairs < 0 ? T_LITERAL_EMPTY : pairs ? T_LITERAL_PAIRS : T_LITERAL_LIST;
     if (pairs == 1) {
+        if (IS_SHAPE(nodes[list[0]].type)) {
+            fail(28, "num or text as a key (a shape can be a value: [\"a\": p])",
+                 nodes[list[0]].op);
+        }
         type |= (nodes[list[0]].type == T_TEXT ? TEXT_KEYS : 0) |
-                (nodes[list[1]].type == T_TEXT ? TEXT_VALUES : 0);
+                (nodes[list[1]].type == T_TEXT ? TEXT_VALUES : 0) |
+                (nodes[list[1]].type & SHAPE_MASK);
     } else if (pairs == 0 && nodes[list[0]].type == T_TEXT) {
         type |= TEXT_VALUES;
+    } else if (pairs == 0) {
+        type |= nodes[list[0]].type & SHAPE_MASK;
     }
     Expr e = { EXPR_LIST, list_slot, open, arg_count,
                pairs == 1 ? count / 2 : count, type, 0 };
@@ -181,7 +197,40 @@ int parse_rev(void) {
     expect_keyword("rev");
     expect_symbol("[");
     Token name = expect_type(TOK_NAME, "the name of an array, trail, atlas or text");
-    int var = collection_or_text_var(name);
+    int var = find_var(name);
+    if (var < 0 && peek().type == TOK_SYMBOL && is_text(peek(), ".")) {
+        /* rev[lexer.kinds]: a fetched file's orbit variable (read only) */
+        int module = fetched_module(name, advance());
+        name = expect_type(TOK_NAME, "the name of an Orbit variable");
+        var = find_global(module, name);
+        if (var < 0) {
+            char expected[200];
+            snprintf(expected, sizeof expected, "an Orbit variable (%s.mx has "
+                     "no Orbit variable called %.*s)", modules[module].name,
+                     name.len, name.start);
+            fail(30, expected, name);
+        }
+        if (!IS_SHAPE(vars[var].type) && SHAPE_ID(vars[var].type) < 0) {
+            if (!is_collection(vars[var].type) && vars[var].type != T_TEXT) {
+                fail(28, "an array, trail, atlas or text to go through backwards", name);
+            }
+            expect_symbol("]");
+            Expr e = { EXPR_REV, 0, name, var, 0, vars[var].type, 0 };
+            return new_node(e);
+        }
+    }
+    if (var >= 0 && (IS_SHAPE(vars[var].type) || SHAPE_ID(vars[var].type) >= 0)) {
+        /* rev[e.path]: a field */
+        Expr root = { EXPR_VARIABLE, var, name, 0, 1, vars[var].type, 0 };
+        int n = parse_postfix(new_node(root));
+        var = (int)nodes[n].value;
+        name = nodes[n].op;
+        if (!is_collection(vars[var].type) && vars[var].type != T_TEXT) {
+            fail(28, "an array, trail, atlas or text to go through backwards", name);
+        }
+    } else {
+        var = collection_or_text_var(name);
+    }
     expect_symbol("]");
     Expr e = { EXPR_REV, 0, name, var, 0, vars[var].type, 0 };
     return new_node(e);
@@ -196,7 +245,7 @@ static int parse_arguments(int *count) {
     if (!is_text(peek(), ")")) {
         while (1) {
             if (*count == MAX_PARAMS) {
-                fail(18, "at most 6 arguments", peek());
+                fail(18, "at most 32 arguments", peek());
             }
             list[(*count)++] = parse_expr();
             if (!is_text(peek(), ",")) {
@@ -480,16 +529,17 @@ int parse_call(void) {
         } else if (want == T_TEXT) {
             need_fit(T_TEXT, arg);      /* the cell gets its own copy */
         } else if (nodes[arg].kind != EXPR_VARIABLE || nodes[arg].type != want) {
-            char expected[128];
+            char expected[200];
             snprintf(expected, sizeof expected,
-                     "a%s %s variable (the cell shares it with you)",
+                     "a%s %s variable (the cell shares it with you)%s",
                      BASE(want) == T_ARRAY || BASE(want) == T_ATLAS ? "n" : "",
-                     type_name(want));
+                     type_name(want), IS_SHAPE(want) && fresh_shape(arg)
+                     ? "; store the shape in a variable first" : "");
             fail(28, expected, nodes[arg].op);
         } else {
             /* The cell may change it: another file's orbit collection
              * can't go there (it is read-only here). */
-            int var = (int)nodes[arg].value;
+            int var = root_of((int)nodes[arg].value);
             if (is_global(var) && vars[var].module != current_module) {
                 need_changeable(var, nodes[arg].op);
             }

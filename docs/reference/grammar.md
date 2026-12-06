@@ -29,11 +29,13 @@ statement (a name, a number, a text, `)`, `]`, `}`, `return`, `print`,
 ```text
 program    = NEWLINE* { "fetch" NAME NEWLINE NEWLINE* }
              part { NEWLINE* part } NEWLINE* EOF
-part       = function | orbit | args            (at most one orbit per file;
+part       = function | shape | orbit | args    (at most one orbit per file;
                                                  args: once, in the program's file)
 function   = "cell" type NAME "(" [ param { "," param } ] ")" block
            | "extern" "cell" type NAME "(" [ param { "," param } ] ")"
 param      = type NAME
+shape      = "shape" NAME "{" NEWLINE* { field NEWLINE NEWLINE* } "}"
+field      = type NAME [ "=" expr ]             (a number or text written out)
 orbit      = "Orbit" "{" NEWLINE* { declare NEWLINE NEWLINE* } "}"
 args       = "Args" [ STRING ] "{" NEWLINE* { option NEWLINE NEWLINE* } "}"
 option     = ( "flag" | "num" [ "(" NUMBER ")" ] | "dec" | "text" )
@@ -45,7 +47,9 @@ type       = "num" [ "(" NUMBER ")" ]           (8, 16, 32 or 64)
            | "flag" | "dec" | "text"
            | ( "array" | "trail" ) [ "(" element ")" ]
            | "atlas" [ "(" element ":" element ")" ]
-element    = "num" | "text"
+           | shape_name
+element    = "num" | "text" | shape_name
+shape_name = NAME | NAME "." NAME               (Point, or geom.Point of a fetched file)
 ```
 
 ## Statements
@@ -54,9 +58,10 @@ element    = "num" | "text"
 block      = "{" NEWLINE* { statement } "}"
 statement  = ( "return" expr
              | declare
-             | NAME ( "=" | "+=" ) expr
-             | NAME "[" expr "]" ( "=" | "+=" ) expr
+             | place ( "=" | "+=" ) expr
+             | place "[" expr "]" ( "=" | "+=" ) expr
              | if
+             | route
              | "chase" expr block
              | repeat
              | "stop"
@@ -66,8 +71,14 @@ statement  = ( "return" expr
              | call
              ) NEWLINE NEWLINE*
 if         = "if" expr block [ "else" ( if | block ) ]
+route      = "route" expr "{" NEWLINE* { arm NEWLINE* }
+             [ "else" block NEWLINE* ] "}"   (else also as } else {)
+arm        = value { "," value } block
+value      = expr [ "->" expr ]             (fixed values; ranges for nums)
 repeat     = "repeat" NAME "in" expr "->" expr [ "by" expr ] block
-           | "repeat" NAME "in" ( NAME | rev ) block
+           | "repeat" NAME "in" ( place | rev ) block
+place      = NAME { "." NAME | "[" expr "]" }   (fields, and elements of
+                                                 collections of shapes: t[i].x)
 ```
 
 ## Expressions
@@ -86,13 +97,14 @@ sum        = product { ( "+" | "-" ) product }
 product    = unary { ( "*" | "/" | "%" ) unary }
 unary      = ( "-" | "!" | "~" ) unary | power
 power      = primary [ "**" unary ]
-primary    = NUMBER | STRING | NAME | NAME "." NAME | call | scan | rev | list
-           | NAME "[" expr "]"
-           | NAME "[" [ expr ] ":" [ expr ] "]"
+primary    = NUMBER | STRING | place | NAME "." NAME | call | new | scan | rev | list
+           | place "[" expr "]"
+           | place "[" [ expr ] ":" [ expr ] "]"
            | "(" expr ")"
 call       = [ NAME "." ] NAME "(" [ expr { "," expr } ] ")"
-scan       = "scan" "(" [ expr "," ] NAME ")"
-rev        = "rev" "[" NAME "]"
+new        = shape_name "(" [ NAME ":" expr { "," NAME ":" expr } ] ")"
+scan       = "scan" "(" [ expr "," ] place ")"
+rev        = "rev" "[" place "]"
 list       = "[" [ expr { "," expr } | expr ":" expr { "," expr ":" expr } ] "]"
 ```
 
@@ -101,6 +113,11 @@ list       = "[" [ expr { "," expr } | expr ":" expr { "," expr ":" expr } ] "]"
   whose names are keywords. `NAME "."` in front is a fetched file:
   `math.abs(x)`.
 - `NAME "[" ... ":" ... "]"` (a slice) is only for texts.
+- In a `place`, `"." NAME` is a field of a shape, and `"[" expr "]"` an
+  element of a collection of shapes (an element of any other collection
+  ends the place). `NAME "." NAME` that isn't a field is a fetched file's
+  orbit variable (`math.PI`). The lexer makes a `.` only right after a
+  name or a `]` and right before a name.
 - A `-` directly in front of a `NUMBER` is part of the number, unless `**`
   follows (`-2 ** 2` is `-(2 ** 2)`).
 - `compare` allows one comparison: `a < b < c` is `ERROR 10`.
@@ -111,7 +128,7 @@ Inside a `STRING`, the parser reads escapes and values:
 
 ```text
 text       = '"' { character | escape | value } '"'
-escape     = "\n" | "\t" | '\"' | "\\" | "\$" | "\e"
+escape     = "\n" | "\t" | "\r" | '\"' | "\\" | "\$" | "\e"
 value      = "${" expr { "|" option } "}"
 option     = "x" | "b" | width | "." digits | "asc"
 width      = [ "0" ] digits                     (1 to 64)

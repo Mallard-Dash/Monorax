@@ -350,12 +350,15 @@ if [ -f "$tmp/run.counts" ]; then
         counts[$name]="$value"
     done < "$tmp/run.counts"
     made_collections=$((counts[arrays] + counts[trails] + counts[atlases]))
-    made=$((made_collections + counts[texts]))
+    made=$((made_collections + counts[texts] + ${counts[shapes]:-0}))
     alive=$((made - counts[freed]))
     line "collections" "$made_collections made" \
          "  ${dim}${counts[arrays]} array, ${counts[trails]} trail, ${counts[atlases]} atlas${reset}"
     line "texts" "${counts[texts]} made"
-    line "most alive" "${counts[peak_alive]}" "  ${dim}collections and texts at one time${reset}"
+    if [ "${counts[shapes]:-0}" != 0 ]; then
+        line "shapes" "${counts[shapes]} made"
+    fi
+    line "most alive" "${counts[peak_alive]}" "  ${dim}collections, texts and shapes at one time${reset}"
     line "grown" "${counts[grown]} times" "  ${dim}a collection or text made bigger${reset}"
     if [ "$alive" = 0 ]; then
         line "freed" "${counts[freed]}" "  ${green}all freed${reset}"

@@ -14,8 +14,8 @@ In this order, with `x += 1` first:
 | 3 | **Let `repeat` run zero times** when there's nothing to count | Small to medium | Fewer surprising bugs |
 | 4 | **Global variables and constants** *(done: `Orbit` and `latch`)* | Medium | No more constants disguised as cells, and `random` becomes possible |
 | 5 | **Read and write files** | Medium | Programs that keep their data between runs, and real tools |
-| 6 | **`route`** (switch) | Medium | Replaces long `if / else if` chains |
-| 7 | **`shape`** (structs) | Large | Much cleaner programs: the biggest step up |
+| 6 | **`route`** (switch) *(done)* | Medium | Replaces long `if / else if` chains |
+| 7 | **`shape`** (structs) *(done)* | Large | Much cleaner programs: the biggest step up |
 
 1. **`x += 1`** *(done)*: `x += e` and `t[k] += e` (see
    [Assignment](../reference/language.md#assignment)). `-=`, `*=` and the
@@ -36,10 +36,18 @@ In this order, with `x += 1` first:
 5. **Files**: reading and writing text files, for example a file's lines
    as a `trail(text)`. Today C's `fgets` and `read` can't be called,
    since they need a buffer (a pointer).
-6. **`route`** (switch), already a reserved word.
-7. **`shape`** (struct), already a reserved word: values with named
-   parts, such as a token's kind, text and column, instead of parallel
-   collections or one flat array.
+6. **`route`** *(done)*: picks one block by a num or text, with values,
+   `a->b` ranges and `else`; dense small numbers become a jump table (see
+   [route](../reference/language.md#route)). Possible later: a route that
+   gives a value (`text name = route n { ... }`).
+7. **`shape`** *(done)*: values with named fields, collections of them,
+   fields as deep as needed (`game.enemies[i].hp`), shapes shared with
+   cells and copied by `=` (see [Shapes](../reference/language.md#shapes)).
+   Still to do: `none`, for optional fields and a shape that holds one of
+   its own kind directly (a linked list); `extern shape`, a shape laid out
+   like a C struct, so C functions such as `gettimeofday` and `ioctl` can
+   fill one; making a shape without naming the fields (`Point(1, 2)`);
+   and a field of a cell's result (`make().x`).
 
 After these:
 
@@ -70,12 +78,15 @@ the syntax is worth fixing.
 
 - An orbit variable starts with a fixed value (numbers, texts, lists and
   latches); a value that needs a call is set in `main` or a cell.
-- Collections hold `num(32)`s or texts: no collections of `dec`s,
-  `num(64)`s or other collections.
+- Collections hold `num(32)`s, texts or shapes: no collections of
+  `dec`s, `num(64)`s or other collections (a shape with a collection in
+  it works instead: `trail(Row)`).
+- The index of an element of a collection of shapes, when its fields are
+  used (`t[f()].x`), can't call a cell: put it in a variable first.
 - A collection passed to a cell or a collection built-in must be a
   variable: `f([1, 2])` or `len(split(t, ","))` is an error. Store it in a
   variable first.
-- At most 6 parameters per cell.
+- At most 32 parameters per cell.
 - No shortcuts other than `+=`, and `print` always ends the line.
 - No hex, binary or exponent literals (`0x2A`, `1e9`), though `dec(t)` and
   `scan` read exponents.

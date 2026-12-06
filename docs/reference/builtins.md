@@ -119,6 +119,9 @@ example.
 | `rev[t]` | the collection or text back to front | all |
 
 - An array has a fixed length: `push` and `pull` are `ERROR 28` on one.
+- On a collection of [shapes](language.md#collections-of-shapes), `push`
+  adds a copy, `pull` gives the shape itself, and `has` compares every
+  field.
 - The collection given to `push`, `pull`, `len` and `has` must be a
   variable (`ERROR 28`), not a `[...]` or a cell's result.
 - `split` and `join` work like Python's `t.split(sep)` and

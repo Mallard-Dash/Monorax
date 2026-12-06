@@ -31,7 +31,8 @@ anything that isn't ASCII may appear in text and comments, and counts as
 one character per byte.
 
 A program consists of optional `fetch` lines (other files it uses),
-followed by one or more cells, at most one
+followed by one or more cells, any number of [shapes](#shapes) (values
+with named fields), at most one
 [`Orbit`](#orbits-and-latches) (the file's global variables) and, in the
 program's own file, at most one [`Args`](#command-line-options-args) (its
 command-line options). One of the program's own cells must be called
@@ -132,6 +133,7 @@ These words are reserved and can't be used as names:
 | `text` | text | `str` |
 | `array`, `trail`, `atlas` | a fixed list, a growable list, a dictionary | C array, `list`, `dict` |
 | `if`, `else` | a condition | `if`, `else` |
+| `route` | pick one of several blocks by a value | `switch`, `match` |
 | `chase` | a loop while a condition holds | `while` |
 | `repeat` | a loop over a range or a collection | `for` |
 | `stop`, `skip` | leave a loop, go to its next round | `break`, `continue` |
@@ -141,7 +143,8 @@ These words are reserved and can't be used as names:
 | `Orbit` | the block of a file's global variables | global variables |
 | `latch` | a value that never changes | `const`, `final` |
 | `Args` | the block of the program's command-line options | `argparse` |
-| `sym`, `none`, `mass`, `route`, `shape` | reserved for later: a character, null, size of, switch, struct | `char`, `null`, `sizeof`, `switch`, `struct` |
+| `shape` | a value with named fields | `struct`, a dataclass |
+| `sym`, `none`, `mass` | reserved for later: a character, null, size of | `char`, `null`, `sizeof` |
 
 ### Symbols and operators
 
@@ -182,6 +185,7 @@ Text is written in double quotes and must end on the same line
 |---|---|
 | `\n` | line break |
 | `\t` | tab |
+| `\r` | carriage return (code 13): the cursor goes back to the start of the line, so the next text writes over it (progress lines) |
 | `\"` | `"` |
 | `\\` | `\` |
 | `\$` | `$`, so `\${` is shown as `${` instead of starting a value |
@@ -202,7 +206,8 @@ reported with what the value is instead.
 | `dec` | a decimal number (a C `double`) | `0.0` |
 | `flag` | `0` or `1` | `0` |
 | `text` | text | `""` |
-| `array`, `trail`, `atlas` | collections of nums or texts | `[]` |
+| `array`, `trail`, `atlas` | collections of nums, texts or shapes | `[]` |
+| a [shape](#shapes) (`Point`) | named fields | every field at its start value |
 
 ### Whole numbers
 
@@ -262,9 +267,9 @@ it. See [Text expressions](#text-expressions) for what text can do.
 
 ### What a collection holds
 
-A collection holds nums (`num(32)`) or texts. What it holds is written in
-brackets after its kind, like a num's size; for an atlas, the key and the
-value:
+A collection holds nums (`num(32)`), texts or [shapes](#collections-of-shapes).
+What it holds is written in brackets after its kind, like a num's size;
+for an atlas, the key and the value:
 
 ```
 trail numbers = [3, 1, 4]                 ## plain trail: nums
@@ -274,6 +279,7 @@ atlas ages = [1: 30, 2: 41]               ## plain atlas: num keys and values
 atlas(text: num) balance = ["ada": 20000]
 atlas(num: text) parts = [1: "Celeron"]
 atlas(text: text) words = ["red": "rot"]
+trail(Point) path = []                    ## shapes (see Shapes)
 ```
 
 A declaration with a value may leave the brackets out: the variable then
@@ -281,7 +287,9 @@ holds what its value holds, so `trail t = ["a", "b"]` and
 `trail t = split(line, ",")` are `trail(text)`s. Parameters, results and
 empty collections need the brackets. A `[...]` holds texts or nums, not
 both, and the same goes for an atlas's keys and its values (`ERROR 28`).
-Collections can't hold `dec`s, `num(64)`s or other collections.
+Collections can't hold `dec`s, `num(64)`s or other collections (a
+collection inside a shape inside a collection works: `trail(Row)` where
+`Row` has a `trail cells`).
 
 ## Variables
 
@@ -348,6 +356,201 @@ that is still in use can't be declared again, not even in an inner block
 or as a parameter, and not with the name of an orbit variable (`ERROR 13`);
 two separate blocks may each declare their own variable with the same
 name.
+
+## Shapes
+
+A shape is a value with named fields, like a `struct` in C or a
+dataclass in Python. It is declared at the top level of a file, next to
+the cells, with one field per line:
+
+```text
+shape = "shape" NAME "{" NEWLINE { field NEWLINE } "}"
+field = type NAME [ "=" NUMBER | "=" STRING ]
+```
+
+```
+shape Enemy {
+    num x
+    num y
+    num hp = 3
+    flag alive = 1
+    text name = "drone"
+    trail(num) path
+}
+
+cell num main() {
+    Enemy e = Enemy(x: 80, y: 10)
+    e.hp += -1
+    push(e.path, e.x)
+    print(e)
+    print("${e.name} at ${e.x}, ${e.y}")
+}
+```
+
+```output
+Enemy(x: 80, y: 10, hp: 2, alive: 1, name: "drone", path: [80])
+drone at 80, 10
+```
+
+- **The name starts with a capital letter** (`ERROR 33`), so a shape is
+  easy to tell apart from a variable. Shapes can be declared anywhere in
+  the file, before or after the cells that use them. A cell can't have a
+  shape's name (`ERROR 17`).
+- **A field** is a declaration without `latch`: a num of any size, `dec`,
+  `flag`, `text`, a collection, or another shape. Two fields can't share
+  a name (`ERROR 33`).
+- **A start value** is a number or a text written out (`num hp = 3`,
+  `text name = "drone"`); anything else is `ERROR 33`. Without one a field
+  starts empty: `0`, `""`, `[]`, or a shape at its own start values. A
+  collection or shape field always starts empty.
+- **A shape can't hold itself**, directly or through other shapes,
+  because making one would never end (`ERROR 33`). A collection of them
+  works, so a tree is a shape with a `trail` of its own kind:
+
+```
+shape Node {
+    text name
+    trail(Node) kids
+}
+
+cell num size(Node n) {
+    num total = 1
+    repeat k in n.kids {
+        total += size(k)
+    }
+    return total
+}
+
+cell num main() {
+    Node root = Node(name: "root")
+    push(root.kids, Node(name: "a"))
+    push(root.kids[0].kids, Node(name: "b"))
+    print(size(root))
+}
+```
+
+```output
+3
+```
+
+### Making a shape
+
+`Enemy(x: 80, y: 10)` makes a shape. Each field is named, in any order,
+at most once (`ERROR 33`), and the fields left out keep their start
+values. A value must fit its field the way it would fit a variable of
+that type (`ERROR 28`, and `ERROR 4` for a number that doesn't fit).
+`Enemy e` with no value is a shape with every field at its start value.
+
+### Fields
+
+`e.x` is field `x` of shape `e`. A field works wherever a variable of its
+type does: in expressions and `"${e.x}"`, with `=` and `+=`, in `scan(e.name)`,
+and, for a collection field, with `push(e.path, 5)`, `e.path[0]`,
+`len(e.path)` and `repeat p in e.path`. Fields go as deep as the shapes
+do: `game.player.pos.x`.
+
+A field that doesn't exist is `ERROR 33`, which lists the fields the
+shape has. A field of a cell's result (`make().x`) needs the shape in a
+variable first (`ERROR 8`).
+
+### Copies and sharing
+
+Shapes follow the same rules as collections:
+
+- **`=` copies** the whole shape, with copies of its texts, collections
+  and shapes: `Enemy b = a` and `b = a` leave `a` as it is when `b`
+  changes.
+- **Passing a shape to a cell shares it**: the cell changes the caller's
+  shape. The argument must be a shape in a variable, a field or an
+  element (`hit(enemies[i], 2)`), not a new one (`ERROR 28`).
+- **A cell can return a shape** (`cell Enemy spawn(...)`).
+
+```
+shape Point {
+    num x
+    num y
+}
+
+cell num move(Point p, num dx) {
+    p.x += dx
+    return p.x
+}
+
+cell num main() {
+    Point a = Point(x: 1, y: 2)
+    Point b = a
+    move(a, 10)
+    print("${a} ${b}")
+}
+```
+
+```output
+Point(x: 11, y: 2) Point(x: 1, y: 2)
+```
+
+### Comparing and showing shapes
+
+`a == b` is `1` when every field is the same (texts by their characters,
+collections element by element); `!=` is the opposite. Both sides must
+be the same shape, and no other operator works on a shape (`ERROR 28`):
+do the math on its fields. `print(e)`, `"${e}"` and `text(e)` show the
+shape's name and every field, as in `Point(x: 11, y: 2)`.
+
+### Collections of shapes
+
+A collection can hold shapes: `trail(Enemy)`, `array(Enemy) a[10]` (ten
+shapes at their start values), `atlas(text: Enemy)`. A shape can't be an
+atlas's key (`ERROR 28`).
+
+- **`t[i]` is the element itself**: `t[i].hp += 1` changes the shape in
+  the trail, and `hit(t[i], 2)` shares it with the cell. `t[i] = e`
+  copies `e` into it.
+- **`repeat e in t` shares each element**: changing `e.x` changes the
+  shape in `t`.
+- **`push(t, e)` adds a copy**; `pull(t)` takes the last shape out.
+- `has(t, e)` looks for an element equal to `e`, and `print(t)` shows
+  every shape.
+- A key an atlas of shapes doesn't have is added when it is used, with a
+  shape at its start values: `marks["home"].x = 1` works on a new key.
+
+```
+shape Entry {
+    num prio
+    num node
+}
+
+cell num main() {
+    trail(Entry) heap = [Entry(prio: 5, node: 1), Entry(prio: 2, node: 7)]
+    if heap[1].prio < heap[0].prio {
+        Entry first = heap[0]
+        heap[0] = heap[1]
+        heap[1] = first
+    }
+    repeat e in heap {
+        e.prio += 10
+    }
+    print(heap)
+}
+```
+
+```output
+[Entry(prio: 12, node: 7), Entry(prio: 15, node: 1)]
+```
+
+The index of an element whose fields are used can't call a cell
+(`ERROR 28`): the element is found right where it is used, so the call
+could run more than once. Put the index in a variable first. Pulling from
+a collection of shapes while a `repeat` goes through it would take the
+loop's shape away, so it is a runtime error.
+
+### Shapes and other files
+
+A fetched file's shape is written with the file's name: `geom.Point p =
+geom.Point(x: 1)`. Its fields need nothing more: `p.x`. An `Orbit` can
+hold shapes (`Player player`, or `Entry first = Entry(prio: 1)` with fixed
+values), and another file's orbit shape is read-only there, fields
+included (`ERROR 31`). Shapes can't go to C functions (`ERROR 28`) and
+can't be latches.
 
 ## Orbits and latches
 
@@ -429,8 +632,12 @@ latch is `ERROR 5`. `const` and `final` get a hint (`ERROR 27`).
 
 A file that [fetches](#fetch) another reads that file's orbit variables
 and latches with the file's name in front, like its cells: `math.PI`,
-`game.score`. They are **read-only** there: only the file that declares a
-variable changes it. Giving it a new value, `scan` into it, `push` or
+`game.score`. Everything that reads a variable works on them: indexes
+(`lexer.kinds[pos]`, also in `"${lexer.texts[i]}"`), fields
+(`game.player.hp`), `len`, `has`, and `repeat t in lexer.kinds` or
+`rev[lexer.kinds]`. They are **read-only** there: only the file that
+declares a variable changes it. Giving it or one of its elements a new
+value (`lexer.kinds[0] = 1`, `+=`), `scan` into it, `push` or
 `pull` on it, or passing its collection to a cell (which could change
 it) is `ERROR 31`. Copy it into a variable of your own to change it:
 `trail mine = game.log`.
@@ -775,6 +982,85 @@ The condition is a whole number: `0` is false, anything else true.
 Parentheses around it are optional. A lone `=` where `==` was meant gets a
 hint (`ERROR 27`).
 
+### route
+
+```text
+route = "route" expr "{" { arm } [ "else" block ] "}"
+arm   = value { "," value } block
+value = expr [ "->" expr ]
+```
+
+`route` picks one block by a value, in place of a long `if` / `else if`
+chain: the first arm whose values hold the subject runs, then the
+program goes on after the route. Exactly one arm runs (there is no
+fall-through, so no `stop` is needed to end an arm), or the `else` block
+when no arm matches, or nothing when there is no `else`.
+
+```
+cell text grade(num score) {
+    route score {
+        90->100 {
+            return "A"
+        }
+        80->89 {
+            return "B"
+        }
+        else {
+            return "F"
+        }
+    }
+}
+
+cell text action(text command) {
+    route command {
+        "go", "run" {
+            return "moving"
+        }
+        "stop" {
+            return "halt"
+        } else {
+            return "unknown: ${command}"
+        }
+    }
+}
+
+cell num main() {
+    print("${grade(95)} ${grade(85)} ${grade(10)}")
+    print(action("run"))
+    print(action("fly"))
+}
+```
+
+```output
+A B F
+moving
+unknown: fly
+```
+
+- The subject is a `num` of any size (a `flag` too) or a `text`. It is
+  worked out once. A `dec` is `ERROR 28`: decimals are rarely exactly
+  equal, so compare them with `if`.
+- Each arm starts on its own line with one or more values, separated by
+  commas, then its block. A num route also takes ranges: `1->5` holds 1
+  to 5, both ends included, from low to high.
+- The values are fixed: numbers and texts written out (a text with no
+  `${...}`), constant expressions like `-1` or `2 * 8`, and latches.
+  They must fit the subject (`ERROR 4` for `200` in a `num(8)` route) and
+  be of its type (`ERROR 28`).
+- A value may be in one arm only, also through a range. `else` comes
+  last, on its own line or as `} else {`.
+- `stop` and `skip` in an arm act on the loop around the route, as in an
+  `if`. `return` leaves the cell.
+
+Breaking these rules is `ERROR 34`. The words `switch` and `match` get a
+hint (`ERROR 27`).
+
+Dense small numbers (at least 4 values or ranges, within 1024 numbers,
+at least half of them used) become a jump table: one subtraction, one
+compare and one jump, however many arms there are. Other num routes are a
+chain of compares, one per value or range. A text route finds the
+subject among its texts with one call, then jumps the same way.
+
 ### chase
 
 ```text
@@ -862,7 +1148,7 @@ cell  = "cell" type NAME "(" [ param { "," param } ] ")" block
 param = type NAME
 ```
 
-A cell is a function. It has a result type, a name and up to 6 parameters
+A cell is a function. It has a result type, a name and up to 32 parameters
 (`ERROR 18`). Cells can call each other in any order, including cells
 defined further down the file and themselves (recursion). Two cells of a
 file can't share a name, and a cell can't take the name of a built-in
@@ -967,11 +1253,12 @@ out for, is described in [Call C functions](../tasks/c-functions.md).
 
 ## Memory
 
-Texts and collections live on the heap and are freed automatically: each
-when the block that declared its variable ends, also when `stop`, `skip`
-or `return` leave the block early. A text or collection a cell returns is
-handed to the caller instead of being freed. An orbit variable's text or
-collection lives until the program ends. There is nothing to free by
+Texts, collections and shapes live on the heap and are freed
+automatically: each when the block that declared its variable ends, also
+when `stop`, `skip` or `return` leave the block early. A text, collection
+or shape a cell returns is handed to the caller instead of being freed.
+An orbit variable's lives until the program ends. A shape frees its
+texts, collections and shapes with it. There is nothing to free by
 hand, and no garbage collector: when memory is freed is known when the
 program is compiled. See [Values, copies and
 sharing](../concepts/overview.md#values-copies-and-sharing).
@@ -982,7 +1269,10 @@ sharing](../concepts/overview.md#values-copies-and-sharing).
   collections.
 - Character literals (`'a'`) and the `sym` type: a character is a
   one-character text.
-- `route` (switch), `shape` (struct), `none`, `mass`.
+- `none`, `mass`. Without `none`, a shape can't have
+  an optional field or hold itself (use a `trail` of them).
+- Shapes in C functions (`extern shape`), and making a shape without
+  naming its fields.
 - Hex, binary and exponent number literals.
 - Shortcuts other than `+=` (like `x -= 1`), and printing without a
   line break.

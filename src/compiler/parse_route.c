@@ -1,0 +1,190 @@
+/* parse_route.c: the route statement (a switch).
+ *
+ *   route  = "route" expr "{" NEWLINE* { arm NEWLINE* }
+ *            [ "else" block NEWLINE* ] "}"
+ *   arm    = value { "," value } block
+ *   value  = expr [ "->" expr ]          (a range: num routes only)
+ *
+ * The subject is a num (any width, a flag too) or a text, worked out
+ * once. Exactly one arm runs: the first whose values hold the subject,
+ * else the else block, else nothing (no fall-through). Every value is
+ * fixed (a number or text written out, or a latch), and no value may be
+ * in two arms: ERROR 34. The values go into route_items[]; gen_route.c
+ * turns them into a jump table or a chain of compares. */
+
+#include "monorax.h"
+
+/* The "..." behind a text value (a latch's own value), when it is a
+ * plain text with no ${...}: its node, or -1. */
+static int plain_text(int n) {
+    Expr e = nodes[n];
+    if (e.kind == EXPR_VARIABLE && vars[e.value].latch && vars[e.value].start >= 0) {
+        n = vars[e.value].start;
+        e = nodes[n];
+    }
+    if (e.kind != EXPR_TEXT) {
+        return -1;
+    }
+    if (e.right == 0 || (e.right == 1 && parts[e.left].kind == PART_TEXT)) {
+        return n;
+    }
+    return -1;
+}
+
+/* A text value: lo = its part in parts[] (-1 for ""), hi = its length. */
+static void read_text_value(RouteItem *item, int n) {
+    int plain = plain_text(n);
+    if (plain < 0) {
+        fail(34, "a fixed value for a route: a text written out with no "
+             "${...}, or a latch (use if for values worked out while running)",
+             item->at);
+    }
+    item->node = plain;
+    item->lo = nodes[plain].right == 0 ? -1 : nodes[plain].left;
+    item->hi = nodes[plain].right == 0 ? 0 : parts[nodes[plain].left].len;
+}
+
+/* A number value: its node must have been folded to a number. */
+static long long read_number(int n, Type type, int bits, Token at) {
+    need_fit_bits(type, bits, n);
+    if (nodes[n].kind != EXPR_NUMBER) {
+        fail(34, "a fixed value for a route: a number written out or a "
+             "latch (use if for values worked out while running)", at);
+    }
+    return nodes[n].value;
+}
+
+/* value = expr [ "->" expr ] */
+static void parse_route_value(int s, int arm) {
+    RouteItem *item = &route_items[route_item_count++];
+    item->arm = arm;
+    item->at = peek();
+    int n = parse_expr();
+    item->node = n;
+    Type type = stmts[s].type;
+    if (type == T_TEXT) {
+        need_fit(T_TEXT, n);
+        read_text_value(item, n);
+        if (peek().type == TOK_SYMBOL && is_text(peek(), "->")) {
+            fail(34, "a single text (ranges like 1->5 are for num routes)", peek());
+        }
+        return;
+    }
+    item->lo = item->hi = read_number(n, type, stmts[s].bits, item->at);
+    if (peek().type == TOK_SYMBOL && is_text(peek(), "->")) {
+        advance();
+        Token to = peek();
+        item->hi = read_number(parse_expr(), type, stmts[s].bits, to);
+        if (item->hi < item->lo) {
+            fail(34, "a range from low to high (like 1->5)", to);
+        }
+    }
+}
+
+/* Orders for qsort: numbers by where they start, texts by length, then
+ * by their characters. */
+static int number_order(const void *pa, const void *pb) {
+    const RouteItem *a = pa, *b = pb;
+    return (a->lo > b->lo) - (a->lo < b->lo);
+}
+
+static int text_order(const void *pa, const void *pb) {
+    const RouteItem *a = pa, *b = pb;
+    if (a->hi != b->hi) {
+        return a->hi < b->hi ? -1 : 1;
+    }
+    if (a->hi == 0) {
+        return 0;
+    }
+    return memcmp(parts[a->lo].text, parts[b->lo].text, (size_t)a->hi);
+}
+
+/* No value may be in two arms (or twice in one): the later one written
+ * is the mistake. */
+static void check_overlaps(int first, int count, int is_text_route) {
+    if (count < 2) {
+        return;
+    }
+    RouteItem *sorted = xmalloc(sizeof(RouteItem) * (size_t)count);
+    memcpy(sorted, &route_items[first], sizeof(RouteItem) * (size_t)count);
+    qsort(sorted, (size_t)count, sizeof(RouteItem),
+          is_text_route ? text_order : number_order);
+    for (int i = 1; i < count; i++) {
+        RouteItem a = sorted[i - 1], b = sorted[i];
+        int same = is_text_route ? text_order(&a, &b) == 0 : b.lo <= a.hi;
+        if (same) {
+            /* report the one written later */
+            RouteItem later = a.at.start > b.at.start ? a : b;
+            fail(34, is_text_route
+                 ? "a value that no other arm of this route has (each text "
+                   "may be in one arm only)"
+                 : "a value that no other arm of this route has (each number "
+                   "may be in one arm only, also through a range)", later.at);
+        }
+    }
+    free(sorted);
+}
+
+int parse_route(void) {
+    int s = new_stmt(STMT_ROUTE);
+    enter(peek());
+    advance();
+    int subject = parse_expr();
+    Type type = nodes[subject].type;
+    if (type != T_NUM && type != T_NUM64 && type != T_TEXT) {
+        fail(28, type == T_DEC
+             ? "a num or text to route on (a dec is rarely exactly equal: "
+               "compare it with if)"
+             : "a num or text to route on", nodes[subject].op);
+    }
+    stmts[s].value = subject;
+    stmts[s].type = type;
+    stmts[s].bits = type == T_NUM64 ? 64 : 32;
+    if (type == T_NUM && nodes[subject].kind == EXPR_VARIABLE) {
+        stmts[s].bits = vars[nodes[subject].value].bits;
+    }
+    stmts[s].end = route_item_count;
+    stmts[s].else_body = -1;
+
+    expect_open_brace();
+    skip_newlines();
+    int arms = 0, last = -1, has_else = 0;
+    while (!is_text(peek(), "}") && peek().type != TOK_EOF) {
+        if (has_else) {
+            fail(34, "} (else is the last arm of a route)", peek());
+        }
+        if (is_keyword(peek(), "else")) {
+            advance();
+            has_else = 1;
+            stmts[s].else_body = parse_block();
+        } else {
+            int arm = new_stmt(STMT_ARM);
+            stmts[arm].var = arms;
+            while (1) {
+                parse_route_value(s, arms);
+                if (!(peek().type == TOK_SYMBOL && is_text(peek(), ","))) {
+                    break;
+                }
+                advance();
+            }
+            stmts[arm].body = parse_block();
+            if (last < 0) {
+                stmts[s].body = arm;
+            } else {
+                stmts[last].next = arm;
+            }
+            last = arm;
+            arms++;
+        }
+        /* the next arm on a new line; else may also follow as } else { */
+        if (!is_text(peek(), "}") && !is_keyword(peek(), "else")) {
+            expect_type(TOK_NEWLINE, "newline");
+        }
+        skip_newlines();
+    }
+    expect_symbol("}");
+    stmts[s].by = route_item_count - stmts[s].end;
+    check_overlaps(stmts[s].end, stmts[s].by, type == T_TEXT);
+    leave();
+    return s;
+}

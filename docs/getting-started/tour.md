@@ -153,6 +153,53 @@ Parentheses around a condition are optional: `if n > 0 {` and
 before it, or the parser reports `ERROR 14`. Combine conditions with `&&`,
 `||` and `!`.
 
+## Picking by a value: route
+
+A long `if` / `else if` chain on one value is a `route`: each arm lists
+values or ranges, and the first that holds the value runs. Only that arm
+runs, then the program goes on after the route.
+
+```
+cell text day_kind(num day) {
+    route day {
+        1->5 {
+            return "work"
+        }
+        6, 7 {
+            return "weekend"
+        }
+        else {
+            return "no such day"
+        }
+    }
+}
+
+cell num main() {
+    print(day_kind(3))
+    print(day_kind(7))
+    print(day_kind(9))
+    route "stop" {
+        "go" {
+            print("moving")
+        }
+        "stop" {
+            print("halt")
+        }
+    }
+}
+```
+
+```output
+work
+weekend
+no such day
+halt
+```
+
+The value is a `num` or a `text`; the arm values are written out (or
+latches), and each may be in one arm only (see
+[route](../reference/language.md#route)).
+
 ## Yes or no: flag
 
 ```
@@ -340,7 +387,7 @@ cell num main() {
 ```
 
 A comment starts with `##`. A `num` parameter is a copy, so changing `n`
-inside `fib` doesn't change the caller's value. A cell has at most 6
+inside `fib` doesn't change the caller's value. A cell has at most 32
 parameters.
 
 ## Formatting numbers
@@ -537,6 +584,50 @@ A collection holds nums or texts: `trail(text)`, `atlas(text: num)` and
 so on. `parts` gets its kind from `split`, which gives a `trail(text)`.
 See [What it holds](../reference/language.md#what-a-collection-holds).
 
+## Shapes
+
+A shape puts values that belong together under one name: a point's `x`
+and `y`, or an enemy's position, health and name. Declare it next to the
+cells, one field per line, with a start value if it needs one:
+
+```
+shape Enemy {
+    num x
+    num y
+    num hp = 3
+    text name = "drone"
+}
+
+cell num hit(Enemy e, num damage) {
+    e.hp += -damage
+    return e.hp
+}
+
+cell num main() {
+    Enemy boss = Enemy(x: 70, y: 4, name: "boss")
+    hit(boss, 1)
+    print("${boss.name} has ${boss.hp} hp")
+
+    trail(Enemy) wave = [Enemy(x: 10, y: 1), Enemy(x: 20, y: 2)]
+    repeat e in wave {
+        e.x += -5
+    }
+    wave[1].hp = 9
+    print(wave)
+}
+```
+
+```output
+boss has 2 hp
+[Enemy(x: 5, y: 1, hp: 3, name: "drone"), Enemy(x: 15, y: 2, hp: 9, name: "drone")]
+```
+
+`Enemy(x: 70, ...)` names the fields it sets, in any order; the others
+keep their start values. Shapes behave like collections: `=` copies one,
+and a cell that gets one shares it, so `hit` changes `boss`. In a
+`trail(Enemy)`, `wave[1]` and the `e` of `repeat` are the elements
+themselves. See [Shapes](../reference/language.md#shapes).
+
 ## Menus
 
 ```
@@ -544,14 +635,17 @@ cell num main() {
     trail options = ["Status", "Reboot", "Exit"]
     num running = 1
     chase running {
-        num pick = menu(options)
-        if pick == 0 {
-            print("All good")
-        } else if pick == 1 {
-            print("Rebooting...")
-        } else {
-            print("Bye!")
-            running = 0
+        route menu(options) {
+            0 {
+                print("All good")
+            }
+            1 {
+                print("Rebooting...")
+            }
+            else {
+                print("Bye!")
+                running = 0
+            }
         }
     }
 }
@@ -583,7 +677,8 @@ numbers and reads them instead:
 ```
 
 `menu` gives the position of the option picked (`0` for the first), or
-`-1` when the user leaves with `q` or Esc. See
+`-1` when the user leaves with `q` or Esc, which the `else` arm also
+catches. See
 [Menus](../reference/builtins.md#menu).
 
 ## Text

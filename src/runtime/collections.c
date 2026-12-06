@@ -10,7 +10,7 @@
 static const char *kind_name(int kind) {
     kind &= MX_KIND_MASK;
     return kind == MX_ARRAY ? "array" : kind == MX_TRAIL ? "trail"
-         : kind == MX_ATLAS ? "atlas" : "text";
+         : kind == MX_ATLAS ? "atlas" : kind == MX_SHAPE ? "shape" : "text";
 }
 
 /* How many places to look at: dead ones included for an atlas. */
@@ -79,15 +79,19 @@ void mx_free(MxColl *c) {
     if (c == NULL) {
         return;
     }
+    if (c->kind == MX_SHAPE) {
+        shape_free((MxShape *)c);
+        return;
+    }
     mx_stats.freed++;
     mx_stats.alive--;
-    if (c->text_values || c->text_keys) {
+    if (c->text_values || c->text_keys || c->shape) {
         int n = places(c);
         for (int i = 0; i < n; i++) {
             if (is_dead(c, i)) {
                 continue;               /* freed when it was pulled */
             }
-            if (c->text_values) {
+            if (c->text_values || c->shape) {
                 mx_free((MxColl *)c->values[i]);
             }
             if (c->text_keys) {
@@ -206,7 +210,7 @@ void put(MxColl *c, long long key, long long value) {
         if (c->text_keys) {
             mx_free((MxColl *)key);         /* it has this key already */
         }
-        if (c->text_values) {
+        if (c->text_values || c->shape) {
             mx_free((MxColl *)c->values[i]);
         }
         c->values[i] = value;
@@ -245,6 +249,7 @@ MxColl *mx_copy(MxColl *src, int kind, int reversed) {
     MxColl *c = mx_new(kind, 0, 0);
     c->text_values = src->text_values;
     c->text_keys = c->kind == MX_ATLAS && src->kind == MX_ATLAS && src->text_keys;
+    c->shape = src->shape;
     int n = places(src);
     if (kind != MX_ATLAS) {
         reserve(c, src->len);
@@ -257,6 +262,8 @@ MxColl *mx_copy(MxColl *src, int kind, int reversed) {
         long long value = src->values[from];
         if (src->text_values) {
             value = (long long)own_text((MxColl *)value);
+        } else if (src->shape) {
+            value = (long long)mx_shape_copy((MxShape *)value);
         }
         if (c->kind == MX_ATLAS) {
             long long key = src->kind == MX_ATLAS ? src->keys[from] : from;
@@ -277,6 +284,10 @@ void mx_assign(MxColl *dst, MxColl *src) {
     if (dst == src) {
         return;
     }
+    if (dst->shape && dst->walking) {
+        fatal("a collection of shapes got a new value while a repeat loop "
+              "was going through it");
+    }
     MxColl *copy = mx_copy(src, dst->kind, 0);
     /* dst's own elements go: free them as mx_free would, keeping dst. */
     MxColl old = *dst;
@@ -287,6 +298,7 @@ void mx_assign(MxColl *dst, MxColl *src) {
     copy->kind = dst->kind;
     copy->text_values = dst->text_values;   /* src may be an empty [] */
     copy->text_keys = dst->text_keys;
+    copy->shape = dst->shape;
     copy->walking = dst->walking;   /* loops going through dst go on */
     *dst = *copy;
     free(copy);     /* for mx_stats: copy counted as made, gone as freed */

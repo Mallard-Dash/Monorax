@@ -24,6 +24,23 @@ static long long take(int is_text, long long x, int is_temp) {
     return is_temp ? x : (long long)own_text((MxColl *)x);
 }
 
+/* An element (an atlas's value) as c keeps it: also a shape of its own,
+ * for a collection of shapes. */
+static long long take_value(MxColl *c, long long x, int is_temp) {
+    if (c->shape) {
+        return is_temp ? x : (long long)mx_shape_copy((MxShape *)x);
+    }
+    return take(c->text_values, x, is_temp);
+}
+
+/* pull would free a shape a repeat loop may be using (as its variable). */
+static void check_not_walked(MxColl *c, int line) {
+    if (c->shape && c->walking) {
+        runtime_error(line, "can't pull from a collection of shapes while a "
+                      "repeat loop goes through it");
+    }
+}
+
 /* A value as the caller gets it: a num, or a new text (never NULL). */
 static long long hand_out(int is_text, long long x) {
     if (!is_text) {
@@ -64,12 +81,12 @@ long long mx_get_any(MxColl *c, long long key, int free_key, int line) {
 void mx_set_any(MxColl *c, long long key, long long value, int flags, int line) {
     if (c->kind == MX_ATLAS) {
         long long k = take(c->text_keys, key, flags & 1);
-        put(c, k, take(c->text_values, value, flags & 2));
+        put(c, k, take_value(c, value, flags & 2));
         return;
     }
     check_index(c, (int)key, line);
-    long long v = take(c->text_values, value, flags & 2);
-    if (c->text_values) {
+    long long v = take_value(c, value, flags & 2);
+    if (c->text_values || c->shape) {
         mx_free((MxColl *)c->values[(int)key]);
     }
     c->values[(int)key] = v;
@@ -81,7 +98,7 @@ int mx_push_any(MxColl *c, long long value, int value_is_temp) {
         fatal("a trail can't hold more than 2147483647 elements");
     }
     reserve(c, c->len + 1);
-    c->values[c->len++] = take(c->text_values, value, value_is_temp);
+    c->values[c->len++] = take_value(c, value, value_is_temp);
     return c->len;
 }
 
@@ -90,7 +107,11 @@ long long mx_pull_any(MxColl *c, int line) {
     if (c->len == 0) {
         runtime_error(line, "can't pull from an empty trail");
     }
+    check_not_walked(c, line);
     long long v = c->values[--c->len];
+    if (c->shape) {
+        return v;
+    }
     if (!c->text_values) {
         return (int)v;
     }
@@ -103,13 +124,13 @@ long long mx_pull_key_any(MxColl *c, long long key, int free_key) {
     int s = find_slot(c, key);
     long long result;
     if (s < 0) {
-        result = nothing(c->text_values);
+        result = c->shape ? (long long)mx_shape_new(c->shape) : nothing(c->text_values);
     } else {
         int at = c->slots[s] - 1;
         long long v = c->values[at];
         c->values[at] = 0;
         remove_key(c, at, s);
-        result = !c->text_values ? (int)v
+        result = c->shape ? v : !c->text_values ? (int)v
                  : v != 0 ? v : (long long)text_make("", 0);
     }
     drop_key(c, key, free_key);
@@ -131,9 +152,11 @@ int mx_has_any(MxColl *c, long long x, int free_x) {
     } else {
         x_is_text = c->text_values;
         for (int i = 0; i < c->len && !found; i++) {
-            found = x_is_text ? same_text((MxColl *)c->values[i], (MxColl *)x)
-                              : (int)c->values[i] == (int)x;
+            found = c->shape ? same_shape((MxShape *)c->values[i], (MxShape *)x)
+                  : x_is_text ? same_text((MxColl *)c->values[i], (MxColl *)x)
+                  : (int)c->values[i] == (int)x;
         }
+        x_is_text |= c->shape != NULL;      /* a temporary shape is freed too */
     }
     if (free_x && x_is_text) {
         mx_free((MxColl *)x);

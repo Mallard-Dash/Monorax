@@ -78,7 +78,9 @@ by **index**, not by pointer:
 - `stmts[]` holds statements (`Stmt`). A block is a chain: each statement
   holds the index of the next one (`next`, `-1` at the end), and `if`,
   `chase` and `repeat` hold the index of the first statement of their
-  blocks.
+  blocks. A `route` holds its first arm (`STMT_ARM`, chained by `next`);
+  the arms' values are in `route_items[]` (`RouteItem`: a number or
+  range, or a text's part).
 - `args[]` holds the arguments of calls and the elements of `[...]`, as
   runs of node indexes; `parts[]` the pieces of texts.
 
@@ -137,6 +139,7 @@ Every node, variable and cell has a `Type`:
 | `T_TEXT` | a text |
 | `T_ARRAY`, `T_TRAIL`, `T_ATLAS` | the collections |
 | `T_LITERAL_LIST`, `T_LITERAL_PAIRS`, `T_LITERAL_EMPTY` | a `[...]` before it is known which collection it becomes |
+| `T_SHAPE` | a shape, with its number in `shapes[]` added as `SHAPE_BITS(id)` |
 
 Three details:
 
@@ -149,6 +152,13 @@ Three details:
   `TEXT_KEYS` (an atlas's keys are texts). `BASE(t)` removes them,
   `elem_type(t)` and `key_type(t)` read them, and `type_name(t)` prints
   `trail(text)` or `atlas(text: num)`.
+- **Shapes are numbered.** A shape's type is `T_SHAPE | SHAPE_BITS(id)`,
+  and a collection of shapes adds the same bits to its kind
+  (`T_TRAIL | SHAPE_BITS(id)`), the way `TEXT_VALUES` says it holds texts.
+  `SHAPE_ID(t)` gives the number back (or -1), `IS_SHAPE(t)` tests for a
+  shape, `ANY_FLAGS` / `VALUE_FLAGS` cover texts and shapes together, and
+  `RUNTIME_KIND(t)` cuts the shape bits off before a kind goes to the
+  runtime.
 - **Types are the runtime's kinds.** `T_ARRAY` to `T_TEXT` and the two
   flags have the same numbers as the runtime's `MX_ARRAY` ... `MX_TEXT`
   and `MX_TEXT_VALUES` / `MX_TEXT_KEYS`, so a type goes to `mx_new()` as
@@ -208,6 +218,34 @@ A **latch** whose value folds to a number (`Var.start` is an
 `parse_primary()`, so it takes part in constant folding and range checks.
 An orbit latch like that needs no storage at all (`Var.folded`).
 
+## Shapes and fields
+
+[`parse_shape.c`](../../src/compiler/parse_shape.c) reads shapes before
+anything else: `find_shapes()` notes every `shape Name` at the top level
+of every file, so a type can name one declared further down or in a
+fetched file, then `parse_shapes()` reads their fields into `shapes[]`
+(`Shape`, `Field`) and checks that no shape holds itself. `parse_type()`
+knows shape names through `shape_type_at()`, and `Point(x: 1)` becomes an
+`EXPR_NEW` node (`parse_new()`): `left` is its (field, value) pairs in
+`args[]`, `value` a hidden slot for the shape while it is made.
+
+**A field is a variable of its own: a path.** `parse_postfix()` turns
+`e.x`, `e.pos.x`, `t[i].x` and `game.enemies[i].hp` into an
+`EXPR_VARIABLE` whose variable lives in the third part of `vars[]`, from
+`path_base` on (`is_path(v)`), never reused. It keeps the variable it
+starts from (`Var.root`, see `root_of()`) and its steps in `steps[]`:
+for each, the field's number (or -1 for an element of a collection of
+shapes), the key's node, and the type the step starts from. Because a
+path is an ordinary variable to the rest of the parser, every rule for
+variables works for fields with no extra code: `=`, `+=`, `scan`,
+`push`, `t[i]`, `repeat`, passing to a cell, `need_changeable()` (which
+checks the root). A path has no slot: `use_slot()` and `ban_slot()`
+ignore it, and the code generator finds its place when it is used (see
+[Code generation](codegen.md#shapes-and-fields)).
+
+An index inside a path can't call anything (`has_call()`), because the
+path's place is worked out at each use.
+
 > Because places in `vars[]` are reused, the code generator, which runs
 > after all parsing, must not read a variable's type from `vars[]`: by
 > then the place may belong to a later variable. Whatever the code
@@ -257,5 +295,6 @@ each other even when a value inside adds parts of its own.
 - Code may be nested 1000 levels deep and an expression 10000 levels
   (`ERROR 29`), because both the parser and the code generator call
   themselves once per level (`enter()` / `leave()` count it).
-- At most 6 parameters per cell: they travel in the 6 argument registers.
+- At most 32 parameters per cell (`MAX_PARAMS`, the size of the arrays in
+  `Function`); the first 6 travel in registers, the rest on the stack.
 - Error messages have a line number but no column.

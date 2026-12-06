@@ -150,9 +150,13 @@ int parse_declare(void) {
         /* trail t = ["a", "b"] or = split(...): without trail(text), what
          * it holds comes from its value. */
         if (is_collection(type) && !given) {
-            type |= nodes[stmts[s].value].type & TEXT_FLAGS;
+            type |= nodes[stmts[s].value].type & ANY_FLAGS;
         }
         need_fit_bits(type, bits, stmts[s].value);
+    }
+    if (latch && IS_SHAPE(type)) {
+        fail(28, "num, dec, flag or text after latch (a latch can't hold a "
+             "shape, whose fields could still be changed)", latch_at);
     }
     if (latch && is_collection(type)) {
         fail(28, "num, dec, flag or text after latch (a latch can't hold a "
@@ -205,22 +209,42 @@ static int plus_equals(int left) {
     return new_binary(plus, left, parse_expr());
 }
 
-/*   assign = NAME ( "=" | "+=" ) expr
- *          | NAME "[" expr "]" ( "=" | "+=" ) expr      (one element)
- * (without the NEWLINE after it) */
+/*   assign = place ( "=" | "+=" ) expr
+ *   place  = NAME { "." NAME | "[" expr "]" }     (fields, elements)
+ * (without the NEWLINE after it). A field (e.x, t[i].hp) is a path, set
+ * like a variable; an element of a collection of nums or texts is a
+ * STMT_SET. */
 static int parse_assign(void) {
     int s = new_stmt(STMT_ASSIGN);
     Token name = expect_type(TOK_NAME, "a name");
     stmts[s].name = name;
+    int var = find_var(name);
+    if (var < 0) {
+        fail(12, "a declared variable", name);
+    }
+    if (is_collection(vars[var].type) || IS_SHAPE(vars[var].type)) {
+        /* e.x, t[i].hp, e.path[0]: follow the fields first */
+        Expr root = { EXPR_VARIABLE, var, name, 0, 1, vars[var].type, 0 };
+        int n = parse_postfix(new_node(root));
+        var = (int)nodes[n].value;
+        name = nodes[n].op;
+        stmts[s].name = name;
+    }
     if (peek().type == TOK_SYMBOL && is_text(peek(), "[")) {
         stmts[s].kind = STMT_SET;
-        int var = find_var(name);
-        if (var >= 0 && vars[var].type == T_TEXT) {
+        if (vars[var].type == T_TEXT) {
             fail(28, "an array, trail or atlas (a text can't be changed one "
                  "character at a time; give it a new value, like "
                  "t = t[:1] + \"x\" + t[2:])", name);
         }
-        stmts[s].var = collection_var(name);
+        if (!is_collection(vars[var].type)) {
+            char expected[160];
+            snprintf(expected, sizeof expected,
+                     "an array, trail or atlas (%.*s is a %s)", name.len, name.start,
+                     type_name(vars[var].type));
+            fail(28, expected, name);
+        }
+        stmts[s].var = var;
         need_changeable(stmts[s].var, name);
         Type type = vars[stmts[s].var].type;
         advance();
@@ -254,16 +278,13 @@ static int parse_assign(void) {
         stmts[s].type = type;
         return s;
     }
-    stmts[s].var = find_var(name);
-    if (stmts[s].var < 0) {
-        fail(12, "a declared variable", name);
-    }
+    stmts[s].var = var;
     need_changeable(stmts[s].var, name);
     note_changed(stmts[s].var);
     hint_compound(name, 0);
     if (at_plus_equals()) {
-        int var = stmts[s].var;
-        Expr read = { EXPR_VARIABLE, var, name, 0, vars[var].borrowed || is_global(var),
+        Expr read = { EXPR_VARIABLE, var, name, 0,
+                      vars[var].borrowed || is_global(var) || is_path(var),
                       vars[var].type, 0 };
         stmts[s].value = plus_equals(new_node(read));
     } else {
@@ -294,23 +315,34 @@ static int parse_repeat(void) {
     }
     advance();
 
-    /* repeat x in t { or repeat x in rev[t] {: every element of t. */
-    int is_each = (peek().type == TOK_KEYWORD && is_text(peek(), "rev")) ||
-                  (peek().type == TOK_NAME &&
-                   ((peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), "{")) ||
-                    peek_at(1).type == TOK_NEWLINE) &&
-                   find_var(peek()) >= 0 &&
-                   is_heap(vars[find_var(peek())].type));
+    /* repeat x in t { or repeat x in rev[t] {: every element of t (t may
+     * be a field, like e.path, or another file's orbit variable, like
+     * lexer.kinds). A name that holds a text, collection or shape starts
+     * one, unless -> follows (repeat i in e.n->10). */
+    int first = -1;
+    int is_each = peek().type == TOK_KEYWORD && is_text(peek(), "rev");
+    int other_file = peek().type == TOK_NAME && find_var(peek()) < 0 &&
+                     peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), ".") &&
+                     !is_call_start();
+    if (!is_each && peek().type == TOK_NAME &&
+        (other_file || (find_var(peek()) >= 0 && is_heap(vars[find_var(peek())].type)))) {
+        first = parse_expr();
+        is_each = !(peek().type == TOK_SYMBOL && is_text(peek(), "->"));
+    }
     if (is_each) {
         stmts[s].kind = STMT_EACH;
-        if (peek().type == TOK_KEYWORD) {
+        if (first < 0) {
             stmts[s].value = parse_rev();
         } else {
-            Token coll = advance();
-            int var = find_var(coll);
-            Expr e = { EXPR_VARIABLE, var, coll, 0, vars[var].borrowed,
-                       vars[var].type, 0 };
-            stmts[s].value = new_node(e);
+            Expr e = nodes[first];
+            if (e.kind != EXPR_VARIABLE || !(is_collection(e.type) || e.type == T_TEXT)) {
+                fail(28, IS_SHAPE(e.type)
+                     ? "a collection or text to go through (a shape has no "
+                       "elements; go through one of its collections, like e.path)"
+                     : "a collection or text to go through, or a range like 1->10",
+                     e.op);
+            }
+            stmts[s].value = first;
         }
         int saved_vars = var_count;
         stmts[s].name = name;
@@ -319,7 +351,7 @@ static int parse_repeat(void) {
         Type of = nodes[stmts[s].value].type;
         Type item = of == T_TEXT ? T_TEXT
                   : BASE(of) == T_ATLAS ? key_type(of) : elem_type(of);
-        stmts[s].var = add_var(name, item, 0);
+        stmts[s].var = add_var(name, item, IS_SHAPE(item));   /* shared */
         stmts[s].type = item;                   /* for the code */
         stmts[s].hidden = new_hidden_var();     /* the position */
         ban_slot(stmts[s].var);                 /* mx_walk gets their */
@@ -331,7 +363,7 @@ static int parse_repeat(void) {
 
     /* The range is read before the counter exists, so 1->i can't use it. */
     /* The counter is a num(32), so the range must fit in one. */
-    stmts[s].value = parse_expr();
+    stmts[s].value = first >= 0 ? first : parse_expr();
     need_fit_bits(T_NUM, 32, stmts[s].value);
     if (peek().type != TOK_SYMBOL || !is_text(peek(), "->")) {
         fail(1, "-> between the start and the end (like 1->10)", peek());
@@ -383,6 +415,7 @@ static void hint_other_language(Token start) {
         { "bool", "flag" }, { "boolean", "flag" },
         { "const", "latch" }, { "final", "latch" },
         { "global", "Orbit" }, { "static", "Orbit" },
+        { "switch", "route" }, { "match", "route" },
         { NULL, NULL }
     };
     if (peek_at(1).type == TOK_SYMBOL &&
@@ -403,6 +436,7 @@ static void hint_other_language(Token start) {
  *               | type NAME "=" expr
  *               | NAME "=" expr
  *               | if
+ *               | route                 (parse_route.c)
  *               | "chase" expr block
  *               | repeat
  *               | "stop" | "skip"
@@ -413,10 +447,12 @@ static int parse_statement(void) {
     Token start = peek();
     int s;
 
+    int length;
     if (is_keyword(start, "num") || is_keyword(start, "dec") ||
         is_keyword(start, "flag") || is_keyword(start, "latch") ||
         is_keyword(start, "array") || is_keyword(start, "trail") ||
-        is_keyword(start, "atlas") || is_keyword(start, "text")) {
+        is_keyword(start, "atlas") || is_keyword(start, "text") ||
+        (shape_type_at(&length) >= 0 && peek_at(length).type == TOK_NAME)) {
         s = parse_declare();
     } else if (is_keyword(start, "scan")) {
         /* scan(x) on its own: its result (1 or 0) isn't used. */
@@ -432,7 +468,8 @@ static int parse_statement(void) {
         s = new_stmt(STMT_CALL);
         stmts[s].value = parse_call();
     } else if (start.type == TOK_NAME && peek_at(1).type == TOK_SYMBOL &&
-               is_text(peek_at(1), ".") && peek_at(2).type == TOK_NAME) {
+               is_text(peek_at(1), ".") && peek_at(2).type == TOK_NAME &&
+               !(find_var(start) >= 0 && IS_SHAPE(vars[find_var(start)].type))) {
         /* math.x = 1: another file's orbit variable is read-only here. */
         int module = fetched_module(start, peek_at(1));
         int var = find_global(module, peek_at(2));
@@ -442,7 +479,9 @@ static int parse_statement(void) {
         s = new_stmt(STMT_CALL);
         stmts[s].value = parse_expr();     /* reports what is wrong */
     } else if (start.type == TOK_NAME) {
-        hint_other_language(start);
+        if (find_var(start) < 0) {
+            hint_other_language(start);
+        }
         s = parse_assign();
     } else if (is_keyword(start, "if")) {
         s = parse_if();
@@ -455,6 +494,8 @@ static int parse_statement(void) {
         stmts[s].body = parse_loop_body();
     } else if (is_keyword(start, "repeat")) {
         s = parse_repeat();
+    } else if (is_keyword(start, "route")) {
+        s = parse_route();
     } else if (is_keyword(start, "stop") || is_keyword(start, "skip")) {
         if (loop_depth == 0) {
             fail(20, "a chase or repeat loop around it", start);
@@ -479,7 +520,7 @@ static int parse_statement(void) {
         }
         expect_symbol(")");
     } else {
-        fail(1, "a statement (return, num, dec, text, if, chase, repeat, print, scan or a name)", start);
+        fail(1, "a statement (return, num, dec, text, if, route, chase, repeat, print, scan or a name)", start);
         return -1;  /* not reached: fail() exits */
     }
 

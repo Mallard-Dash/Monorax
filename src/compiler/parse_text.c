@@ -256,12 +256,13 @@ static int parse_text(Token t, int *count) {
             char decoded = 0;
             if (c == 'n')  decoded = '\n';
             if (c == 't')  decoded = '\t';
+            if (c == 'r')  decoded = '\r';   /* back to the line start */
             if (c == '"')  decoded = '"';
             if (c == '\\') decoded = '\\';
             if (c == '$')  decoded = '$';
             if (c == 'e')  decoded = 27;    /* ESC, for terminal colors */
             if (decoded == 0) {
-                fail_text(24, "an escape: \\n, \\t, \\e, \\\", \\\\ or \\$", s, 2,
+                fail_text(24, "an escape: \\n, \\t, \\r, \\e, \\\", \\\\ or \\$", s, 2,
                           t.line);
             }
             buf[n++] = decoded;

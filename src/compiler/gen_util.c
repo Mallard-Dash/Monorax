@@ -47,9 +47,9 @@ int loop_count = 0;     /* how many of loops[] are in use */
 
 /* The registers that carry arguments 1 to 6 in the x86-64 C calling
  * convention, as 64-bit and 32-bit names. */
-const char *ARG_REGS64[MAX_PARAMS] = { "rdi", "rsi", "rdx", "rcx", "r8", "r9" };
+const char *ARG_REGS64[ARG_REG_COUNT] = { "rdi", "rsi", "rdx", "rcx", "r8", "r9" };
 
-const char *ARG_REGS32[MAX_PARAMS] = { "edi", "esi", "edx", "ecx", "r8d", "r9d" };
+const char *ARG_REGS32[ARG_REG_COUNT] = { "edi", "esi", "edx", "ecx", "r8d", "r9d" };
 
 /* A cell's name in the assembly. main keeps its name, because the C
  * library starts the program there. Every other cell gets "mxc_" in front,
@@ -97,7 +97,9 @@ const char *where(int v) {
     static int next = 0;
     char *buf = buffers[next];
     next = (next + 1) % 4;
-    if (!is_global(v)) {
+    if (is_path(v)) {
+        path_where(v, buf, sizeof buffers[0]);  /* a field (gen_shape.c) */
+    } else if (!is_global(v)) {
         snprintf(buf, sizeof buffers[0], "%d(%%rbp)", slot(v));
     } else if (vars[v].module == 0) {
         snprintf(buf, sizeof buffers[0], "mxo_%.*s(%%rip)", vars[v].name.len, vars[v].name.start);
@@ -146,7 +148,7 @@ int simple_operand(int n, char *buf) {
         sprintf(buf, "$%lld", e.value);
         return 1;
     }
-    if (e.kind == EXPR_VARIABLE && e.type == T_NUM) {
+    if (e.kind == EXPR_VARIABLE && e.type == T_NUM && !is_path((int)e.value)) {
         loc(e.value, buf);
         return 1;
     }
@@ -253,6 +255,9 @@ int gen_any(int n, Type kind, FILE *out) {
     if (kind == T_TEXT) {
         return gen_text(n, out);
     }
+    if (IS_SHAPE(kind)) {
+        return gen_shape(n, out);
+    }
     gen_expr(n, out);
     return 0;
 }
@@ -261,7 +266,7 @@ void gen_new_collection(int n, Type kind, FILE *out) {
     Expr e = nodes[n];
     if (e.kind == EXPR_VARIABLE || e.kind == EXPR_REV) {
         gen_load_collection(e.kind == EXPR_REV ? e.left : e.value, "rdi", out);
-        fprintf(out, "    movl $%d, %%esi\n", kind);
+        fprintf(out, "    movl $%d, %%esi\n", RUNTIME_KIND(kind));
         fprintf(out, "    movl $%d, %%edx\n", e.kind == EXPR_REV);
         gen_runtime_call("mx_copy", out);
         return;
@@ -269,7 +274,7 @@ void gen_new_collection(int n, Type kind, FILE *out) {
     if (is_fresh(n)) {
         gen_fresh(n, out);
         fprintf(out, "    movq %%rax, %%rdi\n");
-        fprintf(out, "    movl $%d, %%esi\n", kind);
+        fprintf(out, "    movl $%d, %%esi\n", RUNTIME_KIND(kind));
         gen_runtime_call("mx_take", out);
         return;
     }
@@ -277,14 +282,15 @@ void gen_new_collection(int n, Type kind, FILE *out) {
      * elements are computed (they may call cells), and add them one by
      * one: push for an array or trail, set (key, value) for an atlas. */
     int hidden = e.value;
-    fprintf(out, "    movl $%d, %%edi\n", kind);
+    fprintf(out, "    movl $%d, %%edi\n", RUNTIME_KIND(kind));
     fprintf(out, "    movl $0, %%esi\n");
     fprintf(out, "    movl $%d, %%edx\n", e.op.line);
     gen_runtime_call("mx_new", out);
+    gen_shapes_of(kind, out);
     fprintf(out, "    movq %%rax, %d(%%rbp)\n", slot(hidden));
     Type held = e.type;                 /* texts or nums, keys and values */
     for (int i = 0; i < e.right; i++) {
-        if (BASE(kind) == T_ATLAS && (held & TEXT_FLAGS)) {
+        if (BASE(kind) == T_ATLAS && (held & ANY_FLAGS)) {
             int key_temp = gen_any(args[e.left + 2 * i], key_type(held), out);
             fprintf(out, "    pushq %%rax\n");
             push_depth++;
@@ -296,8 +302,8 @@ void gen_new_collection(int n, Type kind, FILE *out) {
             fprintf(out, "    movl $%d, %%r8d\n", e.op.line);
             gen_load_collection(hidden, "rdi", out);
             gen_runtime_call("mx_set_any", out);
-        } else if (held & TEXT_VALUES) {
-            int temp = gen_any(args[e.left + i], T_TEXT, out);
+        } else if (held & VALUE_FLAGS) {
+            int temp = gen_any(args[e.left + i], elem_type(held), out);
             fprintf(out, "    movq %%rax, %%rsi\n");
             fprintf(out, "    movl $%d, %%edx\n", temp);
             gen_load_collection(hidden, "rdi", out);
@@ -324,7 +330,7 @@ void gen_new_collection(int n, Type kind, FILE *out) {
     gen_load_collection(hidden, "rax", out);
     if (BASE(kind) == T_ARRAY) {
         fprintf(out, "    movq %%rax, %%rdi\n");
-        fprintf(out, "    movl $%d, %%esi\n", kind);
+        fprintf(out, "    movl $%d, %%esi\n", RUNTIME_KIND(kind));
         gen_runtime_call("mx_take", out);
     }
 }

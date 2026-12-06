@@ -57,7 +57,8 @@ static int is_declare_start(Token t) {
             return 1;
         }
     }
-    return 0;
+    int length;
+    return t.type == TOK_NAME && shape_type_at(&length) >= 0;
 }
 
 static int orbit_last = -1;     /* the start cell's last statement so far */

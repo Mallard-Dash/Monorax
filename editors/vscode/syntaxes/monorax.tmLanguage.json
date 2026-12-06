@@ -7,7 +7,9 @@
     { "include": "#string" },
     { "include": "#comment" },
     { "include": "#cell-definition" },
+    { "include": "#shape-definition" },
     { "include": "#repeat-header" },
+    { "include": "#shape-type" },
     { "include": "#keywords" },
     { "include": "#numbers" },
     { "include": "#operators" },
@@ -24,7 +26,7 @@
       "patterns": [
         {
           "name": "constant.character.escape.monorax",
-          "match": "\\\\[nt\"\\\\$]"
+          "match": "\\\\[ntre\"\\\\$]"
         },
         {
           "name": "invalid.illegal.escape.monorax",
@@ -59,13 +61,26 @@
     },
     "cell-definition": {
       "comment": "cell num(32) main(  -> highlight the function name",
-      "match": "\\b(cell)\\s+(num|dec|flag|sym|none|array|trail|atlas|text)(?:\\s*\\(\\s*(\\d+)\\s*\\))?\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "match": "\\b(cell)\\s+(num|dec|flag|sym|none|array|trail|atlas|text|[A-Z][A-Za-z0-9_]*)(?:\\s*\\(\\s*(\\d+)\\s*\\))?\\s+([A-Za-z_][A-Za-z0-9_]*)",
       "captures": {
         "1": { "name": "keyword.other.cell.monorax" },
         "2": { "name": "storage.type.monorax" },
         "3": { "name": "constant.numeric.monorax" },
         "4": { "name": "entity.name.function.monorax" }
       }
+    },
+    "shape-definition": {
+      "comment": "shape Point {   -> highlight the shape's name",
+      "match": "\\b(shape)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": { "name": "keyword.other.shape.monorax" },
+        "2": { "name": "entity.name.type.shape.monorax" }
+      }
+    },
+    "shape-type": {
+      "comment": "A shape's name (it starts with a capital letter) before a name or a (: Point p, Point(x: 1). Not before ) or , so latches like MAX stay plain. Orbit and Args are left to #keywords.",
+      "match": "\\b(?!Orbit\\b|Args\\b)[A-Z][A-Za-z0-9_]*\\b(?=\\s*\\(|\\s+[A-Za-z_])",
+      "name": "entity.name.type.shape.monorax"
     },
     "repeat-header": {
       "comment": "repeat i in 1->10 by 2 {   -> in and by are keywords only here",
