@@ -156,7 +156,7 @@ The compiler's files share their types and functions through
 |---|---|---|
 | `compiler/token.h`, `lexer.c` | lexer | tokens, the spelling of the language, statement endings |
 | `compiler/monorax.h` | all | the types (`Type`, `Expr`, `Stmt`, `Var`, `Function` ...), the shared tables, every function used by more than one file |
-| `compiler/tables.c` | parser | the tables, token helpers (`peek`, `advance`, `expect_*`), errors (`fail`), type names |
+| `compiler/tables.c` | parser | the tables, token helpers (`peek`, `advance`, `expect_*`), errors (`fail`), warnings (`warn`, `print_warnings`), type names |
 | `compiler/types.c` | parser | reading types (`parse_type`), type checks (`need_num`, `need_fit`, `need_flag` ...), variables and register counts |
 | `compiler/parse_expr.c` | parser | expressions by precedence, operator nodes, constant folding (`fold`), numbers |
 | `compiler/parse_call.c` | parser | calls, built-ins, text functions, conversions, `scan`, `[...]`, `rev`, indexes |
@@ -165,14 +165,16 @@ The compiler's files share their types and functions through
 | `compiler/program.c` | parser | reading files and `fetch`, the two passes, registers per cell, `main()` |
 | `compiler/parse_orbit.c` | parser | the top-level blocks: `Orbit` (global variables and latches) and `Args` (command-line options), into the hidden start cell |
 | `compiler/parse_route.c` | parser | the `route` statement: its arms, fixed values and ranges, overlap checks (ERROR 34) |
+| `compiler/parse_cellvalue.c` | parser | cells as values: the `cell dec(dec)` type and its signatures (`sigs[]`), a cell's name as a value, calls through a cell variable, where one can't go (ERROR 36) |
+| `compiler/parse_scroll.c` | parser | scrolls (files): `scroll(path)`, `push`/`pull`/`has`/`save`/`wipe` on one, `found`, where a scroll can't go (ERROR 35), the warnings about writes that never reach the file |
 | `compiler/parse_shape.c` | parser | shapes: finding and reading them, shape names in types, `Point(x: 1)` (`parse_new`), fields as paths (`parse_postfix`) |
 | `compiler/gen_util.c` | code generator | stack slots and registers, number conversions, runtime calls, building collections |
 | `compiler/gen_math.c` | code generator | operands, conditions (`gen_branch`), division, bitwise operators, `num(64)` and `dec` operators, runtime-error helpers |
 | `compiler/gen_expr.c` | code generator | `gen_expr`, texts (`gen_text`), text functions |
 | `compiler/expr_info.c` | code generator | questions about an expression: what it uses (`mentions`, `scans_into`), whether it reads an orbit variable or calls something (`left_first`) |
 | `compiler/gen_shape.c` | code generator | shapes: where a field is (`path_where`), making one, comparing, the shape tables for the runtime |
-| `compiler/gen_call.c` | code generator | calls to cells and to C functions, the collection built-ins and `menu` |
-| `compiler/gen_loops.c` | code generator | `repeat` loops |
+| `compiler/gen_call.c` | code generator | calls to cells and to C functions, calls through a cell value and the wrappers for extern cells used as values, the collection built-ins, `menu` and the scroll built-ins |
+| `compiler/gen_loops.c` | code generator | `repeat` loops (also over a scroll's lines) |
 | `compiler/gen_route.c` | code generator | `route`: a jump table for dense numbers, otherwise a chain of compares; texts through `mx_route_text` |
 | `compiler/gen_stmt.c` | code generator | statements, blocks, a cell's start and end (stack parameters) |
 | `compiler/gen_program.c` | code generator | the whole file: cells, the main wrapper of an orbit, error helpers, texts, orbit/Args/shape data |
@@ -184,7 +186,9 @@ The compiler's files share their types and functions through
 | `runtime/shape.c` | runtime | shapes: making, copying, assigning, freeing, comparing and showing them; collections of shapes |
 | `runtime/text.c`, `textfn.c` | runtime | texts and building them; the text functions |
 | `runtime/io.c` | runtime | `print`, `scan`, showing decimals |
+| `runtime/scroll.c` | runtime | scrolls (files): reading and writing lines, writing what waits at exit and on Ctrl-C, `kill` or a crash |
 | `runtime/menu.c` | runtime | the built-in `menu` |
+| `runtime/keys.c` | runtime | single key presses, for `lib/keys.mx` (extern cells) |
 | `runtime/args.c` | runtime | command-line options: `mx_args`, `--help`, "did you mean" |
 | `runtime/stats.c` | runtime | the counters for `monorax --stats` |
 | `tools/measure.c` | — | `build/measure`: times a command and reports its peak memory, for `monorax -v` and `--stats` |

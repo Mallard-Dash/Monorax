@@ -67,6 +67,9 @@ static int uses(int n, int var, int only_scans) {
     case EXPR_BINARY:
         return uses(e.left, var, only_scans) || uses(e.right, var, only_scans);
     case EXPR_CALL: case EXPR_BUILTIN: case EXPR_LIST: case EXPR_TEXTFN: {
+        if (direct && call_var(e) >= 0 && same_place(call_var(e), var)) {
+            return 1;                   /* f(x) reads the cell variable f */
+        }
         int count = e.type == T_LITERAL_PAIRS ? 2 * e.right : e.right;
         for (int i = 0; i < count; i++) {
             if (uses(args[e.left + i], var, only_scans)) {

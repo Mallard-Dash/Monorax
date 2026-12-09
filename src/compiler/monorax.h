@@ -27,7 +27,12 @@
  * [] any of the three. */
 typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
                T_LITERAL_LIST, T_LITERAL_PAIRS, T_LITERAL_EMPTY,
-               T_NUM64, T_DEC, T_SHAPE } Type;
+               T_NUM64, T_DEC, T_SHAPE, T_SCROLL, T_CELL } Type;
+
+/* T_SCROLL is an open file (see parse_scroll.c and runtime/scroll.c): a
+ * variable holds its address, like a collection's, and it is closed at
+ * the end of its block. It can't be copied, stored or returned: only a
+ * cell's variable or parameter (shared with the cell) holds one. */
 
 /* What a collection holds is added to its Type: TEXT_VALUES for a
  * trail(text) or array(text) (an atlas: text values), TEXT_KEYS for an
@@ -53,6 +58,27 @@ typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
 #define IS_SHAPE(t)     (BASE(t) == T_SHAPE)
 #define RUNTIME_KIND(t) ((int)(t) & 0xfff)           /* for mx_new       */
 
+/* Cell values: a variable or parameter that holds a cell, written
+ * `cell dec(dec) f`. Its type is T_CELL with the number of its signature
+ * (what it takes and gives, an index in sigs[]) added as CELL_BITS, so two
+ * cell types are equal exactly when their signatures are (see
+ * parse_cellvalue.c). */
+#define CELL_BITS(id)   ((Type)(((id) + 1) << 24))
+#define CELL_ID(t)      ((int)(((unsigned)(t) >> 24) & 0x7f) - 1)
+#define MAX_SIGS        127
+#define MAX_VALUE_PARAMS 6      /* a cell value's parameters: all in registers */
+
+typedef struct {
+    Type result;
+    int result_bits;            /* a num result: 1, 8, 16, 32 or 64       */
+    int count;
+    Type params[MAX_VALUE_PARAMS];
+    int bits[MAX_VALUE_PARAMS];
+} Signature;
+
+extern Signature sigs[MAX_SIGS];
+extern int sig_count;
+
 /* The tree
  *
  * An expression is a tree of nodes. `2 + 3 * 4` becomes:
@@ -70,10 +96,12 @@ typedef enum { EXPR_NUMBER, EXPR_VARIABLE, EXPR_UNARY, EXPR_BINARY,
                EXPR_TEXT, EXPR_SLICE, EXPR_SCAN, EXPR_TEXTFN,
                EXPR_CONVERT,    /* num(d) or dec(n): left = the value,
                                  * type = what it becomes               */
-               EXPR_NEW         /* Enemy(x: 1, y: 2): value = a hidden
+               EXPR_NEW,        /* Enemy(x: 1, y: 2): value = a hidden
                                  * slot that holds it while it is made,
                                  * left = its first (field, value) pair
                                  * in args[], right = how many pairs    */
+               EXPR_CELL        /* a cell used as a value (square,
+                                 * math.sin): value = the cell in funcs[] */
              } ExprKind;
 
 /*   EXPR_TEXTFN   upper(t), find(t, part), num(t) ...: value = which one
@@ -96,15 +124,20 @@ typedef enum { EXPR_NUMBER, EXPR_VARIABLE, EXPR_UNARY, EXPR_BINARY,
  *   EXPR_REV      rev[t]: left = t's slot, op = t's name
  *   EXPR_BUILTIN  push / pull / len / has: value = which one (B_PUSH...),
  *                 left / right = its arguments in args[], like a call */
-enum { B_PUSH, B_PULL, B_LEN, B_HAS, B_MENU };
+enum { B_PUSH, B_PULL, B_LEN, B_HAS, B_MENU,
+       B_OPEN,          /* scroll(path): open a file (type T_SCROLL)    */
+       B_SAVE,          /* save(s): write what was pushed to the file   */
+       B_WIPE,          /* wipe(s): empty the file                      */
+       B_FOUND };       /* found(path): is there a file there?          */
 
 typedef struct {
     ExprKind kind;
     long long value;    /* EXPR_NUMBER: the number (for a dec, the bits
                          * of its double, see dec_bits);
                          * EXPR_VARIABLE: index into vars[];
-                         * EXPR_CALL: index into funcs[] (filled in once
-                         * all cells are read, see resolve_calls)       */
+                         * EXPR_CALL: index into funcs[], or -(v + 1)
+                         * for a call through cell variable v (then
+                         * bits = its signature in sigs[])               */
     Token op;           /* EXPR_UNARY / EXPR_BINARY: the operator;
                          * EXPR_VARIABLE / EXPR_CALL: the name          */
     int left;           /* EXPR_BINARY: left side; EXPR_UNARY: operand;
@@ -238,6 +271,8 @@ typedef struct {
                          * doesn't is lent by the caller (see is_lent). */
     int orbit_start;    /* the hidden cell that gives every orbit
                          * variable its start value (see parse_orbits)  */
+    int as_value;       /* an extern cell used as a value: it gets a
+                         * wrapper with the Monorax calling convention   */
 } Function;
 
 /* The files of the program: the program's own (modules[0]) and every
@@ -455,6 +490,8 @@ Token advance(void);
 int is_text(Token t, const char *text);
 void fail(int code, const char *expected, Token got);
 void fail_text(int code, const char *expected, const char *text, int len, int line);
+void warn(int line, const char *format, ...) __attribute__((format(printf, 2, 3)));
+void print_warnings(void);
 void expect_keyword(const char *text);
 void expect_symbol(const char *text);
 Token expect_type(TokenType type, const char *description);
@@ -503,6 +540,9 @@ int parse_conversion(Token name);
 int parse_to_text(void);
 int fetched_module(Token name, Token dot);
 int parse_call(void);
+int parse_arguments(int *count);
+int need_shared_arg(Type want, int arg);
+void wrong_count(Token name, int wanted, int got);
 int is_call_start(void);
 int parse_scan(void);
 int parse_text_index(Token name, int var);
@@ -510,6 +550,20 @@ int parse_text_index(Token name, int var);
 /* parse_text.c */
 int parse_text_value(void);
 int value_bits(int n);
+
+/* parse_cellvalue.c */
+Type parse_cell_type(void);
+int parse_cell_ref(int f, Token name);
+int parse_value_call(Token name, int var);
+void need_no_cell(Type t, Token at, const char *expected);
+int call_bits(Expr e);
+int call_var(Expr e);
+
+/* parse_scroll.c */
+int parse_open(void);
+int parse_scroll_builtin(Token name, int start, int count);
+void need_no_scroll(Type t, Token at, const char *where);
+void scroll_warnings(int func);
 
 /* parse_route.c */
 int parse_route(void);
@@ -591,6 +645,9 @@ void gen_binary_dec(Expr e, FILE *out);
 /* gen_call.c */
 void gen_call(Expr e, FILE *out);
 void gen_builtin(Expr e, FILE *out);
+void gen_scroll_builtin(Expr e, FILE *out);
+void put_value_name(int f, FILE *out);
+void gen_value_wrappers(FILE *out);
 
 /* gen_expr.c */
 int gen_text(int n, FILE *out);

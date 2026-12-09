@@ -19,7 +19,9 @@ library; all their names start with `mx_`.
 | [`text.c`](../../src/runtime/text.c) | texts: making, joining, comparing, indexing, slicing; building `"${...}"` |
 | [`textfn.c`](../../src/runtime/textfn.c) | the text functions (`upper`, `find`, `replace`, `num(t)` ...) |
 | [`io.c`](../../src/runtime/io.c) | `print` of texts and collections, `scan`, showing decimals |
+| [`scroll.c`](../../src/runtime/scroll.c) | scrolls (files): open, push, pull, has, save, wipe, found; writing what waits at exit and on signals |
 | [`menu.c`](../../src/runtime/menu.c) | the built-in `menu` |
+| [`keys.c`](../../src/runtime/keys.c) | single key presses for [`lib/keys.mx`](../../lib/keys.mx) |
 | [`args.c`](../../src/runtime/args.c) | the command line of a program with `Args`: `mx_args`, the cheat sheet, "did you mean" |
 | [`errors.c`](../../src/runtime/errors.c) | runtime errors and the crash handler |
 | [`stats.c`](../../src/runtime/stats.c) | the counters `monorax --stats` shows |
@@ -216,6 +218,58 @@ order.
   with the usual `SIGINT`.
 - **Otherwise** (a pipe, a file, a test) it prints a numbered list and
   reads numbers until one is valid.
+
+## Keys
+
+[`keys.c`](../../src/runtime/keys.c) is called by
+[`lib/keys.mx`](../../lib/keys.mx) through extern cells
+(`mx_key_read(wait)`, `mx_keys_stop()`), not by generated code: the
+library is ordinary Monorax, and the runtime is linked into every program.
+
+- **Key mode.** The first read on a terminal turns off `ICANON` and `ECHO`
+  (and `IXON`, `ICRNL`) with `termios`. `ISIG` stays on, so Ctrl-C still
+  sends `SIGINT` even when the program is busy elsewhere. The terminal is
+  put back by `mx_keys_stop()`: at exit (`atexit`), in the handler for
+  `SIGINT`, `SIGTERM` and `SIGHUP` (which also writes waiting scroll lines
+  with `mx_scroll_rescue`, then ends the program with the signal), and in
+  `scan` before it reads a line.
+- **Reading.** `poll` waits up to `wait` ms (-1: no limit) for a byte. An
+  escape sequence's bytes come together, so after ESC it waits 30 ms for
+  `[` or `O`; anything else is kept for the next read and the key is
+  `"esc"`. Bytes that `scan` already read into `stdin`'s buffer are taken
+  from there first (glibc's `_IO_read_ptr`), so keys and scan can be mixed
+  on a pipe too. A UTF-8 character's bytes are read together.
+- **The name** is returned in a static buffer; the extern call copies it
+  into a Monorax text.
+
+## Scrolls
+
+[`scroll.c`](../../src/runtime/scroll.c) keeps a `MxScroll` per open file.
+It starts with `kind` (`MX_SCROLL`, 11) like a `MxColl`, so `mx_free`
+closes it (`scroll_close`) when the scroll's block ends.
+
+- **Two sides.** Reading goes through a `FILE` opened at the first read
+  (`ready_to_read`), so it keeps its place; writing through a file
+  descriptor opened with `O_APPEND` at the first `push`, so a file that
+  can't be written is reported at that `push`. A file that isn't there
+  reads as empty; `clearerr` before each read lets lines added after the
+  end be read.
+- **Waiting lines.** `push` copies the line and its `\n` into the
+  scroll's 64 KiB buffer; a longer line goes straight to the file. The
+  buffer is written when it is full, before any read, at `save` and
+  `wipe`, and at `scroll_close`. A write that fails is a runtime error;
+  nothing is dropped without one.
+- **Order between scrolls.** Every open scroll is in a list.
+  `others_first` writes the waiting lines of the other scrolls on the
+  same path before one pushes or reads, so their lines stay in order.
+- **The end of the program.** The first `scroll(...)` installs an
+  `atexit` handler (main returned, or a runtime error) and handlers for
+  `SIGINT`, `SIGTERM` and `SIGHUP` (unless the signal is ignored, as under
+  `nohup`); the crash handler in `errors.c` calls the same
+  `mx_scroll_rescue`. It writes every buffer with only `open` and
+  `write`, which are safe in a signal handler, then the signal ends the
+  program as it would have. `push` grows `used` only after the bytes are
+  copied, so a signal never writes half a line.
 
 ## Command-line options
 

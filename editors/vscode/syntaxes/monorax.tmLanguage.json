@@ -61,7 +61,7 @@
     },
     "cell-definition": {
       "comment": "cell num(32) main(  -> highlight the function name",
-      "match": "\\b(cell)\\s+(num|dec|flag|sym|none|array|trail|atlas|text|[A-Z][A-Za-z0-9_]*)(?:\\s*\\(\\s*(\\d+)\\s*\\))?\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "match": "\\b(cell)\\s+(num|dec|flag|sym|none|array|trail|atlas|text|scroll|[A-Z][A-Za-z0-9_]*)(?:\\s*\\(\\s*(\\d+)\\s*\\))?\\s+([A-Za-z_][A-Za-z0-9_]*)",
       "captures": {
         "1": { "name": "keyword.other.cell.monorax" },
         "2": { "name": "storage.type.monorax" },
@@ -119,7 +119,7 @@
         },
         {
           "name": "storage.type.monorax",
-          "match": "\\b(num|dec|flag|sym|array|trail|atlas|text)\\b"
+          "match": "\\b(num|dec|flag|sym|array|trail|atlas|text|scroll)\\b"
         },
         {
           "name": "keyword.other.monorax",
@@ -131,7 +131,7 @@
         },
         {
           "name": "support.function.builtin.monorax",
-          "match": "\\b(print|scan|push|pull|len|has|upper|lower|strip|lstrip|rstrip|find|count|startswith|endswith|replace|ord|chr|isdigit|isalpha|isalnum|isspace|isupper|islower|isnum|split|join|menu)\\b"
+          "match": "\\b(print|scan|push|pull|len|has|upper|lower|strip|lstrip|rstrip|find|count|startswith|endswith|replace|ord|chr|isdigit|isalpha|isalnum|isspace|isupper|islower|isnum|split|join|menu|save|wipe|found)\\b"
         }
       ]
     },

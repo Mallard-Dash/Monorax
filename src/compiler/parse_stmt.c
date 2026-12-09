@@ -132,6 +132,13 @@ int parse_declare(void) {
     int bits;
     Type type = parse_type(&bits);
     int given = type_given;
+    if (latch) {
+        need_no_scroll(type, latch_at, "num, dec, flag or text after latch");
+    }
+    if (declaring_orbit) {
+        need_no_scroll(type, latch_at, "a num, dec, flag, text, collection or shape "
+                       "in an Orbit");
+    }
     Token name = expect_type(TOK_NAME, "a name");
     if (find_var(name) >= 0) {
         fail(13, "a new variable name", name);
@@ -157,6 +164,19 @@ int parse_declare(void) {
     if (latch && IS_SHAPE(type)) {
         fail(28, "num, dec, flag or text after latch (a latch can't hold a "
              "shape, whose fields could still be changed)", latch_at);
+    }
+    if (type == T_SCROLL && stmts[s].value < 0) {
+        fail(35, "= scroll(\"file name\") (a scroll is opened on a file, like "
+             "scroll log = scroll(\"log.txt\"))", peek());
+    }
+    if (type == T_SCROLL && !(nodes[stmts[s].value].kind == EXPR_BUILTIN &&
+                              nodes[stmts[s].value].value == B_OPEN)) {
+        fail(35, "scroll(\"file name\") (a scroll can't be copied; pass it to a "
+             "cell, which shares it)", nodes[stmts[s].value].op);
+    }
+    if (BASE(type) == T_CELL && stmts[s].value < 0) {
+        fail(36, "= and a cell (a cell value starts with a cell, like "
+             "cell dec(dec) f = square)", peek());
     }
     if (latch && is_collection(type)) {
         fail(28, "num, dec, flag or text after latch (a latch can't hold a "
@@ -278,6 +298,10 @@ static int parse_assign(void) {
         stmts[s].type = type;
         return s;
     }
+    if (vars[var].type == T_SCROLL) {
+        fail(35, "a variable that can get a new value (a scroll stays on its "
+             "file; open another one: scroll other = scroll(\"other.txt\"))", name);
+    }
     stmts[s].var = var;
     need_changeable(stmts[s].var, name);
     note_changed(stmts[s].var);
@@ -335,7 +359,8 @@ static int parse_repeat(void) {
             stmts[s].value = parse_rev();
         } else {
             Expr e = nodes[first];
-            if (e.kind != EXPR_VARIABLE || !(is_collection(e.type) || e.type == T_TEXT)) {
+            if (e.kind != EXPR_VARIABLE ||
+                !(is_collection(e.type) || e.type == T_TEXT || e.type == T_SCROLL)) {
                 fail(28, IS_SHAPE(e.type)
                      ? "a collection or text to go through (a shape has no "
                        "elements; go through one of its collections, like e.path)"
@@ -347,9 +372,10 @@ static int parse_repeat(void) {
         int saved_vars = var_count;
         stmts[s].name = name;
         /* Each element of a collection (each key of an atlas) is a num or
-         * a text; each character of a text a one-character text. */
+         * a text; each character of a text a one-character text; each
+         * line of a scroll a text. */
         Type of = nodes[stmts[s].value].type;
-        Type item = of == T_TEXT ? T_TEXT
+        Type item = of == T_TEXT || of == T_SCROLL ? T_TEXT
                   : BASE(of) == T_ATLAS ? key_type(of) : elem_type(of);
         stmts[s].var = add_var(name, item, IS_SHAPE(item));   /* shared */
         stmts[s].type = item;                   /* for the code */
@@ -415,7 +441,8 @@ static void hint_other_language(Token start) {
         { "bool", "flag" }, { "boolean", "flag" },
         { "const", "latch" }, { "final", "latch" },
         { "global", "Orbit" }, { "static", "Orbit" },
-        { "switch", "route" }, { "match", "route" },
+        { "switch", "route" }, { "match", "route" }, { "file", "scroll" },
+        { "with", "scroll" },
         { NULL, NULL }
     };
     if (peek_at(1).type == TOK_SYMBOL &&
@@ -452,6 +479,7 @@ static int parse_statement(void) {
         is_keyword(start, "flag") || is_keyword(start, "latch") ||
         is_keyword(start, "array") || is_keyword(start, "trail") ||
         is_keyword(start, "atlas") || is_keyword(start, "text") ||
+        is_keyword(start, "scroll") || is_keyword(start, "cell") ||
         (shape_type_at(&length) >= 0 && peek_at(length).type == TOK_NAME)) {
         s = parse_declare();
     } else if (is_keyword(start, "scan")) {

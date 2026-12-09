@@ -15,6 +15,10 @@ int type_given = 0;
 
 /* One kind of element: num, text or a shape. */
 static Type parse_element(void) {
+    need_no_scroll(peek().type == TOK_KEYWORD && is_text(peek(), "scroll") ? T_SCROLL : T_NUM,
+                   peek(), "num, text or a shape in a collection");
+    need_no_cell(peek().type == TOK_KEYWORD && is_text(peek(), "cell") ? T_CELL : T_NUM,
+                 peek(), "num, text or a shape in a collection");
     if (peek().type == TOK_KEYWORD && is_text(peek(), "text")) {
         advance();
         return T_TEXT;
@@ -51,7 +55,8 @@ static Type parse_contents(int atlas) {
     if (!(peek().type == TOK_SYMBOL && is_text(peek(), "(") &&
           (shape_next || (peek_at(1).type == TOK_KEYWORD &&
           (is_text(peek_at(1), "num") || is_text(peek_at(1), "text") ||
-           is_text(peek_at(1), "dec") || is_text(peek_at(1), "flag")))))) {
+           is_text(peek_at(1), "dec") || is_text(peek_at(1), "flag") ||
+           is_text(peek_at(1), "scroll") || is_text(peek_at(1), "cell")))))) {
         return 0;
     }
     advance();
@@ -82,7 +87,8 @@ static Type parse_contents(int atlas) {
 }
 
 /*   type = "num" [ "(" ("8" | "16" | "32" | "64") ")" ] | "flag" | "dec"
- *        | "array" | "trail" | "atlas" | "text"
+ *        | "array" | "trail" | "atlas" | "text" | "scroll"
+ *        | "cell" type "(" [ type { "," type } ] ")"
  * *bits gets a num's width (32 for a bare num, 1 for a flag), else 0. */
 Type parse_type(int *bits) {
     *bits = 0;
@@ -117,6 +123,14 @@ Type parse_type(int *bits) {
     if (is_text(peek(), "text") && peek().type == TOK_KEYWORD) {
         advance();
         return T_TEXT;
+    }
+    if (is_text(peek(), "scroll") && peek().type == TOK_KEYWORD) {
+        advance();
+        return T_SCROLL;
+    }
+    if (is_text(peek(), "cell") && peek().type == TOK_KEYWORD) {
+        advance();
+        return parse_cell_type();       /* cell dec(dec): a cell value */
     }
     int length;
     int id = shape_type_at(&length);
@@ -241,7 +255,7 @@ int is_fixed(int n) {
     }
     Expr e = nodes[n];
     switch (e.kind) {
-    case EXPR_NUMBER:
+    case EXPR_NUMBER: case EXPR_CELL:
         return 1;
     case EXPR_VARIABLE:
         return vars[e.value].latch;
@@ -437,7 +451,7 @@ static int is_flag_value(int n) {
     case EXPR_VARIABLE:
         return e.type == T_NUM && vars[e.value].bits == 1;
     case EXPR_CALL:
-        return e.type == T_NUM && funcs[e.value].bits == 1;
+        return e.type == T_NUM && call_bits(e) == 1;
     case EXPR_UNARY:
         return is_text(e.op, "!");
     case EXPR_BINARY:
@@ -446,7 +460,7 @@ static int is_flag_value(int n) {
         }
         return is_compare(e.op) || is_text(e.op, "&&") || is_text(e.op, "||");
     case EXPR_BUILTIN:
-        return e.value == B_HAS;
+        return e.value == B_HAS || e.value == B_FOUND;
     case EXPR_SCAN:
         return 1;
     case EXPR_TEXTFN: {
@@ -487,7 +501,7 @@ static int fits(Type target, int n) {
         (t & ANY_FLAGS) != (target & ANY_FLAGS)) {
         return 0;
     }
-    if (IS_SHAPE(target) || IS_SHAPE(t)) {
+    if (IS_SHAPE(target) || IS_SHAPE(t) || BASE(target) == T_CELL || BASE(t) == T_CELL) {
         return t == target;
     }
     t = BASE(t);
@@ -503,6 +517,8 @@ static int fits(Type target, int n) {
         return t == T_ATLAS || t == T_LITERAL_PAIRS || t == T_LITERAL_EMPTY;
     case T_TEXT:
         return t == T_TEXT;
+    case T_SCROLL:
+        return t == T_SCROLL;
     default:
         return 0;
     }
@@ -599,6 +615,14 @@ void need_printable(int n) {
     if (t == T_LITERAL_LIST || t == T_LITERAL_PAIRS || t == T_LITERAL_EMPTY) {
         fail(28, "a num or a collection variable (store the [...] in a "
              "variable first)", nodes[n].op);
+    }
+    if (t == T_CELL) {
+        fail(28, "a value to print (a cell can't be printed; call it, like "
+             "f(x))", nodes[n].op);
+    }
+    if (t == T_SCROLL) {
+        fail(28, "a value to print (a scroll is a file: print its lines with "
+             "repeat line in s { print(line) })", nodes[n].op);
     }
 }
 

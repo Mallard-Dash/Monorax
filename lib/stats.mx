@@ -1,0 +1,273 @@
+## stats: statistics on data, probability distributions and random numbers.
+##
+##     fetch stats
+##     fetch linalg
+##
+##     cell num main() {
+##         linalg.Matrix data = linalg.vec("2 4 4 4 5 5 7 9")
+##         print(stats.mean(data))              ## 5.0
+##         print(stats.pstdev(data))            ## 2.0
+##     }
+##
+## Data is a linalg vector (a Matrix with one column): linalg.vec("1 2 3"),
+## or from(t) for a trail of nums. Data needs at least one number (two for
+## variance and stdev, which divide by n - 1).
+
+fetch math
+fetch linalg
+
+extern cell dec erf(dec x)
+extern cell dec lgamma(dec x)
+extern cell dec drand48()
+extern cell num srand48(num(64) seed)
+extern cell num(64) time(num(64) where)
+extern cell num write(num fd, text what, num(64) size)
+extern cell num exit(num code)
+
+## A straight line y = k x + m fitted to points, and r2 (from 0 to 1: how
+## well it fits, 1 is a perfect line).
+shape Line {
+    dec k
+    dec m
+    dec r2
+}
+
+## Stop the program: "[RUNTIME ERROR - stats.<what>]" on stderr, exit 1.
+cell num fail(text what) {
+    text message = "[RUNTIME ERROR - stats.${what}]\n"
+    write(2, message, num(len(message)))
+    exit(1)
+    return 0
+}
+
+## A trail of nums as data: from([3, 1, 2]).
+cell linalg.Matrix from(trail numbers) {
+    if len(numbers) == 0 {
+        fail("from: an empty trail, data needs a number")
+    }
+    linalg.Matrix v = linalg.zeros(len(numbers), 1)
+    repeat i in 0->len(numbers) - 1 {
+        v.at[i].v = dec(numbers[i])
+    }
+    return v
+}
+
+cell num need(linalg.Matrix data, num least, text what) {
+    if linalg.size(data) < least {
+        fail("${what}: needs ${least} numbers or more, not ${linalg.size(data)}")
+    }
+    return 0
+}
+
+## ---------- describing data ----------
+
+cell dec total(linalg.Matrix data) {
+    dec sum = 0.0
+    repeat e in data.at {
+        sum += e.v
+    }
+    return sum
+}
+
+cell dec mean(linalg.Matrix data) {
+    need(data, 1, "mean")
+    return total(data) / dec(linalg.size(data))
+}
+
+cell dec lowest(linalg.Matrix data) {
+    need(data, 1, "lowest")
+    dec low = data.at[0].v
+    repeat e in data.at {
+        low = math.mind(low, e.v)
+    }
+    return low
+}
+
+cell dec highest(linalg.Matrix data) {
+    need(data, 1, "highest")
+    dec high = data.at[0].v
+    repeat e in data.at {
+        high = math.maxd(high, e.v)
+    }
+    return high
+}
+
+## The numbers smallest first (a new vector).
+cell linalg.Matrix sorted(linalg.Matrix data) {
+    linalg.Matrix down = linalg.sort_down(data)
+    linalg.Matrix up = down
+    num n = linalg.size(down)
+    repeat i in 0->n - 1 {
+        up.at[i].v = down.at[n - 1 - i].v
+    }
+    return up
+}
+
+## The value below which a fraction p (0.0 to 1.0) of the data lies, with
+## linear interpolation (like numpy): quantile(d, 0.25) is the lower quartile.
+cell dec quantile(linalg.Matrix data, dec p) {
+    need(data, 1, "quantile")
+    linalg.Matrix s = sorted(data)
+    dec place = math.clampd(p, 0.0, 1.0) * dec(linalg.size(s) - 1)
+    num low = num(place)
+    num last = linalg.size(s) - 1
+    if low >= last {
+        return s.at[last].v
+    }
+    dec part = place - dec(low)
+    return s.at[low].v + part * (s.at[low + 1].v - s.at[low].v)
+}
+
+## The middle value (the mean of the two middle ones for an even count).
+cell dec median(linalg.Matrix data) {
+    return quantile(data, 0.5)
+}
+
+## The sample variance (divides by n - 1) and standard deviation.
+cell dec variance(linalg.Matrix data) {
+    need(data, 2, "variance")
+    dec m = mean(data)
+    dec sum = 0.0
+    repeat e in data.at {
+        sum += (e.v - m) * (e.v - m)
+    }
+    return sum / dec(linalg.size(data) - 1)
+}
+
+cell dec stdev(linalg.Matrix data) {
+    return math.root(variance(data))
+}
+
+## The population variance (divides by n) and standard deviation.
+cell dec pvariance(linalg.Matrix data) {
+    need(data, 1, "pvariance")
+    num n = linalg.size(data)
+    if n == 1 {
+        return 0.0
+    }
+    return variance(data) * dec(n - 1) / dec(n)
+}
+
+cell dec pstdev(linalg.Matrix data) {
+    return math.root(pvariance(data))
+}
+
+## How far x is from the mean, in standard deviations.
+cell dec zscore(linalg.Matrix data, dec x) {
+    return (x - mean(data)) / stdev(data)
+}
+
+## ---------- two sets of data ----------
+
+## The sample covariance of xs and ys (same length).
+cell dec covariance(linalg.Matrix xs, linalg.Matrix ys) {
+    linalg.need_same_count(xs, ys, "covariance")
+    need(xs, 2, "covariance")
+    dec mx = mean(xs)
+    dec my = mean(ys)
+    dec sum = 0.0
+    repeat i in 0->linalg.size(xs) - 1 {
+        sum += (xs.at[i].v - mx) * (ys.at[i].v - my)
+    }
+    return sum / dec(linalg.size(xs) - 1)
+}
+
+## Pearson's correlation, from -1.0 to 1.0.
+cell dec correlation(linalg.Matrix xs, linalg.Matrix ys) {
+    return covariance(xs, ys) / (stdev(xs) * stdev(ys))
+}
+
+## The least-squares line through the points (xs[i], ys[i]).
+cell Line regression(linalg.Matrix xs, linalg.Matrix ys) {
+    linalg.need_same_count(xs, ys, "regression")
+    need(xs, 2, "regression")
+    dec k = covariance(xs, ys) / variance(xs)
+    dec m = mean(ys) - k * mean(xs)
+    dec r = correlation(xs, ys)
+    return Line(k: k, m: m, r2: r * r)
+}
+
+## ---------- distributions ----------
+
+## How many ways to choose k of n (as a dec, exact up to about 2^53):
+## choose(5, 2) is 10.0.
+cell dec choose(num n, num k) {
+    if k < 0 || k > n {
+        return 0.0
+    }
+    k = math.min(k, n - k)
+    dec out = 1.0
+    num i = 1
+    chase i <= k {
+        out = out * dec(n - k + i) / dec(i)
+        i += 1
+    }
+    return math.round(out)
+}
+
+## The gamma function's logarithm: ln((n-1)!) for whole n.
+cell dec log_gamma(dec x) {
+    return lgamma(x)
+}
+
+## The normal (Gauss) distribution with mean mu and standard deviation
+## sigma: its density at x, and the chance of a value at most x.
+cell dec normal_pdf(dec x, dec mu, dec sigma) {
+    dec z = (x - mu) / sigma
+    return math.exp(-z * z / 2.0) / (sigma * math.root(math.TAU))
+}
+
+cell dec normal_cdf(dec x, dec mu, dec sigma) {
+    return (1.0 + erf((x - mu) / (sigma * math.root(2.0)))) / 2.0
+}
+
+## The chance of exactly k successes in n tries with chance p each.
+cell dec binomial(num n, num k, dec p) {
+    return choose(n, k) * p ** dec(k) * (1.0 - p) ** dec(n - k)
+}
+
+## The chance of exactly k events when lambda are expected (Poisson).
+cell dec poisson(num k, dec lambda) {
+    return math.exp(dec(k) * math.log(lambda) - lambda - lgamma(dec(k + 1)))
+}
+
+## ---------- random numbers ----------
+
+## Start the random numbers from a seed: the same seed gives the same
+## numbers. Without a seed every run gets the same numbers too; seed_time()
+## starts from the clock, so they differ on every run.
+cell num seed(num(64) s) {
+    srand48(s)
+    return 0
+}
+
+cell num seed_time() {
+    srand48(time(0))
+    return 0
+}
+
+## A random dec from 0.0 up to (not including) 1.0.
+cell dec random() {
+    return drand48()
+}
+
+## A random whole number from low to high, both included.
+cell num between(num low, num high) {
+    return low + num(drand48() * dec(high - low + 1))
+}
+
+## A random dec from the normal distribution (Box-Muller).
+cell dec gauss(dec mu, dec sigma) {
+    dec u = 1.0 - drand48()
+    dec v = drand48()
+    return mu + sigma * math.root(-2.0 * math.log(u)) * math.cos(math.TAU * v)
+}
+
+## n random decs from the normal distribution, as data.
+cell linalg.Matrix sample(num n, dec mu, dec sigma) {
+    linalg.Matrix v = linalg.zeros(n, 1)
+    repeat e in v.at {
+        e.v = gauss(mu, sigma)
+    }
+    return v
+}

@@ -176,6 +176,35 @@ void gen_each(Stmt s, FILE *out) {
         return;
     }
 
+    if (coll.type == T_SCROLL) {
+        /* repeat line in s: line is the loop's own text, and each round
+         * mx_scroll_walk reads the file's next line into it (from where
+         * the last read stopped), until the end of the file. */
+        fprintf(out, "    movl $%d, %%edi\n", T_TEXT);
+        fprintf(out, "    movl $0, %%esi\n");
+        fprintf(out, "    movl $0, %%edx\n");
+        gen_runtime_call("mx_new", out);
+        fprintf(out, "    movq %%rax, %s\n", where(s.var));
+        owned[owned_count++] = s.var;
+        fprintf(out, ".Leach_top_%d:\n", id);
+        gen_load_collection(t, "rdi", out);
+        fprintf(out, "    movq %s, %%rsi\n", where(s.var));
+        fprintf(out, "    movl $%d, %%edx\n", s.name.line);
+        gen_runtime_call("mx_scroll_walk", out);
+        fprintf(out, "    cmpl $0, %%eax\n");
+        fprintf(out, "    je .Leach_end_%d\n", id);
+        loops[loop_count++] = (Loop){ id, "each", "next", owned_count, -1 };
+        gen_block(s.body, out);
+        loop_count--;
+        fprintf(out, ".Leach_next_%d:\n", id);
+        fprintf(out, "    jmp .Leach_top_%d\n", id);
+        fprintf(out, ".Leach_end_%d:\n", id);
+        fprintf(out, "    movq %s, %%rdi\n", where(s.var));
+        gen_runtime_call("mx_free", out);
+        owned_count--;
+        return;
+    }
+
     if (s.type == T_TEXT) {
         /* repeat x in a trail(text) (or the text keys of an atlas): as
          * for the characters of a text, x is the loop's own text, and

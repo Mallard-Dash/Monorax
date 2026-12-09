@@ -1,0 +1,54 @@
+## keys: single key presses, read the moment they happen (games, live
+## programs).
+##
+##     fetch keys
+##
+##     cell num main() {
+##         print("Press keys, q to quit")
+##         text k = keys.wait()
+##         chase k != "q" {
+##             print("you pressed ${k}")
+##             k = keys.wait()
+##         }
+##         return 0
+##     }
+##
+## A key is a text: the character itself ("a", "A", "7", "?") or a name:
+## "space", "enter", "esc", "tab", "backspace", "up", "down", "left",
+## "right", "home", "end", "pageup", "pagedown", "insert", "delete",
+## "ctrl-a" ... "ctrl-z". "" means no key (yet).
+##
+## From the first key read on, the terminal is in key mode: keys arrive
+## without Enter and aren't shown. It goes back to normal by itself when
+## the program ends (also with Ctrl-C, which keeps working) and before a
+## scan; keys.off() does it at once.
+
+## The C side is part of the runtime linked into every program (keys.c).
+extern cell text mx_key_read(num wait)
+extern cell num mx_keys_stop()
+
+## Wait for a key and give it. Gives "" only at the end of the input.
+cell text wait() {
+    return mx_key_read(-1)
+}
+
+## The key pressed since the last read, or "" when there is none: it never
+## waits, so a game loop keeps running.
+cell text get() {
+    return mx_key_read(0)
+}
+
+## Wait at most ms milliseconds for a key: the key, or "" when none came.
+## In a game loop, keys.within(100) both reads a key and sets the pace.
+cell text within(num ms) {
+    if ms < 0 {
+        ms = 0
+    }
+    return mx_key_read(ms)
+}
+
+## Leave key mode: keys are shown again and need Enter. (The next key
+## read turns it on again.)
+cell num off() {
+    return mx_keys_stop()
+}

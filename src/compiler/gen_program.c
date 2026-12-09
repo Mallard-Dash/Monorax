@@ -152,6 +152,7 @@ void generate(FILE *out) {
     if (orbit_cell >= 0) {
         gen_orbits(out);
     }
+    gen_value_wrappers(out);            /* extern cells used as values */
 
     if (uses_div_check) {
         gen_error_helper("mx_div_zero", out);

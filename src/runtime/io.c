@@ -95,6 +95,7 @@ static char *read_line(MxColl *prompt, int free_prompt, long long *len) {
         drop(prompt, free_prompt);
     }
     fflush(stdout);
+    mx_keys_stop();                 /* a line is typed with echo (keys.mx) */
     char *line = NULL;
     size_t room = 0;
     ssize_t n = getline(&line, &room, stdin);

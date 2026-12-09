@@ -218,7 +218,9 @@ texts), with a hidden slot for the position. `mx_walk_start` and
 `mx_walk_end` around the loop tell the runtime a loop is going through the
 collection, so it keeps every key in its place meanwhile (see
 [Runtime library](runtime.md#atlas)). Over a text, `mx_walk_text` gives one
-character at a time.
+character at a time. Over a [scroll](runtime.md#scrolls), `mx_scroll_walk`
+reads the next line into the loop's text; there is no position slot, since
+the file keeps its own place.
 
 ## Route
 
@@ -313,6 +315,23 @@ call like a `"..."`.
 `gen_runtime_call()`, which also keeps the stack aligned. Its functions
 often take, after their arguments, a flag saying which arguments are
 temporary texts it should free, and the line number for runtime errors.
+
+### Cells as values
+
+A cell value is the address of the cell's code: `leaq mxc_square(%rip),
+%rax`, kept in an 8-byte slot like a collection's address. A call through
+one (`EXPR_CALL` with `value` -(v + 1), `gen_value_call`) passes the
+arguments as for any cell (at most 6, all in registers) and ends with
+`call *%r11`. An extern cell used as a value is reached through a wrapper,
+`mxv_<name>` (`gen_value_wrappers`), which is called like a Monorax cell:
+it moves dec arguments from the integer registers into `%xmm0` ..., moves
+the others down into the registers C expects, calls the C function and
+puts the result back in `%rax`. So the caller never needs to know which
+kind of cell it got.
+
+A collection or shape argument that isn't a variable (`f([1, 2])`,
+`show(derive(p))`) is made for the call, shared with it, and freed right
+after it, the way a text made for a lent parameter is.
 
 ### Calling C functions
 

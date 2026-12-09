@@ -146,6 +146,47 @@ Celeron, Ryzen, Xeon
 1 0 0
 ```
 
+## Files
+
+A [scroll](language.md#scrolls-files) is an open file, read and written
+line by line: `scroll log = scroll("log.txt")`.
+
+| Function | Gives | Notes |
+|---|---|---|
+| `push(s, line)` | `1` | adds the text `line` (and a line break) at the end of the file |
+| `pull(s)` | the next line, without its line break | `""` at the end of the file |
+| `has(s)` | `1` if a line is left to read, else `0` | |
+| `save(s)` | `1` | writes the lines pushed so far now (they are written at the end of the block anyway) |
+| `wipe(s)` | `1` | empties the file (making it if there is none); reading starts again at its start |
+| `found(path)` | `1` if there is a file called `path`, else `0` | a folder isn't a file |
+
+- `repeat line in s { }` goes through the lines left to read.
+- `scroll(path)` of a folder, or of `""`, is a runtime error; so is a
+  `push` to a file that can't be written (`can't write to log.txt
+  (Permission denied)`), at the `push`.
+- `save`, `wipe` and `found` are built-in names, so they can't name a
+  cell (`ERROR 17`); a variable called `found` is fine.
+
+```
+cell num main() {
+    scroll scores = scroll("scores.txt")
+    if !found("scores.txt") {
+        push(scores, "Ada 12")
+        push(scores, "Bob 9")
+    }
+    num total = 0
+    repeat line in scores {
+        trail(text) parts = split(line, " ")
+        total += num(parts[1])
+    }
+    print("total: ${total}")
+}
+```
+
+```output
+total: 21
+```
+
 ## Conversions
 
 A type name used like a function converts a value:

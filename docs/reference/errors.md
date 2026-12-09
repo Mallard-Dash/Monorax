@@ -51,6 +51,8 @@ found instead. The codes are stable: tools like the
 | 32 | [Args](language.md#command-line-options-args) rules: `Args` in a fetched file or twice, an option name that isn't `-x` or `--word` or is used twice, `-h`/`--help` (built in), a flag with a default, a missing help line, `${...}` in its texts, a second `trail(text)` or another collection | `Expected names no other option has (each -x and --word once), Got "-v"` |
 | 33 | [Shape](language.md#shapes) rules: a shape name without a capital letter or used twice in a file, two fields with one name, a field that doesn't exist (the message lists the fields), a field named twice or not named in `Point(...)`, a latch field, a start value that isn't a number or text written out (or one for a collection or shape field), a shape that holds itself | `Expected a field of Point (x, y), Got z` |
 | 34 | [route](language.md#route) rules: a value that isn't fixed (not a number or text written out, a constant expression or a latch), a value in two arms (also through a range), a range from high to low, a range in a text route, an arm after `else` | `Expected a value that no other arm of this route has (...), Got 2` |
+| 35 | [Scroll](language.md#scrolls-files) rules: a `scroll` declared without `= scroll(...)`, copied (`scroll b = a`), given a new value, kept in an orbit, a shape, a collection or a latch, returned by a cell or passed to an extern cell, or `scroll(...)` used where a scroll variable is needed | `Expected scroll("file name") (a scroll can't be copied; pass it to a cell, which shares it), Got a` |
+| 36 | [Cell value](language.md#cells-as-values) rules: a cell variable without `= cell`, a cell type with a text parameter or more than 6 parameters, a cell with a text parameter passed as a value, a cell value in a shape, a collection, `Args` or an extern cell | `Expected a cell without text parameters (only those can be passed as a value, for now), Got size` |
 
 Codes 7, 9, 11 and 25 are no longer used (they were for size limits that
 are gone).
@@ -70,8 +72,31 @@ Code that looks like another language gets the Monorax way in the message:
 | `x -= 1`, `x *= 2` ... | `x = x - 1` ... (`ERROR 27`; `+=` exists) |
 | `if x = 1 {` | `==` (`ERROR 27`) |
 | `t.upper()`, `t.push(5)` | `upper(t)`, `push(t, 5)` (`ERROR 8`) |
+| `open`, `write`, `readline`, `exists`, `flush`, `truncate` | `scroll`, `push`, `pull`, `found`, `save`, `wipe` (`ERROR 15`) |
+| `file`, `with` | `scroll` (`ERROR 27`) |
 | `append`, `pop`, `length`, `input`, `int(...)` ... | `push`, `pull`, `len`, `scan`, `num(...)` (`ERROR 15`) |
 | `print x` | `print(x)` (`ERROR 1`) |
+
+## Warnings
+
+A warning is something that compiles but probably doesn't do what was
+meant. It doesn't stop the compiler: the program is built and runs. The
+warnings are printed after the whole program has been read (and not at
+all when there is an error), in the same form as an error:
+
+```text
+[WARNING - <what> on ln <line>]
+[WARNING - <what> on ln <line> in <file>.mx]
+```
+
+Each says what will happen, and ends with "(ignore this if it is what you
+meant)". The VS Code extension shows them as warnings.
+
+| Warning | When |
+|---|---|
+| `scroll log is opened but never used: nothing is read from or written to log.txt` | a scroll that nothing reads, pushes to, saves or wipes |
+| `wipe(log) erases the lines pushed to it since ln 4 before anything reads or saves them, so they never reach the file` | `push(log, ...)` lines, then `wipe(log)` with nothing using `log` between |
+| `pushing to log while repeat reads it: the loop also reads the lines pushed, so it may never end` | a `push` to a scroll inside `repeat line in` that same scroll |
 
 ## Runtime errors
 
@@ -96,6 +121,10 @@ out first, even to a file or pipe, and then the error goes to stderr:
 | `chr needs a code from 0 to 255, not 300` | `chr(n)` outside 0–255 |
 | `split needs a separator that isn't empty` | `split(t, "")` |
 | `a menu needs at least one option` | `menu(t)` with an empty `t` |
+| `log.txt is a folder, not a file` | `scroll(path)` of a folder |
+| `a file name for scroll (it got "")` | `scroll("")` |
+| `can't write to log.txt (Permission denied)` | `push`, `save` or `wipe` on a file that can't be written (or a full disk), also when the scroll's block ends |
+| `can't read log.txt (Permission denied)` | `pull`, `has` or `repeat` on a file that can't be read |
 | `out of stack space (does a cell call itself too deeply?)` | recursion deeper than about 100,000 levels (no line number) |
 | `out of memory` | the computer has no memory left (no line number) |
 

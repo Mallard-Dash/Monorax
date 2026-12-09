@@ -1,0 +1,759 @@
+## plot: graphs of functions and points, in the terminal or in a window.
+##
+##     fetch plot
+##     fetch math
+##
+##     cell num main() {
+##         plot.Plot p = plot.new("Waves", -math.TAU, math.TAU)
+##         plot.add(p, math.sin, "sin")
+##         plot.add(p, math.cos, "cos")
+##         plot.draw(p)            ## in the terminal (braille dots, colors)
+##         plot.window(p)          ## in a window: a web page with the graph
+##         plot.svg(p, "waves.svg")
+##     }
+##
+## Or in one line: plot.graph(math.sin, -5.0, 5.0).
+##
+## A Plot holds series: functions (sampled at 801 points over the x range,
+## when they are added), and points (a trail(math.Point)) drawn as a line
+## or as dots. The y range fits the data unless y_range sets it (use it for
+## functions that shoot off, like tan). draw uses colors only when the
+## output is a terminal. window writes a page to /tmp and opens it with
+## xdg-open (open on a Mac): the browser shows the graph, with the values
+## under the mouse.
+
+fetch math
+
+extern cell flag finite(dec x)
+extern cell num isatty(num fd)
+extern cell num getpid()
+extern cell num system(text command)
+extern cell num fflush(num(64) stream)
+
+Orbit {
+    num opened = 0          ## windows opened, for the file names
+}
+
+## One curve: kind 0 is a line through the points, 1 dots at them.
+shape Series {
+    text name
+    num kind
+    trail(math.Point) points
+}
+
+shape Plot {
+    text title
+    dec x_min
+    dec x_max
+    dec y_min
+    dec y_max
+    flag fixed_y
+    num width = 64          ## the terminal graph: characters across
+    num height = 16         ## and lines down
+    trail(Series) series
+}
+
+## A segment after clipping: ok is 0 when nothing of it is inside.
+shape Segment {
+    flag ok
+    dec x0
+    dec y0
+    dec x1
+    dec y1
+}
+
+## ---------- making a plot ----------
+
+## An empty plot with a title, for x from x_min to x_max. With x_min equal
+## to x_max (new("", 0.0, 0.0)) the x range fits the points added.
+cell Plot new(text title, dec x_min, dec x_max) {
+    return Plot(title: title, x_min: x_min, x_max: x_max)
+}
+
+## Add the function f, sampled over the x range (-10 to 10 when the plot
+## has none yet). Values that aren't numbers (log of a negative ...) are
+## left out, and the line breaks there.
+cell num add(Plot p, cell dec(dec) f, text name) {
+    if p.x_min >= p.x_max {
+        p.x_min = -10.0
+        p.x_max = 10.0
+    }
+    Series s = Series(name: name, kind: 0)
+    num n = 800
+    repeat i in 0->n {
+        dec x = p.x_min + (p.x_max - p.x_min) * dec(i) / dec(n)
+        push(s.points, math.Point(x: x, y: f(x)))
+    }
+    push(p.series, s)
+    return 0
+}
+
+## Add points joined by a line, in the order given.
+cell num line(Plot p, trail(math.Point) points, text name) {
+    push(p.series, Series(name: name, kind: 0, points: points))
+    return 0
+}
+
+## Add points as dots (a scatter plot).
+cell num dots(Plot p, trail(math.Point) points, text name) {
+    push(p.series, Series(name: name, kind: 1, points: points))
+    return 0
+}
+
+## Fix the y range (instead of fitting it to the data).
+cell num y_range(Plot p, dec low, dec high) {
+    p.y_min = low
+    p.y_max = high
+    p.fixed_y = 1
+    return 0
+}
+
+## The terminal graph's size in characters (each holds 2 x 4 dots).
+cell num size(Plot p, num width, num height) {
+    p.width = math.max(width, 8)
+    p.height = math.max(height, 3)
+    return 0
+}
+
+## Draw f from a to b in the terminal, right away.
+cell num graph(cell dec(dec) f, dec a, dec b) {
+    Plot p = new("", a, b)
+    add(p, f, "")
+    return draw(p)
+}
+
+## ---------- ranges ----------
+
+cell flag good(math.Point q) {
+    return finite(q.x) && finite(q.y)
+}
+
+## Fit the x range (when there is none) and the y range (unless fixed) to
+## the points. Works on a copy: the plot itself stays as it is.
+cell Plot fitted(Plot given) {
+    Plot p = given
+    if p.x_min >= p.x_max {
+        flag first = 1
+        repeat s in p.series {
+            repeat q in s.points {
+                if good(q) && first {
+                    p.x_min = q.x
+                    p.x_max = q.x
+                    first = 0
+                } else if good(q) {
+                    p.x_min = math.mind(p.x_min, q.x)
+                    p.x_max = math.maxd(p.x_max, q.x)
+                }
+            }
+        }
+        widen_x(p)
+    }
+    if !p.fixed_y {
+        flag first = 1
+        repeat s in p.series {
+            repeat q in s.points {
+                flag inside = good(q) && q.x >= p.x_min && q.x <= p.x_max
+                if inside && first {
+                    p.y_min = q.y
+                    p.y_max = q.y
+                    first = 0
+                } else if inside {
+                    p.y_min = math.mind(p.y_min, q.y)
+                    p.y_max = math.maxd(p.y_max, q.y)
+                }
+            }
+        }
+        dec pad = (p.y_max - p.y_min) * 0.05
+        if pad == 0.0 {
+            pad = math.maxd(1.0, math.absd(p.y_max) * 0.1)
+        }
+        p.y_min = p.y_min - pad
+        p.y_max = p.y_max + pad
+    }
+    if p.y_min >= p.y_max {
+        p.y_max = p.y_min + 1.0
+    }
+    return p
+}
+
+cell num widen_x(Plot p) {
+    dec pad = (p.x_max - p.x_min) * 0.05
+    if pad == 0.0 {
+        pad = 1.0
+    }
+    p.x_min = p.x_min - pad
+    p.x_max = p.x_max + pad
+    return 0
+}
+
+## Cut the segment (x0, y0) - (x1, y1) to the box 0..w, 0..h (Liang-Barsky).
+cell Segment clip(dec x0, dec y0, dec x1, dec y1, dec w, dec h) {
+    dec t0 = 0.0
+    dec t1 = 1.0
+    dec dx = x1 - x0
+    dec dy = y1 - y0
+    repeat side in 0->3 {
+        dec pk = 0.0
+        dec qk = 0.0
+        route side {
+            0 {
+                pk = -dx
+                qk = x0
+            }
+            1 {
+                pk = dx
+                qk = w - x0
+            }
+            2 {
+                pk = -dy
+                qk = y0
+            }
+            3 {
+                pk = dy
+                qk = h - y0
+            }
+        }
+        if pk == 0.0 {
+            if qk < 0.0 {
+                return Segment(ok: 0)
+            }
+        } else {
+            dec t = qk / pk
+            if pk < 0.0 {
+                t0 = math.maxd(t0, t)
+            } else {
+                t1 = math.mind(t1, t)
+            }
+        }
+    }
+    if t0 > t1 {
+        return Segment(ok: 0)
+    }
+    return Segment(ok: 1, x0: x0 + t0 * dx, y0: y0 + t0 * dy, x1: x0 + t1 * dx, y1: y0 + t1 * dy)
+}
+
+## A number for a label: at most 2 decimals and no trailing zeros
+## ("1", "0.5", "-3.14"); very big or small ones in full.
+cell text label(dec v) {
+    dec size = math.absd(v)
+    if size >= 1000000.0 || (size < 0.01 && size > 0.0) {
+        return "${v}"
+    }
+    text t = "${v|.2}"
+    if find(t, ".") >= 0 {
+        chase endswith(t, "0") {
+            t = t[:-1]
+        }
+        if endswith(t, ".") {
+            t = t[:-1]
+        }
+    }
+    if t == "-0" {
+        return "0"
+    }
+    return t
+}
+
+## ---------- the terminal ----------
+
+## The braille bit of dot (dx, dy) in a character: dx 0..1, dy 0..3.
+cell num bit(num dx, num dy) {
+    if dy == 3 {
+        return 64 << dx
+    }
+    return 1 << (dy + 3 * dx)
+}
+
+## The braille character with these dots (U+2800 + bits), in UTF-8.
+cell text braille(num bits) {
+    return chr(226) + chr(160 + (bits >> 6)) + chr(128 + (bits & 63))
+}
+
+## Set dot (x, y) of the canvas (when it is inside), for owner who:
+## 1 the axes, 2 + i series i. A series takes over a character from the axes.
+cell num dot(array bits, array owner, num columns, num rows, num x, num y, num who) {
+    if x < 0 || y < 0 || x >= columns * 2 || y >= rows * 4 {
+        return 0
+    }
+    num at = (y / 4) * columns + x / 2
+    bits[at] = bits[at] | bit(x % 2, y % 4)
+    if owner[at] <= 1 {
+        owner[at] = who
+    }
+    return 0
+}
+
+## The 256-color terminal code of series i (the palette order of svg).
+cell num shade(num i) {
+    route i {
+        0 {
+            return 33
+        }
+        1 {
+            return 208
+        }
+        2 {
+            return 36
+        }
+        3 {
+            return 214
+        }
+        4 {
+            return 205
+        }
+        5 {
+            return 28
+        }
+        6 {
+            return 99
+        }
+        7 {
+            return 203
+        }
+    }
+    return 245
+}
+
+## The graph as text, the way draw shows it; with colors (ANSI codes) when
+## colors is 1.
+cell text picture(Plot given, flag colors) {
+    Plot p = fitted(given)
+    num columns = p.width
+    num rows = p.height
+    num cells = columns * rows
+    array bits[cells]
+    array owner[cells]
+    dec w = dec(columns * 2 - 1)
+    dec h = dec(rows * 4 - 1)
+    dec xs = w / (p.x_max - p.x_min)
+    dec ys = h / (p.y_max - p.y_min)
+
+    ## the axes, where 0 is inside the ranges
+    if p.y_min <= 0.0 && p.y_max >= 0.0 {
+        num y0 = num(math.round(p.y_max * ys))
+        repeat x in 0->columns * 2 - 1 {
+            dot(bits, owner, columns, rows, x, y0, 1)
+        }
+    }
+    if p.x_min <= 0.0 && p.x_max >= 0.0 {
+        num x0 = num(math.round(-p.x_min * xs))
+        repeat y in 0->rows * 4 - 1 {
+            dot(bits, owner, columns, rows, x0, y, 1)
+        }
+    }
+
+    ## the series
+    num who = 2
+    repeat s in p.series {
+        flag have = 0
+        dec px = 0.0
+        dec py = 0.0
+        repeat q in s.points {
+            if good(q) {
+                dec x = (q.x - p.x_min) * xs
+                dec y = (p.y_max - q.y) * ys
+                if s.kind == 1 {
+                    if x >= -0.5 && x <= w + 0.5 && y >= -0.5 && y <= h + 0.5 {
+                        num dx = num(math.round(x))
+                        num dy = num(math.round(y))
+                        dot(bits, owner, columns, rows, dx, dy, who)
+                        dot(bits, owner, columns, rows, dx + 1, dy, who)
+                        dot(bits, owner, columns, rows, dx, dy + 1, who)
+                        dot(bits, owner, columns, rows, dx + 1, dy + 1, who)
+                    }
+                } else if have {
+                    ## a jump from above the graph to below it (or back) is
+                    ## a gap, like tan's, not a line
+                    flag jump = (py < 0.0 && y > h) || (py > h && y < 0.0)
+                    Segment g = clip(px, py, x, y, w, h)
+                    if g.ok && !jump {
+                        dec steps = math.ceil(math.maxd(math.absd(g.x1 - g.x0), math.absd(g.y1 - g.y0)))
+                        num n = num(steps)
+                        num i = 0
+                        chase i <= n {
+                            dec t = 0.0
+                            if n > 0 {
+                                t = dec(i) / dec(n)
+                            }
+                            num dx = num(math.round(g.x0 + t * (g.x1 - g.x0)))
+                            num dy = num(math.round(g.y0 + t * (g.y1 - g.y0)))
+                            dot(bits, owner, columns, rows, dx, dy, who)
+                            i += 1
+                        }
+                    }
+                }
+                have = 1
+                px = x
+                py = y
+            } else {
+                have = 0
+            }
+        }
+        who += 1
+    }
+
+    ## the text: a title, y labels at the left, x labels below, a legend
+    text top = label(p.y_max)
+    ## the middle label goes on the row of the x axis when it is there
+    num middle_row = rows / 2
+    text middle = label(p.y_max - (p.y_max - p.y_min) * dec(middle_row * 4 + 2) / h)
+    if p.y_min <= 0.0 && p.y_max >= 0.0 {
+        num axis_row = num(math.round(p.y_max * ys)) / 4
+        if axis_row > 0 && axis_row < rows - 1 {
+            middle_row = axis_row
+            middle = "0"
+        }
+    }
+    text bottom = label(p.y_min)
+    num margin = math.max(len(top), math.max(len(middle), len(bottom))) + 1
+    text out = ""
+    if p.title != "" {
+        num before = math.max(0, margin + 1 + (columns - len(p.title)) / 2)
+        out = out + " " * before + p.title + "\n"
+    }
+    repeat r in 0->rows - 1 {
+        text left = " " * margin + "│"
+        if r == 0 {
+            left = " " * (margin - len(top) - 1) + top + " ┤"
+        } else if r == rows - 1 {
+            left = " " * (margin - len(bottom) - 1) + bottom + " ┤"
+        } else if r == middle_row {
+            left = " " * (margin - len(middle) - 1) + middle + " ┤"
+        }
+        text line = left
+        num now = 0
+        repeat c in 0->columns - 1 {
+            num at = r * columns + c
+            num want = owner[at]
+            if colors && want != now {
+                if want == 0 {
+                    line = line + "\e[0m"
+                } else if want == 1 {
+                    line = line + "\e[0;2m"
+                } else {
+                    line = line + "\e[0;38;5;${shade(want - 2)}m"
+                }
+                now = want
+            }
+            if bits[at] == 0 {
+                line = line + " "
+            } else {
+                line = line + braille(bits[at])
+            }
+        }
+        if colors && now != 0 {
+            line = line + "\e[0m"
+        }
+        if !colors {
+            chase endswith(line, " ") {
+                line = line[:-1]
+            }
+        }
+        out = out + line + "\n"
+    }
+    out = out + " " * margin + "└" + "─" * columns + "\n"
+    text a = label(p.x_min)
+    text mid = label((p.x_min + p.x_max) / 2.0)
+    text b = label(p.x_max)
+    num gap1 = math.max(1, columns / 2 - len(a) - len(mid) / 2)
+    num gap2 = math.max(1, columns - len(a) - gap1 - len(mid) - len(b) + 1)
+    out = out + " " * margin + a + " " * gap1 + mid + " " * gap2 + b
+    text legend = ""
+    num i = 0
+    repeat s in p.series {
+        if s.name != "" {
+            text mark = "━━"
+            if s.kind == 1 {
+                mark = "••"
+            }
+            if colors {
+                mark = "\e[38;5;${shade(i)}m${mark}\e[0m"
+            }
+            legend = legend + "   " + mark + " " + s.name
+        }
+        i += 1
+    }
+    if legend != "" {
+        out = out + "\n" + " " * (margin - 2) + legend
+    }
+    return out
+}
+
+## Print the graph in the terminal (in color when the output is one).
+cell num draw(Plot p) {
+    print(picture(p, isatty(1) == 1))
+    return 0
+}
+
+## ---------- SVG and the window ----------
+
+## A text made safe for SVG/HTML.
+cell text escape(text t) {
+    return replace(replace(replace(replace(t, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;")
+}
+
+## A step between ticks for this range: 1, 2 or 5 times a power of 10,
+## giving about 6 ticks.
+cell dec tick_step(dec range) {
+    dec raw = range / 6.0
+    dec power = 10.0 ** math.floor(math.log10(raw))
+    dec r = raw / power
+    if r < 1.5 {
+        return power
+    } else if r < 3.5 {
+        return 2.0 * power
+    } else if r < 7.5 {
+        return 5.0 * power
+    }
+    return 10.0 * power
+}
+
+## A tick value: the step's rounding noise taken off (0.30000000000000004
+## as 0.3).
+cell text tick_label(dec v, dec step) {
+    if math.absd(v) < step / 1000.0 {
+        return "0"
+    }
+    dec digits = math.maxd(0.0, -math.floor(math.log10(step)))
+    dec k = 10.0 ** digits
+    return label(math.round(v * k) / k)
+}
+
+## The series' color in light and dark mode (a validated palette, in its
+## fixed order; past 8 series it is gray).
+cell text color_of(num i, flag dark) {
+    trail(text) light = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
+    trail(text) night = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
+    if i >= 8 {
+        return "#8a8a8a"
+    }
+    if dark {
+        return night[i]
+    }
+    return light[i]
+}
+
+## The graph as an SVG image (800 x 500), with a light and a dark look.
+cell text svg_text(Plot given) {
+    Plot p = fitted(given)
+    num width = 800
+    num height = 500
+    dec left = 64.0
+    dec right = dec(width) - 24.0
+    dec top = 56.0
+    dec bottom = dec(height) - 44.0
+    dec xs = (right - left) / (p.x_max - p.x_min)
+    dec ys = (bottom - top) / (p.y_max - p.y_min)
+    text out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${width} ${height}\" width=\"${width}\" height=\"${height}\" font-family=\"system-ui, sans-serif\" font-size=\"12\">\n"
+    ## colors as attributes (image viewers read those); browsers in dark
+    ## mode take the <style> instead
+    out = out + "<style>\n@media (prefers-color-scheme: dark) {\n"
+    out = out + "  .bg { fill: #191919 } .grid { stroke: #2c2c2c } .axis { stroke: #5a5a5a } .tick { fill: #9c9c9c }\n"
+    out = out + "  .title, .name { fill: #efefef } .dot { stroke: #191919 }\n"
+    repeat i in 0->7 {
+        out = out + "  .k${i} { stroke: ${color_of(i, 1)} } .f${i} { fill: ${color_of(i, 1)} }\n"
+    }
+    out = out + "}\n</style>\n"
+    out = out + "<rect class=\"bg\" fill=\"#ffffff\" width=\"${width}\" height=\"${height}\"/>\n"
+
+    ## grid and ticks
+    dec step = tick_step(p.x_max - p.x_min)
+    dec v = math.ceil(p.x_min / step) * step
+    chase v <= p.x_max + step / 1000.0 {
+        dec x = left + (v - p.x_min) * xs
+        out = out + "<line class=\"grid\" stroke=\"#ececec\" x1=\"${x|.1}\" y1=\"${top|.1}\" x2=\"${x|.1}\" y2=\"${bottom|.1}\"/>"
+        out = out + "<text class=\"tick\" fill=\"#6b6b6b\" x=\"${x|.1}\" y=\"${bottom + 18.0|.1}\" text-anchor=\"middle\">${tick_label(v, step)}</text>\n"
+        v += step
+    }
+    step = tick_step(p.y_max - p.y_min)
+    v = math.ceil(p.y_min / step) * step
+    chase v <= p.y_max + step / 1000.0 {
+        dec y = bottom - (v - p.y_min) * ys
+        out = out + "<line class=\"grid\" stroke=\"#ececec\" x1=\"${left|.1}\" y1=\"${y|.1}\" x2=\"${right|.1}\" y2=\"${y|.1}\"/>"
+        out = out + "<text class=\"tick\" fill=\"#6b6b6b\" x=\"${left - 8.0|.1}\" y=\"${y + 4.0|.1}\" text-anchor=\"end\">${tick_label(v, step)}</text>\n"
+        v += step
+    }
+    if p.y_min <= 0.0 && p.y_max >= 0.0 {
+        dec y = bottom + p.y_min * ys
+        out = out + "<line class=\"axis\" stroke=\"#a0a0a0\" x1=\"${left|.1}\" y1=\"${y|.1}\" x2=\"${right|.1}\" y2=\"${y|.1}\"/>\n"
+    }
+    if p.x_min <= 0.0 && p.x_max >= 0.0 {
+        dec x = left - p.x_min * xs
+        out = out + "<line class=\"axis\" stroke=\"#a0a0a0\" x1=\"${x|.1}\" y1=\"${top|.1}\" x2=\"${x|.1}\" y2=\"${bottom|.1}\"/>\n"
+    }
+
+    ## the series, clipped to the plot area
+    out = out + "<clipPath id=\"area\"><rect x=\"${left|.1}\" y=\"${top|.1}\" width=\"${right - left|.1}\" height=\"${bottom - top|.1}\"/></clipPath>\n<g clip-path=\"url(#area)\">\n"
+    ## lines first, dots on top
+    num i = 0
+    repeat pass in 0->1 {
+        i = 0
+        repeat s in p.series {
+            text paint = color_of(i, 0)
+            num slot = math.min(i, 8)
+            if s.kind != pass {
+                i += 1
+                skip
+            }
+            if s.kind == 1 {
+                repeat q in s.points {
+                    if good(q) {
+                        out = out + "<circle class=\"dot f${slot}\" stroke=\"#ffffff\" stroke-width=\"2\" fill=\"${paint}\" cx=\"${left + (q.x - p.x_min) * xs|.1}\" cy=\"${bottom - (q.y - p.y_min) * ys|.1}\" r=\"5\"><title>(${label(q.x)}, ${label(q.y)})</title></circle>\n"
+                    }
+                }
+            } else {
+                text run = ""
+                num count = 0
+                dec far = (bottom - top) * 20.0
+                repeat q in s.points {
+                    dec y = bottom - (q.y - p.y_min) * ys
+                    if good(q) && math.absd(y) < far {
+                        run = run + " ${left + (q.x - p.x_min) * xs|.1},${y|.1}"
+                        count += 1
+                    } else {
+                        out = out + polyline(run, count, paint, slot, s.name)
+                        run = ""
+                        count = 0
+                    }
+                }
+                out = out + polyline(run, count, paint, slot, s.name)
+            }
+            i += 1
+        }
+    }
+    out = out + "</g>\n"
+
+    ## title and legend (a legend from 2 named series on)
+    if p.title != "" {
+        out = out + "<text class=\"title\" fill=\"#222222\" font-size=\"16\" font-weight=\"600\" x=\"${left|.1}\" y=\"30\">${escape(p.title)}</text>\n"
+    }
+    num named = 0
+    repeat s in p.series {
+        if s.name != "" {
+            named += 1
+        }
+    }
+    if named >= 2 || (named == 1 && p.title == "") {
+        dec x = right
+        i = len(p.series) - 1
+        chase i >= 0 {
+            Series s = p.series[i]
+            if s.name != "" {
+                x = x - 7.0 * dec(len(s.name)) - 34.0
+                text paint = color_of(i, 0)
+                num slot = math.min(i, 8)
+                if s.kind == 1 {
+                    out = out + "<circle class=\"f${slot}\" fill=\"${paint}\" cx=\"${x + 8.0|.1}\" cy=\"26\" r=\"5\"/>"
+                } else {
+                    out = out + "<line class=\"k${slot}\" stroke=\"${paint}\" stroke-width=\"2\" stroke-linecap=\"round\" x1=\"${x|.1}\" y1=\"26\" x2=\"${x + 16.0|.1}\" y2=\"26\"/>"
+                }
+                out = out + "<text class=\"name\" fill=\"#222222\" x=\"${x + 22.0|.1}\" y=\"30\">${escape(s.name)}</text>\n"
+            }
+            i += -1
+        }
+    }
+    out = out + "</svg>"
+    return out
+}
+
+cell text polyline(text run, num count, text paint, num slot, text name) {
+    if count == 0 {
+        return ""
+    }
+    if count == 1 {
+        text xy = strip(run)
+        num comma = find(xy, ",")
+        return "<circle class=\"f${slot}\" fill=\"${paint}\" cx=\"${xy[:comma]}\" cy=\"${xy[comma + 1:]}\" r=\"1.5\"/>\n"
+    }
+    return "<polyline class=\"k${slot}\" fill=\"none\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\" stroke=\"${paint}\" points=\"${strip(run)}\"><title>${escape(name)}</title></polyline>\n"
+}
+
+## Write the graph to a file as an SVG image (it replaces what was there).
+cell num svg(Plot p, text path) {
+    scroll file = scroll(path)
+    wipe(file)
+    push(file, svg_text(p))
+    return 0
+}
+
+## The 8 series colors as JavaScript texts: '#257de0', ...
+cell text quoted(flag dark) {
+    text out = ""
+    repeat i in 0->7 {
+        if i > 0 {
+            out = out + ", "
+        }
+        out = out + "'${color_of(i, dark)}'"
+    }
+    return out
+}
+
+## The page window shows: the SVG, and a line under it that gives the
+## values of every series at the mouse's x.
+cell text page(Plot given) {
+    Plot p = fitted(given)
+    text out = "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>${escape(p.title)}</title>\n"
+    out = out + "<style>body { margin: 0; padding: 24px; font-family: system-ui, sans-serif; background: #ffffff; color: #222222 }\n"
+    out = out + "@media (prefers-color-scheme: dark) { body { background: #191919; color: #efefef } }\n"
+    out = out + "#graph { position: relative; width: 800px } #cross { position: absolute; top: 56px; height: 400px; width: 1px; background: #a0a0a0; display: none; pointer-events: none }\n"
+    out = out + "#read { min-height: 1.5em; margin-top: 8px; font-variant-numeric: tabular-nums } #read span { margin-right: 18px }\n"
+    out = out + "#read i { display: inline-block; width: 12px; height: 3px; margin-right: 6px; vertical-align: middle; border-radius: 2px }</style></head><body>\n"
+    out = out + "<div id=\"graph\">" + svg_text(p) + "<div id=\"cross\"></div></div>\n<div id=\"read\"></div>\n<script>\n"
+    out = out + "const X0 = ${p.x_min}, X1 = ${p.x_max}, L = 64, R = 776;\nconst series = [\n"
+    num i = 0
+    repeat s in p.series {
+        out = out + "{name: \"${replace(escape(s.name), "\\", "\\\\")}\", kind: ${s.kind}, slot: ${math.min(i, 8)}, xs: ["
+        text ys = ""
+        flag first = 1
+        repeat q in s.points {
+            if good(q) {
+                if !first {
+                    out = out + ","
+                    ys = ys + ","
+                }
+                out = out + "${q.x}"
+                ys = ys + "${q.y}"
+                first = 0
+            }
+        }
+        out = out + "], ys: [" + ys + "]},\n"
+        i += 1
+    }
+    out = out + "];\n"
+    out = out + "const LIGHT = [${quoted(0)}], NIGHT = [${quoted(1)}], dark = matchMedia('(prefers-color-scheme: dark)');\n"
+    out = out + "const svg = document.querySelector('svg'), cross = document.getElementById('cross'), read = document.getElementById('read');\n"
+    out = out + "function fmt(v) { return Math.abs(v) >= 1e6 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(3) : String(+v.toFixed(4)); }\n"
+    out = out + "svg.addEventListener('mousemove', e => {\n"
+    out = out + "  const box = svg.getBoundingClientRect(), px = (e.clientX - box.left) * 800 / box.width;\n"
+    out = out + "  if (px < L || px > R) { cross.style.display = 'none'; read.textContent = ''; return; }\n"
+    out = out + "  const x = X0 + (px - L) / (R - L) * (X1 - X0);\n"
+    out = out + "  cross.style.display = 'block'; cross.style.left = (px * box.width / 800) + 'px';\n"
+    out = out + "  let html = '<span>x = ' + fmt(x) + '</span>';\n"
+    out = out + "  for (const s of series) {\n"
+    out = out + "    if (!s.xs.length) continue;\n"
+    out = out + "    let best = 0; for (let k = 1; k < s.xs.length; k++) if (Math.abs(s.xs[k] - x) < Math.abs(s.xs[best] - x)) best = k;\n"
+    out = out + "    const color = s.slot < 8 ? (dark.matches ? NIGHT : LIGHT)[s.slot] : '#8a8a8a';\n"
+    out = out + "    html += '<span><i style=\"background:' + color + '\"></i>' + (s.name || 'y') + (s.kind ? ' (' + fmt(s.xs[best]) + ')' : '') + ' = ' + fmt(s.ys[best]) + '</span>';\n"
+    out = out + "  }\n  read.innerHTML = html;\n});\n"
+    out = out + "svg.addEventListener('mouseleave', () => { cross.style.display = 'none'; read.textContent = ''; });\n</script></body></html>"
+    return out
+}
+
+## Show the graph in a window: writes /tmp/monorax-plot-<pid>-<n>.html and
+## opens it (xdg-open, or open on a Mac). Gives 0, or 1 when no window
+## could be opened (then it prints where the file is).
+cell num window(Plot p) {
+    opened += 1
+    text path = "/tmp/monorax-plot-${getpid()}-${opened}.html"
+    scroll file = scroll(path)
+    wipe(file)
+    push(file, page(p))
+    save(file)
+    fflush(0)
+    num code = system("(xdg-open '${path}' || open '${path}') >/dev/null 2>&1")
+    if code != 0 {
+        print("plot: no window could be opened; the graph is in ${path}")
+        return 1
+    }
+    return 0
+}

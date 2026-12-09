@@ -281,6 +281,15 @@ each other even when a value inside adds parts of its own.
 - **Collection built-ins** (`push`, `pull`, `len`, `has`, `menu`) are in
   `BUILTINS[]` and become `EXPR_BUILTIN` nodes, checked by
   `parse_builtin()`.
+- **Scrolls** (files): `scroll(path)` (`parse_open`), `save`, `wipe`,
+  `found`, and `push` / `pull` / `has` on a scroll are `EXPR_BUILTIN`
+  nodes too (`B_OPEN` ... `B_FOUND`), checked in
+  [`parse_scroll.c`](../../src/compiler/parse_scroll.c). It also has
+  `need_no_scroll` (`ERROR 35`: where a scroll can't go) and
+  `scroll_warnings`, which looks over each cell's statements right after
+  it is parsed and calls `warn()` (tables.c). The warnings are printed
+  by `print_warnings()` once the whole program is read, so a program
+  with an error shows only the error.
 - **Text functions** (`upper`, `find`, `split`, `join`, `num(t)` ...) are
   rows of the `TEXT_FUNCTIONS` table: name, runtime function, argument
   types and result type. One function, `text_function_node()`, checks

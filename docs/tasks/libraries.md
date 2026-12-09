@@ -95,8 +95,9 @@ from outside, with one (`prices.of("Ryzen")`).
    [`lib/math.mx`](../../lib/math.mx).
 2. Check it on its own: `build/parser prices.mx` checks a file without
    requiring a `main`, and prints its syntax tree.
-3. Use it from a small program, and for a library in `lib/`, add a
-   section on the [Standard library](../reference/library.md) page.
+3. Use it from a small program, and for a library in `lib/`, add a page
+   in `docs/libraries/`, listed on the
+   [Standard library](../reference/library.md) page.
 
 A library can also wrap C functions in friendlier cells: see
 [Call C functions](c-functions.md).

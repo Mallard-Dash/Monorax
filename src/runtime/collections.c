@@ -83,6 +83,10 @@ void mx_free(MxColl *c) {
         shape_free((MxShape *)c);
         return;
     }
+    if (c->kind == MX_SCROLL) {
+        scroll_close((MxScroll *)c);    /* writes what waits, closes the file */
+        return;
+    }
     mx_stats.freed++;
     mx_stats.alive--;
     if (c->text_values || c->text_keys || c->shape) {

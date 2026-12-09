@@ -182,6 +182,20 @@ static void gen_stmt(Stmt s, FILE *out) {
         }
         return;
     }
+    if ((s.kind == STMT_DECLARE || s.kind == STMT_ASSIGN) && BASE(var_type) == T_CELL) {
+        /* cell dec(dec) f = square, f = cube: the cell's address */
+        gen_expr(s.value, out);
+        fprintf(out, "    movq %%rax, %s\n", where(s.var));
+        return;
+    }
+    if (s.kind == STMT_DECLARE && var_type == T_SCROLL) {
+        /* scroll log = scroll(path): opened here, closed at the block's
+         * end like a collection is freed (mx_free closes it). */
+        gen_expr(s.value, out);
+        fprintf(out, "    movq %%rax, %s\n", where(s.var));
+        own(s.var);
+        return;
+    }
     if (s.kind == STMT_DECLARE && is_collection(var_type)) {
         if (s.end >= 0) {
             /* array a[size]: size zeros. */

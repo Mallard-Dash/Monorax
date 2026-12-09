@@ -13,7 +13,7 @@ In this order, with `x += 1` first:
 | 2 | **Print without a line break, and a left-aligned width** | Small | Easier tables and drawings |
 | 3 | **Let `repeat` run zero times** when there's nothing to count | Small to medium | Fewer surprising bugs |
 | 4 | **Global variables and constants** *(done: `Orbit` and `latch`)* | Medium | No more constants disguised as cells, and `random` becomes possible |
-| 5 | **Read and write files** | Medium | Programs that keep their data between runs, and real tools |
+| 5 | **Read and write files** *(done: `scroll`)* | Medium | Programs that keep their data between runs, and real tools |
 | 6 | **`route`** (switch) *(done)* | Medium | Replaces long `if / else if` chains |
 | 7 | **`shape`** (structs) *(done)* | Large | Much cleaner programs: the biggest step up |
 
@@ -33,9 +33,26 @@ In this order, with `x += 1` first:
    (see [Orbits and latches](../reference/language.md#orbits-and-latches)).
    Still to do: a `random` library that keeps its state in an orbit, and
    the file's name in runtime errors from fetched files.
-5. **Files**: reading and writing text files, for example a file's lines
-   as a `trail(text)`. Today C's `fgets` and `read` can't be called,
-   since they need a buffer (a pointer).
+5. **Files** *(done)*: a `scroll` is an open file, read and written line
+   by line with `push`, `pull`, `has`, `repeat`, `save`, `wipe` and
+   `found` (see [Scrolls](../reference/language.md#scrolls-files)). The
+   compiler warns about writes that never reach the file. Still to do:
+   changing a line in the middle of a file (today: read the lines into a
+   trail, `wipe`, push them back), binary files, folders (listing,
+   making), and a way to turn a warning off for one line.
+
+   **Design note: a scroll streams.** A scroll is an open file handle
+   that lives in memory from its declaration to the end of its block: it
+   reads one line at a time and adds lines at the end, and never holds the
+   whole file. Whoever writes a program should know that the file stays
+   open (and that pushed lines wait in memory, up to 64 KiB, until they
+   are written) for as long as the scroll's block runs. The other design
+   was a scroll that is a `trail(text)` of the file's lines, read when it
+   is opened and written when its block ends: every trail tool (`s[i]`,
+   `len`, `rev`) would then work on it, but the whole file would sit in
+   memory. If the streaming design turns out to cause too many memory
+   problems (open files kept too long, lost or interleaved lines), this
+   can be changed to that one, or a second kind of scroll can be added.
 6. **`route`** *(done)*: picks one block by a num or text, with values,
    `a->b` ranges and `else`; dense small numbers become a jump table (see
    [route](../reference/language.md#route)). Possible later: a route that
@@ -50,6 +67,27 @@ In this order, with `x += 1` first:
    and a field of a cell's result (`make().x`).
 
 After these:
+
+- **Cells as values** *(done: `cell dec(dec) f`)*. Still to do: text
+  parameters (a cell value doesn't know whether the cell copies or lends
+  a text), cell values in shapes and collections (event handlers,
+  dispatch tables), more than 6 parameters, and cells made inside other
+  cells (closures).
+- **Rename `num` to `int`** (`int(8)` ... `int(64)`), throughout the
+  language, its messages, the docs, the tests and the editor grammar, as a
+  step of its own. `num` would then get a hint pointing to `int`.
+- **More math** *(done: [algebra](../libraries/algebra.md),
+  [calculus](../libraries/calculus.md),
+  [linalg](../libraries/linalg.md),
+  [complex](../libraries/complex.md),
+  [stats](../libraries/stats.md) and
+  [plot](../libraries/plot.md))*. Still to do: symbolic
+  derivatives of any formula (algebra reads polynomials in `x` only);
+  collections of `dec`s, so a matrix needn't keep each number in a shape
+  (`linalg.Entry`); a way for a library to stop with an error of its own
+  (today linalg and stats call C's `write` and `exit`); and a real window
+  for `plot` (SDL or Tk) instead of a web page, which needs pointers and C
+  structs.
 
 - **`sym`**, a character type with `'a'` literals (today a character is a
   one-character text, as in Python).
@@ -163,7 +201,9 @@ any warning.
 | Text coloring | ANSI escape codes | an escape for the ESC character in text (`\e`) | Easy *(done: [`lib/color.mx`](../../lib/color.mx))* |
 | File handling | C functions such as `fopen` | collections of text *(done)*, C calls *(done)* | Medium (step 5 of the next steps) |
 | Interactive menus | `termios` for key presses, escape codes for redraw | collections of text | Medium *(done: the built-in `menu(options)`)* |
-| Advanced math | C's math library (`libm`) | floats *(done: `dec`)*, C calls | Medium |
+| Keyboard input for games | `termios` key mode and `poll`, in the runtime | C calls | Medium *(done: [keys](../libraries/keys.md))*. Still to do: a screen library (drawing at a place, hiding the cursor, the terminal's size) |
+| Advanced math | C's math library (`libm`) | floats *(done: `dec`)*, C calls | Medium *(done: `algebra`, `calculus`, `linalg`, `complex`, `stats`)* |
+| Graphs | braille characters in the terminal; an SVG / web page opened with `xdg-open` | UTF-8 text, C's `system` | Medium *(done: [`lib/plot.mx`](../../lib/plot.mx))* |
 | Windows and graphics | an external library such as SDL | pointers, C-compatible `shape`, C calls | Hard |
 
 ### Build order

@@ -13,7 +13,7 @@ static const char *KEYWORDS[] = {
     "if", "else", "chase", "repeat", "num", "sym", "stop", "skip", "none",
     "print", "flag", "mass", "fetch", "route", "shape", "cell",
     "array", "trail", "atlas", "rev", "text", "scan", "dec",
-    "return", "extern", "latch", "Orbit", "Args", NULL
+    "return", "extern", "latch", "Orbit", "Args", "scroll", NULL
 };
  
 /* 2. One-character symbols. No ';': a line break ends a statement. */

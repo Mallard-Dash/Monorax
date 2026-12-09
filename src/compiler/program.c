@@ -59,6 +59,10 @@ static void read_header(void) {
     /* Only the program's own main is where it starts. A fetched file may
      * have a cell called main too; it is an ordinary cell there. */
     int is_main = is_text(f.name, "main") && current_module == 0;
+    need_no_scroll(f.type, type_at, "a type a cell can give back");
+    if (f.external) {
+        need_no_cell(f.type, type_at, "num, flag, dec or text for an extern cell");
+    }
     if (f.external && (is_collection(f.type) || IS_SHAPE(f.type))) {
         fail(28, "num, flag, dec or text for an extern cell (C has no "
              "collections or shapes)", type_at);
@@ -86,6 +90,12 @@ static void read_header(void) {
             int bits;
             Token param_at = peek();
             Type type = parse_type(&bits);
+            if (f.external) {
+                need_no_scroll(type, param_at, "num, flag, dec or text for an "
+                               "extern cell's parameter");
+                need_no_cell(type, param_at, "num, flag, dec or text for an "
+                             "extern cell's parameter");
+            }
             if (f.external && (is_collection(type) || IS_SHAPE(type))) {
                 fail(28, "num, flag, dec or text for an extern cell's "
                      "parameter (C has no collections or shapes)", param_at);
@@ -176,13 +186,15 @@ static void parse_function(int index) {
                  "variable with this name)", f->params[i]);
         }
         add_var(f->params[i], f->param_types[i],
-                is_collection(f->param_types[i]) || IS_SHAPE(f->param_types[i]));
+                is_collection(f->param_types[i]) || IS_SHAPE(f->param_types[i]) ||
+                f->param_types[i] == T_SCROLL);
         if (f->param_bits[i]) {
             vars[i].bits = f->param_bits[i];
         }
     }
     pos = f->body_pos;
     f->body = parse_block();
+    scroll_warnings(index);
     f->frame_vars = max_vars;
     choose_registers(f);
 }
@@ -448,6 +460,7 @@ int main(int argc, char **argv) {
     allocate_tables(total);
 
     parse_program();
+    print_warnings();
 
     if (out_path == NULL) {
         print_tree();

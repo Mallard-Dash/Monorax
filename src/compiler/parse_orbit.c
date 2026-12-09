@@ -51,7 +51,7 @@ void skip_orbit(void) {
 
 static int is_declare_start(Token t) {
     static const char *WORDS[] = { "latch", "num", "dec", "flag", "text",
-                                   "array", "trail", "atlas", NULL };
+                                   "array", "trail", "atlas", "scroll", "cell", NULL };
     for (int i = 0; WORDS[i] != NULL; i++) {
         if (is_keyword(t, WORDS[i])) {
             return 1;
@@ -245,6 +245,8 @@ static void parse_args(void) {
         Token at = peek();
         int bits;
         Type type = parse_type(&bits);
+        need_no_scroll(type, at, "flag, num, dec or text for an option");
+        need_no_cell(type, at, "flag, num, dec or text for an option");
         Token name = expect_type(TOK_NAME, "a name");
         if (find_var(name) >= 0) {
             fail(13, "a new variable name", name);

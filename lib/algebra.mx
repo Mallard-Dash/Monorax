@@ -1,0 +1,396 @@
+## algebra: polynomials, and derivatives, zeros and areas of functions.
+##
+##     fetch algebra
+##
+##     cell num main() {
+##         algebra.Poly p = algebra.poly("3x^3 - 2x + 1")
+##         print(algebra.show(algebra.derive(p)))      ## 9x^2 - 2
+##         print(algebra.eval(p, 2.0))                 ## 21.0
+##     }
+##
+## Polynomials (Poly) are exact: derive, integrate, add, sub, mul and
+## scale work on the coefficients. Functions are cells that take a dec and
+## give a dec (cell dec(dec)), passed by name: slope, bend, solve, newton,
+## area and table work them out numerically.
+##
+##     cell dec f(dec x) {
+##         return x * x - 2.0
+##     }
+##     math.Roots r = algebra.solve(f, 0.0, 2.0)      ## r.x1 is root(2)
+
+fetch math
+
+## One term of a polynomial: k * x^power.
+shape Term {
+    dec k
+    num power
+}
+
+## A polynomial: its terms, the highest power first, each power once, and
+## no term with k 0. The polynomial 0 has no terms.
+shape Poly {
+    trail(Term) terms
+}
+
+## ---------- making polynomials ----------
+
+## Terms in any order, with powers maybe more than once, as a Poly: like
+## powers added up, zeros dropped, the highest power first.
+cell Poly normal(trail(Term) raw) {
+    trail powers = []
+    repeat t in raw {
+        if !has(powers, t.power) {
+            push(powers, t.power)
+        }
+    }
+    Poly p
+    chase len(powers) > 0 {
+        num best = 0
+        num i = 1
+        chase i < len(powers) {
+            if powers[i] > powers[best] {
+                best = i
+            }
+            i += 1
+        }
+        num top = powers[best]
+        powers[best] = powers[len(powers) - 1]
+        pull(powers)
+        dec k = 0.0
+        repeat t in raw {
+            if t.power == top {
+                k += t.k
+            }
+        }
+        if k != 0.0 {
+            push(p.terms, Term(k: k, power: top))
+        }
+    }
+    return p
+}
+
+## The polynomial k * x^power: term(3.0, 2) is 3x^2.
+cell Poly term(dec k, num power) {
+    trail(Term) raw = [Term(k: k, power: power)]
+    return normal(raw)
+}
+
+## A polynomial written as text, in x: "3x^3 - 2x + 1", "x^2", "-0.5x",
+## "2*x^2 + 4". Spaces and * may be left out or put in. A part it can't read
+## stops the program with a runtime error that shows that part.
+cell Poly poly(text formula) {
+    text s = lower(replace(replace(formula, " ", ""), "*", ""))
+    trail(Term) raw
+    num start = 0
+    num i = 1
+    chase i <= len(s) {
+        flag at_end = i == len(s)
+        flag cut = at_end
+        if !at_end {
+            text c = s[i]
+            text before = s[i - 1]
+            cut = (c == "+" || c == "-") && before != "^" && before != "e"
+        }
+        if cut {
+            push(raw, read_term(s[start:i]))
+            start = i
+        }
+        i += 1
+    }
+    return normal(raw)
+}
+
+## One term of a formula, with its sign: "-3x^2", "+x", "7".
+cell Term read_term(text piece) {
+    dec sign = 1.0
+    if startswith(piece, "-") {
+        sign = -1.0
+        piece = piece[1:]
+    } else if startswith(piece, "+") {
+        piece = piece[1:]
+    }
+    num at = find(piece, "x")
+    if at < 0 {
+        return Term(k: sign * dec(piece), power: 0)
+    }
+    text coefficient = piece[:at]
+    text rest = piece[at + 1:]
+    dec k = 1.0
+    if coefficient != "" {
+        k = dec(coefficient)
+    }
+    num power = 1
+    if rest != "" {
+        if !startswith(rest, "^") {
+            power = num("x" + rest)     ## not readable: a runtime error
+        }
+        power = num(rest[1:])
+    }
+    return Term(k: sign * k, power: power)
+}
+
+## ---------- reading polynomials ----------
+
+## The value at x: eval(poly("x^2 + 1"), 3.0) is 10.0.
+cell dec eval(Poly p, dec x) {
+    dec sum = 0.0
+    repeat t in p.terms {
+        sum += t.k * x ** dec(t.power)
+    }
+    return sum
+}
+
+## The highest power (0 for a number, and for the polynomial 0).
+cell num degree(Poly p) {
+    if len(p.terms) == 0 {
+        return 0
+    }
+    return p.terms[0].power
+}
+
+## The coefficient of x^power: coef(poly("3x^2 + 1"), 2) is 3.0.
+cell dec coef(Poly p, num power) {
+    repeat t in p.terms {
+        if t.power == power {
+            return t.k
+        }
+    }
+    return 0.0
+}
+
+## A coefficient as text: 3.0 as "3", 0.5 as "0.5".
+cell text number(dec k) {
+    if k == dec(num(k)) && math.absd(k) < 1000000000000000.0 {
+        return "${num(k)}"
+    }
+    return "${k}"
+}
+
+## The polynomial as text: "3x^3 - 2x + 1" (and "0" for 0).
+cell text show(Poly p) {
+    if len(p.terms) == 0 {
+        return "0"
+    }
+    text out = ""
+    repeat t in p.terms {
+        dec k = t.k
+        if out == "" && k < 0.0 {
+            out = "-"
+        } else if out != "" && k < 0.0 {
+            out = out + " - "
+        } else if out != "" {
+            out = out + " + "
+        }
+        k = math.absd(k)
+        if k != 1.0 || t.power == 0 {
+            out = out + number(k)
+        }
+        if t.power == 1 {
+            out = out + "x"
+        } else if t.power > 1 {
+            out = out + "x^${t.power}"
+        }
+    }
+    return out
+}
+
+## ---------- working with polynomials ----------
+
+cell Poly add(Poly p, Poly q) {
+    trail(Term) raw = p.terms
+    repeat t in q.terms {
+        push(raw, t)
+    }
+    return normal(raw)
+}
+
+cell Poly sub(Poly p, Poly q) {
+    return add(p, scale(q, -1.0))
+}
+
+## Every coefficient times k.
+cell Poly scale(Poly p, dec k) {
+    trail(Term) raw
+    repeat t in p.terms {
+        push(raw, Term(k: t.k * k, power: t.power))
+    }
+    return normal(raw)
+}
+
+cell Poly mul(Poly p, Poly q) {
+    trail(Term) raw
+    repeat a in p.terms {
+        repeat b in q.terms {
+            push(raw, Term(k: a.k * b.k, power: a.power + b.power))
+        }
+    }
+    return normal(raw)
+}
+
+## The derivative: derive(poly("3x^3 - 2x + 1")) is 9x^2 - 2.
+cell Poly derive(Poly p) {
+    trail(Term) raw
+    repeat t in p.terms {
+        if t.power > 0 {
+            push(raw, Term(k: t.k * dec(t.power), power: t.power - 1))
+        }
+    }
+    return normal(raw)
+}
+
+## The antiderivative with constant 0: integrate(poly("2x")) is x^2.
+cell Poly integrate(Poly p) {
+    trail(Term) raw
+    repeat t in p.terms {
+        push(raw, Term(k: t.k / dec(t.power + 1), power: t.power + 1))
+    }
+    return normal(raw)
+}
+
+## The area under p from a to b (the integral), exactly.
+cell dec area_of(Poly p, dec a, dec b) {
+    Poly big = integrate(p)
+    return eval(big, b) - eval(big, a)
+}
+
+## The zeros of a polynomial of degree 2 or less, exactly (math.quad). For a
+## higher degree, count is -1: use zero_in.
+cell math.Roots zeros(Poly p) {
+    if degree(p) > 2 {
+        return math.Roots(count: -1)
+    }
+    return math.quad(coef(p, 2), coef(p, 1), coef(p, 0))
+}
+
+## A zero of p between a and b, where p(a) and p(b) have different signs
+## (bisection, to the last bit). count is 0 when they don't.
+cell math.Roots zero_in(Poly p, dec a, dec b) {
+    dec fa = eval(p, a)
+    dec fb = eval(p, b)
+    if fa == 0.0 {
+        return math.Roots(count: 1, x1: a, x2: a)
+    }
+    if fb == 0.0 {
+        return math.Roots(count: 1, x1: b, x2: b)
+    }
+    if (fa < 0.0) == (fb < 0.0) {
+        return math.Roots(count: 0)
+    }
+    repeat i in 1->200 {
+        dec middle = (a + b) / 2.0
+        if middle == a || middle == b {
+            stop
+        }
+        dec fm = eval(p, middle)
+        if fm == 0.0 {
+            return math.Roots(count: 1, x1: middle, x2: middle)
+        }
+        if (fm < 0.0) == (fa < 0.0) {
+            a = middle
+            fa = fm
+        } else {
+            b = middle
+        }
+    }
+    dec x = (a + b) / 2.0
+    return math.Roots(count: 1, x1: x, x2: x)
+}
+
+## ---------- functions: cell dec(dec) ----------
+
+## The derivative of f at x, f'(x), numerically (a central difference):
+## slope(math.sin, 0.0) is about 1.0.
+cell dec slope(cell dec(dec) f, dec x) {
+    dec h = 0.000001 * math.maxd(1.0, math.absd(x))
+    return (f(x + h) - f(x - h)) / (2.0 * h)
+}
+
+## The second derivative f''(x): how the curve bends (above 0: upwards).
+cell dec bend(cell dec(dec) f, dec x) {
+    dec h = 0.0001 * math.maxd(1.0, math.absd(x))
+    return (f(x + h) - 2.0 * f(x) + f(x - h)) / (h * h)
+}
+
+## A zero of f between a and b, where f(a) and f(b) have different signs
+## (bisection: slow but sure). count is 0 when they don't.
+cell math.Roots solve(cell dec(dec) f, dec a, dec b) {
+    dec fa = f(a)
+    dec fb = f(b)
+    if fa == 0.0 {
+        return math.Roots(count: 1, x1: a, x2: a)
+    }
+    if fb == 0.0 {
+        return math.Roots(count: 1, x1: b, x2: b)
+    }
+    if (fa < 0.0) == (fb < 0.0) {
+        return math.Roots(count: 0)
+    }
+    repeat i in 1->200 {
+        dec middle = (a + b) / 2.0
+        if middle == a || middle == b {
+            stop
+        }
+        dec fm = f(middle)
+        if fm == 0.0 {
+            return math.Roots(count: 1, x1: middle, x2: middle)
+        }
+        if (fm < 0.0) == (fa < 0.0) {
+            a = middle
+            fa = fm
+        } else {
+            b = middle
+        }
+    }
+    dec x = (a + b) / 2.0
+    return math.Roots(count: 1, x1: x, x2: x)
+}
+
+## A zero of f near the guess x, with Newton's method: fast, but it may
+## miss (count 0) when the slope is flat or the guess is far away.
+cell math.Roots newton(cell dec(dec) f, dec x) {
+    repeat i in 1->100 {
+        dec y = f(x)
+        if math.absd(y) < 0.000000000001 {
+            return math.Roots(count: 1, x1: x, x2: x)
+        }
+        dec d = slope(f, x)
+        if d == 0.0 {
+            return math.Roots(count: 0)
+        }
+        x = x - y / d
+    }
+    return math.Roots(count: 0)
+}
+
+## The area under f from a to b (the integral), with Simpson's rule on
+## 1000 strips: exact for polynomials up to x^3.
+cell dec area(cell dec(dec) f, dec a, dec b) {
+    num n = 1000
+    dec h = (b - a) / dec(n)
+    dec sum = f(a) + f(b)
+    repeat i in 1->n - 1 {
+        dec x = a + dec(i) * h
+        if i % 2 == 1 {
+            sum += 4.0 * f(x)
+        } else {
+            sum += 2.0 * f(x)
+        }
+    }
+    return sum * h / 3.0
+}
+
+## Print f(x) for x from a to b in steps of step: a table of values, one
+## row each (x with 3 decimals, f(x) with 6). Gives how many rows.
+cell num table(cell dec(dec) f, dec a, dec b, dec step) {
+    if step <= 0.0 {
+        return 0
+    }
+    num rows = 0
+    dec x = a
+    chase x <= b + step / 1000.0 {
+        print("${x|10|.3}  ${f(x)|16|.6}")
+        rows += 1
+        x = a + dec(rows) * step
+    }
+    return rows
+}

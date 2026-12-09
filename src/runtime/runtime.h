@@ -3,7 +3,7 @@
  *
  * The compiler turns a .mx file into assembly; `monorax` links it with the
  * files in src/runtime/ (built into build/runtime.o): errors.c,
- * collections.c, colltext.c, shape.c, menu.c, text.c, textfn.c, io.c and stats.c. It holds the collections (array, trail, atlas) and text:
+ * collections.c, colltext.c, shape.c, scroll.c, menu.c, keys.c, text.c, textfn.c, io.c and stats.c. It holds the collections (array, trail, atlas) and text:
  * making them, growing them, finding keys, joining and cutting text,
  * printing, reading input with scan, and the runtime errors that go with
  * them. The generated code calls these functions with the normal
@@ -45,7 +45,8 @@
 #include <unistd.h>
 
 /* The same numbers as the compiler's T_ARRAY ... T_TEXT and T_SHAPE. */
-enum { MX_ARRAY = 1, MX_TRAIL = 2, MX_ATLAS = 3, MX_TEXT = 4, MX_SHAPE = 10 };
+enum { MX_ARRAY = 1, MX_TRAIL = 2, MX_ATLAS = 3, MX_TEXT = 4, MX_SHAPE = 10,
+       MX_SCROLL = 11 };
 
 /* Added to a kind: the elements (an atlas's values) are texts, and an
  * atlas's keys are texts. The same numbers as the compiler's TEXT_VALUES
@@ -173,8 +174,26 @@ void shape_free(MxShape *s);
 int same_shape(MxShape *a, MxShape *b);
 void text_add_shape(MxColl *t, MxShape *s);
 
+/* scroll.c: files. A MxScroll starts with its kind (MX_SCROLL), like a
+ * MxColl, so mx_free can close it. */
+typedef struct MxScroll MxScroll;
+MxScroll *mx_scroll_open(MxColl *path, int free_path, int line);
+int mx_scroll_found(MxColl *path, int free_path, int line);
+int mx_scroll_push(MxScroll *s, MxColl *t, int free_t, int line);
+MxColl *mx_scroll_pull(MxScroll *s, int line);
+int mx_scroll_has(MxScroll *s, int line);
+int mx_scroll_save(MxScroll *s, int line);
+int mx_scroll_wipe(MxScroll *s, int line);
+int mx_scroll_walk(MxScroll *s, MxColl *item, int line);
+void scroll_close(MxScroll *s);
+void mx_scroll_rescue(void);
+
 /* menu.c */
 int mx_menu(MxColl *options, int free_options, int line);
+
+/* keys.c (called from lib/keys.mx through extern cells) */
+const char *mx_key_read(int wait);
+int mx_keys_stop(void);
 
 /* text.c */
 MxColl *mx_text_from(const char *s, int n);

@@ -61,6 +61,7 @@ static void on_crash(int sig, siginfo_t *info, void *context) {
     static const char crash_message[] =
         "[RUNTIME ERROR - the program crashed (segmentation fault)]\n";
     fflush(stdout);
+    mx_scroll_rescue();         /* lines pushed to files still get written */
     /* Nothing more can be done if the message can't be written. */
     ssize_t written;
     if (overflow) {

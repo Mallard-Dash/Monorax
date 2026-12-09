@@ -126,7 +126,7 @@ int value_bits(int n) {
         return vars[e.value].bits;
     }
     if (e.kind == EXPR_CALL && e.type == T_NUM) {
-        return funcs[e.value].bits;
+        return call_bits(e);
     }
     return 32;
 }

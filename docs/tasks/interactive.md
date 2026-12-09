@@ -8,7 +8,7 @@ the patterns most interactive Monorax programs use.
 You need: [`scan`](../reference/builtins.md#scan),
 [`menu`](../reference/builtins.md#menu), collections of text
 ([What a collection holds](../reference/language.md#what-a-collection-holds))
-and, at the end, [`lib/color.mx`](../reference/library.md#color).
+and, at the end, [`lib/color.mx`](../libraries/color.md).
 
 ## 1. Read input and check it
 
@@ -177,7 +177,7 @@ directly by the next output.)
 
 ## 5. Add color
 
-[`lib/color.mx`](../reference/library.md#color) wraps a text in terminal
+[`lib/color.mx`](../libraries/color.md) wraps a text in terminal
 color codes. Fetch it at the top of the file and wrap any text:
 
 ```

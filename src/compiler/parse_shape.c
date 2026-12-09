@@ -178,7 +178,10 @@ static void parse_shape(int id) {
                  "own values)", peek());
         }
         Field f;
+        Token type_at = peek();
         f.type = parse_type(&f.bits);
+        need_no_scroll(f.type, type_at, "a field type");
+        need_no_cell(f.type, type_at, "a field type");
         if (f.type == T_NUM64) {
             f.bits = 64;
         }

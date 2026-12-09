@@ -1,0 +1,310 @@
+## calculus: integrals, limits, sums, extremes and differential equations
+## of functions, worked out numerically.
+##
+##     fetch calculus
+##     fetch math
+##
+##     cell num main() {
+##         print(calculus.integral(math.sin, 0.0, math.PI))    ## 2.0 (about)
+##     }
+##
+## A function is a cell that takes a dec and gives a dec (cell dec(dec)),
+## passed by name: your own cells or math.sin, math.exp ... A differential
+## equation y' = f(x, y) is a cell dec(dec, dec). For polynomials, algebra
+## has exact derivatives and integrals; algebra.slope and algebra.bend give
+## the derivative of a function.
+
+fetch math
+
+## ---------- integrals ----------
+
+## What gets integrated for f (the `what` of the helpers below):
+## 0 f(x), 1 f(x)^2 * PI (volume of the solid of revolution), 2 the arc
+## length element root(1 + f'(x)^2), 3 x * f(x) (for the centroid).
+cell dec part(cell dec(dec) f, dec x, num what) {
+    route what {
+        1 {
+            dec y = f(x)
+            return math.PI * y * y
+        }
+        2 {
+            dec h = 0.000001 * math.maxd(1.0, math.absd(x))
+            dec d = (f(x + h) - f(x - h)) / (2.0 * h)
+            return math.root(1.0 + d * d)
+        }
+        3 {
+            return x * f(x)
+        }
+    }
+    return f(x)
+}
+
+## Simpson's rule on one strip a..b (fa, fm, fb: the values at a, the
+## middle and b).
+cell dec simpson(dec a, dec b, dec fa, dec fm, dec fb) {
+    return (b - a) / 6.0 * (fa + 4.0 * fm + fb)
+}
+
+## Adaptive Simpson: split a strip in two until the halves agree with the
+## whole within tolerance (depth: how many splits are still allowed).
+cell dec adapt(cell dec(dec) f, num what, dec a, dec b, dec fa, dec fm, dec fb, dec whole, dec tolerance, num depth) {
+    dec m = (a + b) / 2.0
+    dec lm = (a + m) / 2.0
+    dec rm = (m + b) / 2.0
+    dec flm = part(f, lm, what)
+    dec frm = part(f, rm, what)
+    dec left = simpson(a, m, fa, flm, fm)
+    dec right = simpson(m, b, fm, frm, fb)
+    dec error = left + right - whole
+    if depth <= 0 || math.absd(error) <= 15.0 * tolerance {
+        return left + right + error / 15.0
+    }
+    return adapt(f, what, a, m, fa, flm, fm, left, tolerance / 2.0, depth - 1) + adapt(f, what, m, b, fm, frm, fb, right, tolerance / 2.0, depth - 1)
+}
+
+## The integral of part(f, x, what) from a to b: 16 strips, each adaptive.
+cell dec integrate(cell dec(dec) f, num what, dec a, dec b) {
+    if a == b {
+        return 0.0
+    }
+    num pieces = 16
+    dec step = (b - a) / dec(pieces)
+    dec sum = 0.0
+    repeat i in 0->pieces - 1 {
+        dec x0 = a + dec(i) * step
+        dec x1 = a + dec(i + 1) * step
+        if i == pieces - 1 {
+            x1 = b
+        }
+        dec fa = part(f, x0, what)
+        dec fm = part(f, (x0 + x1) / 2.0, what)
+        dec fb = part(f, x1, what)
+        sum += adapt(f, what, x0, x1, fa, fm, fb, simpson(x0, x1, fa, fm, fb), 0.0000000001 / dec(pieces), 40)
+    }
+    return sum
+}
+
+## The integral of f from a to b (the area under the curve, below the x
+## axis counted negative), to about 10 decimals: integral(math.sin, 0.0,
+## math.PI) is 2.0. For b < a it is minus the integral from b to a.
+cell dec integral(cell dec(dec) f, dec a, dec b) {
+    return integrate(f, 0, a, b)
+}
+
+## The integral of f from a to infinity, for an f that goes to 0 fast
+## enough: integral_inf(e^-x, 0) is 1. Uses x = a + t / (1 - t) and the
+## midpoint rule on t from 0 to 1 (f is never called at infinity).
+cell dec integral_inf(cell dec(dec) f, dec a) {
+    num n = 200000
+    dec h = 1.0 / dec(n)
+    dec sum = 0.0
+    repeat i in 0->n - 1 {
+        dec t = (dec(i) + 0.5) * h
+        dec rest = 1.0 - t
+        sum += f(a + t / rest) / (rest * rest)
+    }
+    return sum * h
+}
+
+## The integral with the trapezoid rule on n strips (for learning: compare
+## it with integral).
+cell dec trapezoid(cell dec(dec) f, dec a, dec b, num n) {
+    dec h = (b - a) / dec(n)
+    dec sum = (f(a) + f(b)) / 2.0
+    num i = 1
+    chase i < n {
+        sum += f(a + dec(i) * h)
+        i += 1
+    }
+    return sum * h
+}
+
+## The integral with the midpoint rule on n strips.
+cell dec midpoint(cell dec(dec) f, dec a, dec b, num n) {
+    dec h = (b - a) / dec(n)
+    dec sum = 0.0
+    repeat i in 0->n - 1 {
+        sum += f(a + (dec(i) + 0.5) * h)
+    }
+    return sum * h
+}
+
+## The mean value of f from a to b.
+cell dec average(cell dec(dec) f, dec a, dec b) {
+    return integral(f, a, b) / (b - a)
+}
+
+## The length of the curve y = f(x) from a to b.
+cell dec arc_length(cell dec(dec) f, dec a, dec b) {
+    return integrate(f, 2, a, b)
+}
+
+## The volume when the curve y = f(x), a to b, turns around the x axis.
+cell dec volume(cell dec(dec) f, dec a, dec b) {
+    return integrate(f, 1, a, b)
+}
+
+## The x of the centre of mass of the area under f from a to b.
+cell dec centroid(cell dec(dec) f, dec a, dec b) {
+    return integrate(f, 3, a, b) / integral(f, a, b)
+}
+
+## ---------- limits and sums ----------
+
+## The limit of f at x, from both sides: limit(sin(x)/x, 0) is 1. Gives the
+## average of the two one-sided limits (check left and right yourself when
+## they may differ).
+cell dec limit(cell dec(dec) f, dec x) {
+    return (left(f, x) + right(f, x)) / 2.0
+}
+
+## The limit of f at x from above: f at x + h for smaller and smaller h,
+## made better with Richardson extrapolation.
+cell dec right(cell dec(dec) f, dec x) {
+    dec h = 0.001 * math.maxd(1.0, math.absd(x))
+    return (8.0 * f(x + h / 4.0) - 6.0 * f(x + h / 2.0) + f(x + h)) / 3.0
+}
+
+## The limit of f at x from below.
+cell dec left(cell dec(dec) f, dec x) {
+    dec h = 0.001 * math.maxd(1.0, math.absd(x))
+    return (8.0 * f(x - h / 4.0) - 6.0 * f(x - h / 2.0) + f(x - h)) / 3.0
+}
+
+## The limit of f as x grows without end (f(x) for a huge x, made better
+## with Richardson extrapolation in 1/x).
+cell dec at_infinity(cell dec(dec) f) {
+    return 2.0 * f(2000000.0) - f(1000000.0)
+}
+
+## f(from) + f(from + 1) + ... + f(to): sum(f, 1, 100). 0 when to < from.
+cell dec sum(cell dec(dec) f, num from, num to) {
+    dec total = 0.0
+    num i = from
+    chase i <= to {
+        total += f(dec(i))
+        i += 1
+    }
+    return total
+}
+
+## f(from) * f(from + 1) * ... * f(to). 1 when to < from.
+cell dec product(cell dec(dec) f, num from, num to) {
+    dec total = 1.0
+    num i = from
+    chase i <= to {
+        total = total * f(dec(i))
+        i += 1
+    }
+    return total
+}
+
+## ---------- extremes ----------
+
+## The lowest point of f between a and b (golden-section search after a
+## scan of 200 points, so a curve with more than one dip finds the lowest).
+cell math.Point minimum(cell dec(dec) f, dec a, dec b) {
+    return extreme(f, a, b, 1.0)
+}
+
+## The highest point of f between a and b.
+cell math.Point maximum(cell dec(dec) f, dec a, dec b) {
+    math.Point p = extreme(f, a, b, -1.0)
+    return p
+}
+
+## The lowest point of sign * f.
+cell math.Point extreme(cell dec(dec) f, dec a, dec b, dec sign) {
+    num n = 200
+    dec step = (b - a) / dec(n)
+    num best = 0
+    dec low = sign * f(a)
+    repeat i in 1->n {
+        dec y = sign * f(a + dec(i) * step)
+        if y < low {
+            low = y
+            best = i
+        }
+    }
+    dec lo = math.maxd(a, a + dec(best - 1) * step)
+    dec hi = math.mind(b, a + dec(best + 1) * step)
+    dec g = 0.6180339887498949
+    dec c = hi - g * (hi - lo)
+    dec d = lo + g * (hi - lo)
+    dec fc = sign * f(c)
+    dec fd = sign * f(d)
+    repeat i in 1->200 {
+        if hi - lo < 0.000000000001 * math.maxd(1.0, math.absd(lo)) {
+            stop
+        }
+        if fc < fd {
+            hi = d
+            d = c
+            fd = fc
+            c = hi - g * (hi - lo)
+            fc = sign * f(c)
+        } else {
+            lo = c
+            c = d
+            fc = fd
+            d = lo + g * (hi - lo)
+            fd = sign * f(d)
+        }
+    }
+    dec x = (lo + hi) / 2.0
+    dec y = f(x)
+    if sign * f(a) < sign * y {
+        x = a
+        y = f(a)
+    }
+    if sign * f(b) < sign * y {
+        x = b
+        y = f(b)
+    }
+    return math.Point(x: x, y: y)
+}
+
+## ---------- differential equations: y' = f(x, y) ----------
+
+## One Runge-Kutta (RK4) step of size h from (x, y): the new y.
+cell dec rk4_step(cell dec(dec, dec) f, dec x, dec y, dec h) {
+    dec k1 = f(x, y)
+    dec k2 = f(x + h / 2.0, y + h / 2.0 * k1)
+    dec k3 = f(x + h / 2.0, y + h / 2.0 * k2)
+    dec k4 = f(x + h, y + h * k3)
+    return y + h / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+}
+
+## y at x1 for y' = f(x, y) starting at y(x0) = y0, with RK4 in `steps`
+## steps: with f(x, y) = y and y(0) = 1, ode(f, 0.0, 1.0, 1.0, 100) is e.
+cell dec ode(cell dec(dec, dec) f, dec x0, dec y0, dec x1, num steps) {
+    dec h = (x1 - x0) / dec(steps)
+    dec y = y0
+    repeat i in 0->steps - 1 {
+        y = rk4_step(f, x0 + dec(i) * h, y, h)
+    }
+    return y
+}
+
+## The same with Euler's method (simple, less exact: for learning).
+cell dec euler(cell dec(dec, dec) f, dec x0, dec y0, dec x1, num steps) {
+    dec h = (x1 - x0) / dec(steps)
+    dec y = y0
+    repeat i in 0->steps - 1 {
+        y += h * f(x0 + dec(i) * h, y)
+    }
+    return y
+}
+
+## The whole solution curve: the points (x, y) from x0 to x1, steps + 1 of
+## them (RK4), ready for plot.line.
+cell trail(math.Point) ode_path(cell dec(dec, dec) f, dec x0, dec y0, dec x1, num steps) {
+    dec h = (x1 - x0) / dec(steps)
+    dec y = y0
+    trail(math.Point) points = [math.Point(x: x0, y: y0)]
+    repeat i in 0->steps - 1 {
+        y = rk4_step(f, x0 + dec(i) * h, y, h)
+        push(points, math.Point(x: x0 + dec(i + 1) * h, y: y))
+    }
+    return points
+}

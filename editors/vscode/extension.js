@@ -6,6 +6,8 @@
 // The parser prints errors like:
 //   [ERROR 1 - Expected }, Got end of file on ln 3]
 // and stops at the first one, so there is at most one error per file.
+// A file without errors may get warnings (shown as warnings):
+//   [WARNING - scroll log is opened but never used: ... on ln 4]
 
 const vscode = require("vscode");
 const { execFile } = require("child_process");
@@ -15,6 +17,7 @@ const path = require("path");
 
 // An error in a fetched file ends with " in math.mx".
 const ERROR_PATTERN = /^\[ERROR (\d+) - Expected (.*), Got (.*) on ln (\d+)(?: in (.+?))?\]$/m;
+const WARNING_PATTERN = /^\[WARNING - (.*) on ln (\d+)(?: in (.+?))?\]$/gm;
 const DELAY_MS = 300; // wait this long after the last keystroke
 
 let diagnostics;
@@ -152,7 +155,11 @@ function check(doc) {
         }
 
         const match = ERROR_PATTERN.exec(stderr);
-        if (!error || !match) {
+        if (!error) {
+            diagnostics.set(doc.uri, warningsOf(doc, stderr));
+            return;
+        }
+        if (!match) {
             diagnostics.set(doc.uri, []);
             if (error && stderr.trim()) {
                 // Crashed or printed something unexpected: show it as-is.
@@ -179,6 +186,31 @@ function check(doc) {
         diagnostic.code = `ERROR ${code}`;
         diagnostics.set(doc.uri, [diagnostic]);
     });
+}
+
+// The warnings of a file that compiles, each on its whole line (a
+// warning in a fetched file goes on the fetch line, like an error).
+function warningsOf(doc, stderr) {
+    const list = [];
+    for (const [, message, lineText, file] of stderr.matchAll(WARNING_PATTERN)) {
+        let line = Number(lineText) - 1;
+        let text = message;
+        if (file) {
+            const name = file.replace(/\.mx$/, "");
+            line = doc.getText().split("\n")
+                .findIndex(l => new RegExp(`^\\s*fetch\\s+${name}\\b`).test(l));
+            text = `In ${file}, line ${lineText}: ${message}`;
+        }
+        line = Math.max(0, Math.min(line, doc.lineCount - 1));
+        const code = doc.lineAt(line);
+        const start = code.firstNonWhitespaceCharacterIndex;
+        const range = new vscode.Range(line, start, line, code.range.end.character);
+        const diagnostic = new vscode.Diagnostic(range, text, vscode.DiagnosticSeverity.Warning);
+        diagnostic.source = "monorax";
+        diagnostic.code = "WARNING";
+        list.push(diagnostic);
+    }
+    return list;
 }
 
 // The parser gives a line but no column, so look for the offending token

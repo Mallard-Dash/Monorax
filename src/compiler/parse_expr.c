@@ -373,6 +373,9 @@ static int parse_primary(void) {
     if (peek().type == TOK_SYMBOL && is_text(peek(), "[")) {
         return parse_list();
     }
+    if (peek().type == TOK_KEYWORD && is_text(peek(), "scroll")) {
+        return parse_open();            /* scroll("log.txt") */
+    }
     if (peek().type == TOK_KEYWORD && is_text(peek(), "rev")) {
         return parse_rev();
     }
@@ -453,6 +456,12 @@ static int parse_name(void) {
         int module = fetched_module(name, peek());
         Token member = peek_at(1);
         var = member.type == TOK_NAME ? find_global(module, member) : -1;
+        int f = member.type == TOK_NAME && var < 0 ? find_func(module, member) : -1;
+        if (f >= 0) {
+            advance();
+            advance();
+            return parse_cell_ref(f, member);   /* math.sin as a value */
+        }
         if (var < 0) {
             char expected[200];
             snprintf(expected, sizeof expected, "a call or an Orbit variable, like "
@@ -467,6 +476,10 @@ static int parse_name(void) {
         if (var < 0) {
             name = advance();
             var = find_var(name);
+        }
+        if (var < 0 && find_func(current_module, name) >= 0) {
+            /* a cell's name as a value: slope(square, 2.0) */
+            return parse_cell_ref(find_func(current_module, name), name);
         }
         if (var < 0 && is_text(name, "not")) {
             fail(27, "a value (did you mean '!' instead?)", name);

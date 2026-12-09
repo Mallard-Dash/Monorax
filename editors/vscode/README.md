@@ -14,7 +14,8 @@ Editor support for `.mx` files:
   and indented for you.
 - **Live error checking**: the Monorax parser runs as you type, and its error
   is underlined in the editor and listed in the Problems panel
-  (`Ctrl+Shift+M`).
+  (`Ctrl+Shift+M`). A file without errors shows the parser's warnings
+  instead (such as a scroll that is opened but never used).
 
 ## Installing (local, from this repo)
 
@@ -57,7 +58,15 @@ temporary file, runs `parser` on it, and reads the error from stderr:
 The parser gives a line but no column, so the extension underlines the first
 match of the `Got` token on that line (or the end of the line for `newline`
 and `end of file`). The parser stops at its first error, so a file shows at
-most one problem at a time.
+most one error at a time. A file that compiles may get warnings, one per
+line:
+
+```
+[WARNING - scroll log is opened but never used: ... on ln 4]
+```
+
+Each becomes a warning on its whole line (a warning in a fetched file goes
+on its `fetch` line, like an error).
 
 ## Settings
 
@@ -82,7 +91,7 @@ Their colors are the theme colors `monorax.orbitForeground` and
 | File | What it is |
 |---|---|
 | `package.json` | Tells the editor about the language, file extension, icon and settings |
-| `extension.js` | Runs the parser and shows its errors; colors `Orbit` and `Args` |
+| `extension.js` | Runs the parser and shows its errors and warnings; colors `Orbit` and `Args` |
 | `syntaxes/monorax.tmLanguage.json` | Highlighting rules. Keep the keywords in step with `KEYWORDS[]` in `src/compiler/lexer.c` |
 | `language-configuration.json` | Comment style, brackets, indentation |
 | `icons/monorax.svg` | File icon: the flat logo, cropped and with thicker lines so it shows at 16 px |

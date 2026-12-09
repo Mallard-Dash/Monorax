@@ -10,7 +10,8 @@
 static int text_function_node(Token name, int start, int count);
 
 /* The names of the built-in cells (see parse_builtin). */
-static const char *BUILTINS[] = { "push", "pull", "len", "has", "menu", NULL };
+static const char *BUILTINS[] = { "push", "pull", "len", "has", "menu", "save",
+                                  "wipe", "found", NULL };
 
 const TextFunction TEXT_FUNCTIONS[] = {
     { "upper",      "mx_text_upper",      1, { T_TEXT },                 T_TEXT },
@@ -238,7 +239,7 @@ int parse_rev(void) {
 
 /* Arguments: "(" [ expr { "," expr } ] ")", stored in args[]. Returns
  * where they start; *count gets how many. */
-static int parse_arguments(int *count) {
+int parse_arguments(int *count) {
     expect_symbol("(");
     int list[MAX_PARAMS];
     *count = 0;
@@ -264,7 +265,7 @@ static int parse_arguments(int *count) {
     return start;
 }
 
-static void wrong_count(Token name, int wanted, int got) {
+void wrong_count(Token name, int wanted, int got) {
     static char got_text[32];
     snprintf(got_text, sizeof got_text, "%d argument%s", got,
              got == 1 ? "" : "s");
@@ -297,6 +298,12 @@ static int parse_builtin(Token name) {
         }
         Expr e = { EXPR_BUILTIN, B_MENU, name, start, count, T_NUM, 0 };
         return new_node(e);
+    }
+    /* save, wipe, found, and push / pull / has on a scroll: a file
+     * (parse_scroll.c). */
+    if (is_text(name, "save") || is_text(name, "wipe") || is_text(name, "found") ||
+        (count > 0 && nodes[args[start]].type == T_SCROLL)) {
+        return parse_scroll_builtin(name, start, count);
     }
     int id = is_text(name, "push") ? B_PUSH : is_text(name, "pull") ? B_PULL
            : is_text(name, "len") ? B_LEN : B_HAS;
@@ -367,7 +374,9 @@ static void hint_unknown_cell(Token name) {
         { "toLowerCase", "lower" }, { "trim", "strip" }, { "indexOf", "find" },
         { "index", "find" }, { "strlen", "len" }, { "substr", "t[a:b]" },
         { "substring", "t[a:b]" }, { "isnumeric", "isnum" }, { "float", "dec" },
-        { "atof", "dec" }, { NULL, NULL }
+        { "atof", "dec" }, { "open", "scroll" }, { "write", "push" },
+        { "readline", "pull" }, { "exists", "found" }, { "flush", "save" },
+        { "truncate", "wipe" }, { NULL, NULL }
     };
     for (int i = 0; HINTS[i][0] != NULL; i++) {
         if (is_text(name, HINTS[i][0])) {
@@ -495,6 +504,11 @@ int fetched_module(Token name, Token dot) {
 int parse_call(void) {
     Token name = advance();
     int module = current_module;
+    int value = find_var(name);
+    if (value >= 0 && BASE(vars[value].type) == T_CELL &&
+        !(peek().type == TOK_SYMBOL && is_text(peek(), "."))) {
+        return parse_value_call(name, value);   /* f(x) with f a cell variable */
+    }
     if (peek().type == TOK_SYMBOL && is_text(peek(), ".")) {
         module = fetched_module(name, peek());
         advance();
@@ -526,17 +540,11 @@ int parse_call(void) {
         int arg = args[start + i];
         if (is_number(want)) {
             need_fit_bits(want, funcs[f].param_bits[i], arg);
+        } else if (BASE(want) == T_CELL) {
+            need_fit(want, arg);        /* a cell, or a cell variable */
         } else if (want == T_TEXT) {
             need_fit(T_TEXT, arg);      /* the cell gets its own copy */
-        } else if (nodes[arg].kind != EXPR_VARIABLE || nodes[arg].type != want) {
-            char expected[200];
-            snprintf(expected, sizeof expected,
-                     "a%s %s variable (the cell shares it with you)%s",
-                     BASE(want) == T_ARRAY || BASE(want) == T_ATLAS ? "n" : "",
-                     type_name(want), IS_SHAPE(want) && fresh_shape(arg)
-                     ? "; store the shape in a variable first" : "");
-            fail(28, expected, nodes[arg].op);
-        } else {
+        } else if (need_shared_arg(want, arg)) {
             /* The cell may change it: another file's orbit collection
              * can't go there (it is read-only here). */
             int var = root_of((int)nodes[arg].value);
@@ -547,6 +555,27 @@ int parse_call(void) {
     }
     Expr e = { EXPR_CALL, f, name, start, count, funcs[f].type, 0 };
     return new_node(e);
+}
+
+/* An argument for a collection or shape parameter, which the cell shares.
+ * A variable (or field) must be of exactly that type. A value made for the
+ * call, like derive(p), Point(x: 1) or [1, 2], is made, shared for the
+ * call and freed after it (gen_call). A scroll must be a variable. Gives 1
+ * for a variable, 0 for a value made for the call. */
+int need_shared_arg(Type want, int arg) {
+    if (nodes[arg].kind != EXPR_VARIABLE && (is_collection(want) || IS_SHAPE(want))) {
+        need_fit(want, arg);
+        return 0;
+    }
+    if (nodes[arg].kind != EXPR_VARIABLE || nodes[arg].type != want) {
+        char expected[200];
+        snprintf(expected, sizeof expected,
+                 "a%s %s variable (the cell shares it with you)",
+                 BASE(want) == T_ARRAY || BASE(want) == T_ATLAS ? "n" : "",
+                 type_name(want));
+        fail(28, expected, nodes[arg].op);
+    }
+    return 1;
 }
 
 /* name( or file.name( */

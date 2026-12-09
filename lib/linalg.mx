@@ -1,0 +1,613 @@
+## linalg: linear algebra: matrices and vectors of decs.
+##
+##     fetch linalg
+##
+##     cell num main() {
+##         linalg.Matrix a = linalg.matrix("2 1; 1 3")
+##         linalg.Matrix b = linalg.vec("3 5")
+##         print(linalg.show(linalg.solve(a, b)))     ## the x with a x = b
+##         print(linalg.det(a))                        ## 5.0
+##     }
+##
+## A Matrix has rows x cols decs; a vector is a matrix with one column, made
+## by vec("1 2 3"). Rows and columns count from 0: at(m, r, c), put(m, r, c,
+## v). Cells give new matrices and leave their arguments as they were (only
+## put changes one). A size that doesn't fit (adding a 2x2 to a 3x3, the
+## inverse of a matrix that has none ...) stops the program with an error.
+
+fetch math
+
+extern cell num write(num fd, text what, num(64) size)
+extern cell num exit(num code)
+
+## One number of a matrix (collections hold no decs, so each is a shape).
+shape Entry {
+    dec v
+}
+
+## rows x cols numbers, row after row: at(m, r, c) is m.at[r * m.cols + c].v.
+shape Matrix {
+    num rows
+    num cols
+    trail(Entry) at
+}
+
+## An eigenvalue and its eigenvector (length 1).
+shape Eigen {
+    dec value
+    Matrix vector
+}
+
+## Stop the program: "[RUNTIME ERROR - linalg.<what>]" on stderr, exit 1.
+cell num fail(text what) {
+    text message = "[RUNTIME ERROR - linalg.${what}]\n"
+    write(2, message, num(len(message)))
+    exit(1)
+    return 0
+}
+
+cell text size_of(Matrix m) {
+    return "${m.rows}x${m.cols}"
+}
+
+## ---------- making matrices ----------
+
+## A rows x cols matrix of zeros.
+cell Matrix zeros(num rows, num cols) {
+    if rows < 1 || cols < 1 {
+        fail("zeros: a size of ${rows}x${cols}, rows and cols must be 1 or more")
+    }
+    Matrix m = Matrix(rows: rows, cols: cols)
+    repeat i in 1->rows * cols {
+        push(m.at, Entry(v: 0.0))
+    }
+    return m
+}
+
+## The n x n identity: 1.0 on the diagonal, 0.0 elsewhere.
+cell Matrix identity(num n) {
+    Matrix m = zeros(n, n)
+    repeat i in 0->n - 1 {
+        m.at[i * n + i].v = 1.0
+    }
+    return m
+}
+
+## A matrix written as text: rows split by ";", numbers by spaces or commas.
+## matrix("1 2; 3 4") is the 2x2 [1 2] over [3 4].
+cell Matrix matrix(text rows) {
+    trail(text) lines = split(rows, ";")
+    Matrix m = Matrix(rows: len(lines), cols: 0)
+    repeat line in lines {
+        num count = 0
+        trail(text) words = split(replace(replace(line, ",", " "), "\t", " "), " ")
+        repeat word in words {
+            if word != "" {
+                push(m.at, Entry(v: dec(word)))
+                count += 1
+            }
+        }
+        if m.cols == 0 {
+            m.cols = count
+        }
+        if count != m.cols || count == 0 {
+            fail("matrix: every row needs the same number of numbers, not \"${strip(line)}\"")
+        }
+    }
+    return m
+}
+
+## A vector (one column) written as text: vec("1 2 3").
+cell Matrix vec(text numbers) {
+    return transpose(matrix(numbers))
+}
+
+## The vector (x, y) and (x, y, z).
+cell Matrix vec2(dec x, dec y) {
+    Matrix m = zeros(2, 1)
+    m.at[0].v = x
+    m.at[1].v = y
+    return m
+}
+
+cell Matrix vec3(dec x, dec y, dec z) {
+    Matrix m = zeros(3, 1)
+    m.at[0].v = x
+    m.at[1].v = y
+    m.at[2].v = z
+    return m
+}
+
+## ---------- reading and changing ----------
+
+cell dec at(Matrix m, num r, num c) {
+    if r < 0 || r >= m.rows || c < 0 || c >= m.cols {
+        fail("at: (${r}, ${c}) is outside the ${size_of(m)} matrix")
+    }
+    return m.at[r * m.cols + c].v
+}
+
+## Change one number: put(m, 0, 1, 5.0). Changes m itself.
+cell num put(Matrix m, num r, num c, dec v) {
+    if r < 0 || r >= m.rows || c < 0 || c >= m.cols {
+        fail("put: (${r}, ${c}) is outside the ${size_of(m)} matrix")
+    }
+    m.at[r * m.cols + c].v = v
+    return 0
+}
+
+## Number i of a vector (or of any matrix, row after row).
+cell dec item(Matrix m, num i) {
+    if i < 0 || i >= m.rows * m.cols {
+        fail("item: ${i} is outside the ${size_of(m)} matrix")
+    }
+    return m.at[i].v
+}
+
+## How many numbers: the length of a vector.
+cell num size(Matrix m) {
+    return m.rows * m.cols
+}
+
+## Row r as a 1 x cols matrix, and column c as a vector.
+cell Matrix row(Matrix m, num r) {
+    Matrix out = zeros(1, m.cols)
+    repeat c in 0->m.cols - 1 {
+        out.at[c].v = at(m, r, c)
+    }
+    return out
+}
+
+cell Matrix column(Matrix m, num c) {
+    Matrix out = zeros(m.rows, 1)
+    repeat r in 0->m.rows - 1 {
+        out.at[r].v = at(m, r, c)
+    }
+    return out
+}
+
+## A number shown short: 3.0 as "3", 1e-17 as "0", else like print.
+cell text number(dec v) {
+    if math.absd(v) < 0.000000000001 {
+        return "0"
+    }
+    dec whole = math.round(v)
+    if math.absd(v - whole) < 0.000000001 * math.maxd(1.0, math.absd(v)) && math.absd(v) < 1000000000000000.0 {
+        return "${num(whole)}"
+    }
+    return "${v}"
+}
+
+## The matrix as text, one row a line, columns lined up:
+##     [1  2]
+##     [3  4]
+cell text show(Matrix m) {
+    trail widths = []
+    repeat c in 0->m.cols - 1 {
+        num w = 1
+        repeat r in 0->m.rows - 1 {
+            w = math.max(w, len(number(at(m, r, c))))
+        }
+        push(widths, w)
+    }
+    text out = ""
+    repeat r in 0->m.rows - 1 {
+        if r > 0 {
+            out = out + "\n"
+        }
+        out = out + "["
+        repeat c in 0->m.cols - 1 {
+            text n = number(at(m, r, c))
+            if c > 0 {
+                out = out + "  "
+            }
+            out = out + " " * (widths[c] - len(n)) + n
+        }
+        out = out + "]"
+    }
+    return out
+}
+
+## ---------- arithmetic ----------
+
+cell Matrix add(Matrix a, Matrix b) {
+    if a.rows != b.rows || a.cols != b.cols {
+        fail("add: a ${size_of(a)} and a ${size_of(b)} matrix, they need the same size")
+    }
+    Matrix out = a
+    repeat i in 0->size(a) - 1 {
+        out.at[i].v += b.at[i].v
+    }
+    return out
+}
+
+cell Matrix sub(Matrix a, Matrix b) {
+    return add(a, scale(b, -1.0))
+}
+
+## Every number times k.
+cell Matrix scale(Matrix m, dec k) {
+    Matrix out = m
+    repeat e in out.at {
+        e.v = e.v * k
+    }
+    return out
+}
+
+## The matrix product a b: a.cols must be b.rows.
+cell Matrix mul(Matrix a, Matrix b) {
+    if a.cols != b.rows {
+        fail("mul: a ${size_of(a)} times a ${size_of(b)} matrix, the first one's columns must be the second one's rows")
+    }
+    Matrix out = zeros(a.rows, b.cols)
+    repeat r in 0->a.rows - 1 {
+        repeat c in 0->b.cols - 1 {
+            dec sum = 0.0
+            repeat k in 0->a.cols - 1 {
+                sum += a.at[r * a.cols + k].v * b.at[k * b.cols + c].v
+            }
+            out.at[r * b.cols + c].v = sum
+        }
+    }
+    return out
+}
+
+## Rows become columns.
+cell Matrix transpose(Matrix m) {
+    Matrix out = zeros(m.cols, m.rows)
+    repeat r in 0->m.rows - 1 {
+        repeat c in 0->m.cols - 1 {
+            out.at[c * m.rows + r].v = m.at[r * m.cols + c].v
+        }
+    }
+    return out
+}
+
+## m times itself n times (n >= 0; power(m, 0) is the identity).
+cell Matrix power(Matrix m, num n) {
+    need_square(m, "power")
+    if n < 0 {
+        fail("power: a negative power ${n}, use inverse first")
+    }
+    Matrix out = identity(m.rows)
+    Matrix base = m
+    chase n > 0 {
+        if n % 2 == 1 {
+            out = mul(out, base)
+        }
+        base = mul(base, base)
+        n = n / 2
+    }
+    return out
+}
+
+## 1 when a and b have the same size and every number differs by at most
+## tolerance: close(a, b, 0.000001).
+cell flag close(Matrix a, Matrix b, dec tolerance) {
+    if a.rows != b.rows || a.cols != b.cols {
+        return 0
+    }
+    repeat i in 0->size(a) - 1 {
+        if math.absd(a.at[i].v - b.at[i].v) > tolerance {
+            return 0
+        }
+    }
+    return 1
+}
+
+## ---------- square matrices ----------
+
+cell num need_square(Matrix m, text what) {
+    if m.rows != m.cols {
+        fail("${what}: needs a square matrix, not ${size_of(m)}")
+    }
+    return 0
+}
+
+## The sum of the diagonal.
+cell dec trace(Matrix m) {
+    need_square(m, "trace")
+    dec sum = 0.0
+    repeat i in 0->m.rows - 1 {
+        sum += m.at[i * m.cols + i].v
+    }
+    return sum
+}
+
+## Swap rows a and b of m (changes m).
+cell num swap_rows(Matrix m, num a, num b) {
+    repeat c in 0->m.cols - 1 {
+        dec keep = m.at[a * m.cols + c].v
+        m.at[a * m.cols + c].v = m.at[b * m.cols + c].v
+        m.at[b * m.cols + c].v = keep
+    }
+    return 0
+}
+
+## The row from `from` down whose number in column c is biggest (-1 when
+## they are all about 0).
+cell num pivot_row(Matrix m, num c, num from) {
+    num best = -1
+    dec biggest = 0.000000000001
+    repeat r in from->m.rows - 1 {
+        dec v = math.absd(m.at[r * m.cols + c].v)
+        if v > biggest {
+            biggest = v
+            best = r
+        }
+    }
+    return best
+}
+
+## The determinant (Gaussian elimination with partial pivoting).
+cell dec det(Matrix m) {
+    need_square(m, "det")
+    Matrix a = m
+    num n = a.rows
+    dec result = 1.0
+    repeat c in 0->n - 1 {
+        num p = pivot_row(a, c, c)
+        if p < 0 {
+            return 0.0
+        }
+        if p != c {
+            swap_rows(a, p, c)
+            result = -result
+        }
+        dec top = a.at[c * n + c].v
+        result = result * top
+        if c < n - 1 {
+            repeat r in c + 1->n - 1 {
+                dec k = a.at[r * n + c].v / top
+                repeat j in c->n - 1 {
+                    a.at[r * n + j].v = a.at[r * n + j].v - k * a.at[c * n + j].v
+                }
+            }
+        }
+    }
+    return result
+}
+
+## Gauss-Jordan on [a | b]: gives x with a x = b (b has any number of
+## columns), or stops the program when a has no inverse.
+cell Matrix eliminate(Matrix a, Matrix b, text what) {
+    need_square(a, what)
+    if b.rows != a.rows {
+        fail("${what}: a ${size_of(a)} matrix and a right side of ${size_of(b)}, they need the same rows")
+    }
+    Matrix l = a
+    Matrix x = b
+    num n = l.rows
+    repeat c in 0->n - 1 {
+        num p = pivot_row(l, c, c)
+        if p < 0 {
+            fail("${what}: the matrix has no inverse (its determinant is 0)")
+        }
+        swap_rows(l, p, c)
+        swap_rows(x, p, c)
+        dec top = l.at[c * n + c].v
+        repeat j in 0->n - 1 {
+            l.at[c * n + j].v = l.at[c * n + j].v / top
+        }
+        repeat j in 0->x.cols - 1 {
+            x.at[c * x.cols + j].v = x.at[c * x.cols + j].v / top
+        }
+        repeat r in 0->n - 1 {
+            dec k = l.at[r * n + c].v
+            if r != c && k != 0.0 {
+                repeat j in 0->n - 1 {
+                    l.at[r * n + j].v = l.at[r * n + j].v - k * l.at[c * n + j].v
+                }
+                repeat j in 0->x.cols - 1 {
+                    x.at[r * x.cols + j].v = x.at[r * x.cols + j].v - k * x.at[c * x.cols + j].v
+                }
+            }
+        }
+    }
+    return x
+}
+
+## The inverse: mul(m, inverse(m)) is the identity.
+cell Matrix inverse(Matrix m) {
+    return eliminate(m, identity(m.rows), "inverse")
+}
+
+## The x with a x = b, for a square a with an inverse: a system of linear
+## equations, one row per equation.
+cell Matrix solve(Matrix a, Matrix b) {
+    return eliminate(a, b, "solve")
+}
+
+## How many rows (or columns) are independent.
+cell num rank(Matrix m) {
+    Matrix a = m
+    num found = 0
+    repeat c in 0->a.cols - 1 {
+        if found < a.rows {
+            num p = pivot_row(a, c, found)
+            if p >= 0 {
+                swap_rows(a, p, found)
+                dec top = a.at[found * a.cols + c].v
+                repeat r in 0->a.rows - 1 {
+                    if r != found {
+                        dec k = a.at[r * a.cols + c].v / top
+                        repeat j in 0->a.cols - 1 {
+                            a.at[r * a.cols + j].v = a.at[r * a.cols + j].v - k * a.at[found * a.cols + j].v
+                        }
+                    }
+                }
+                found += 1
+            }
+        }
+    }
+    return found
+}
+
+## The least-squares x for a x = b when there are more equations than
+## unknowns (a fit): solves (a^T a) x = a^T b.
+cell Matrix least_squares(Matrix a, Matrix b) {
+    Matrix t = transpose(a)
+    return solve(mul(t, a), mul(t, b))
+}
+
+## ---------- vectors ----------
+
+cell num need_same_count(Matrix a, Matrix b, text what) {
+    if size(a) != size(b) {
+        fail("${what}: vectors of ${size(a)} and ${size(b)} numbers, they need the same")
+    }
+    return 0
+}
+
+## The dot product: the sum of a[i] * b[i].
+cell dec dot(Matrix a, Matrix b) {
+    need_same_count(a, b, "dot")
+    dec sum = 0.0
+    repeat i in 0->size(a) - 1 {
+        sum += a.at[i].v * b.at[i].v
+    }
+    return sum
+}
+
+## The cross product of two 3-vectors: at right angles to both.
+cell Matrix cross(Matrix a, Matrix b) {
+    if size(a) != 3 || size(b) != 3 {
+        fail("cross: needs two vectors of 3 numbers")
+    }
+    dec ax = a.at[0].v
+    dec ay = a.at[1].v
+    dec az = a.at[2].v
+    dec bx = b.at[0].v
+    dec by = b.at[1].v
+    dec bz = b.at[2].v
+    return vec3(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx)
+}
+
+## The length: norm(vec("3 4")) is 5.0.
+cell dec norm(Matrix v) {
+    return math.root(dot(v, v))
+}
+
+## The same direction with length 1.
+cell Matrix unit(Matrix v) {
+    dec n = norm(v)
+    if n == 0.0 {
+        fail("unit: the zero vector has no direction")
+    }
+    return scale(v, 1.0 / n)
+}
+
+## The angle between two vectors, in radians.
+cell dec angle(Matrix a, Matrix b) {
+    dec c = dot(a, b) / (norm(a) * norm(b))
+    return math.acos(math.clampd(c, -1.0, 1.0))
+}
+
+## The part of a that points along b.
+cell Matrix project(Matrix a, Matrix b) {
+    return scale(b, dot(a, b) / dot(b, b))
+}
+
+## ---------- eigenvalues ----------
+
+## The eigenvalue with the biggest size and its eigenvector, by power
+## iteration (it may not settle when two eigenvalues have the same size).
+cell Eigen dominant(Matrix m) {
+    need_square(m, "dominant")
+    Matrix v = zeros(m.rows, 1)
+    repeat i in 0->m.rows - 1 {
+        v.at[i].v = 1.0 + dec(i) * 0.1
+    }
+    v = unit(v)
+    repeat step in 1->10000 {
+        Matrix w = mul(m, v)
+        dec n = norm(w)
+        if n == 0.0 {
+            return Eigen(value: 0.0, vector: v)
+        }
+        Matrix next = scale(w, 1.0 / n)
+        ## A negative eigenvalue flips the vector each step: compare both ways.
+        dec moved = math.mind(norm(sub(next, v)), norm(add(next, v)))
+        v = next
+        if moved < 0.000000000001 {
+            stop
+        }
+    }
+    dec value = dot(v, mul(m, v))
+    return Eigen(value: value, vector: v)
+}
+
+## All eigenvalues as a vector, biggest first, with the QR algorithm. Works
+## for matrices whose eigenvalues are all real (every symmetric matrix);
+## complex ones (a rotation) give an error.
+cell Matrix eigenvalues(Matrix m) {
+    need_square(m, "eigenvalues")
+    num n = m.rows
+    Matrix a = m
+    repeat step in 1->2000 {
+        Matrix q = zeros(n, n)
+        Matrix r = zeros(n, n)
+        ## Gram-Schmidt: a = q r
+        repeat j in 0->n - 1 {
+            Matrix v = column(a, j)
+            if j > 0 {
+                repeat i in 0->j - 1 {
+                    Matrix qi = column(q, i)
+                    dec k = dot(qi, column(a, j))
+                    r.at[i * n + j].v = k
+                    v = sub(v, scale(qi, k))
+                }
+            }
+            dec size = norm(v)
+            r.at[j * n + j].v = size
+            if size > 0.0 {
+                repeat i in 0->n - 1 {
+                    q.at[i * n + j].v = v.at[i].v / size
+                }
+            }
+        }
+        a = mul(r, q)
+        if below_diagonal(a) < 0.000000000001 {
+            stop
+        }
+    }
+    if below_diagonal(a) > 0.000001 {
+        fail("eigenvalues: this matrix has complex eigenvalues")
+    }
+    Matrix out = zeros(n, 1)
+    repeat i in 0->n - 1 {
+        out.at[i].v = a.at[i * n + i].v
+    }
+    return sort_down(out)
+}
+
+## The biggest size of a number just below the diagonal (0.0 for 1x1).
+cell dec below_diagonal(Matrix a) {
+    dec below = 0.0
+    num i = 1
+    chase i < a.rows {
+        below = math.maxd(below, math.absd(a.at[i * a.cols + i - 1].v))
+        i += 1
+    }
+    return below
+}
+
+## A vector's numbers, biggest first.
+cell Matrix sort_down(Matrix v) {
+    Matrix out = v
+    num i = 1
+    chase i < size(out) {
+        num j = i
+        chase j > 0 {
+            if out.at[j - 1].v >= out.at[j].v {
+                stop
+            }
+            dec keep = out.at[j].v
+            out.at[j].v = out.at[j - 1].v
+            out.at[j - 1].v = keep
+            j += -1
+        }
+        i += 1
+    }
+    return out
+}

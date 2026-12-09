@@ -5,6 +5,8 @@
  * (peek, advance, expect_*) and reporting errors (fail); and the helpers
  * about types (type_name, is_int, common_type ...). */
 
+#include <stdarg.h>
+
 #include "monorax.h"
 
 /* T_ARRAY ... T_TEXT have the numbers of the runtime's MX_ARRAY ... MX_TEXT,
@@ -28,6 +30,25 @@ const char *type_name(Type t) {
         snprintf(value, sizeof value, "%.*s", shapes[id].name.len, shapes[id].name.start);
     } else {
         snprintf(value, sizeof value, "%s", t & TEXT_VALUES ? "text" : "num");
+    }
+    if (BASE(t) == T_CELL && CELL_ID(t) >= 0) {
+        /* cell dec(dec, num(8)): written into one buffer piece by piece */
+        Signature *s = &sigs[CELL_ID(t)];
+        char *name = names[next++ % 4];
+        char built[sizeof names[0]];
+        int len = snprintf(built, sizeof built, "cell %s(", s->result == T_NUM &&
+                           s->result_bits == 1 ? "flag" : type_name(s->result));
+        for (int i = 0; i < s->count && len < (int)sizeof built; i++) {
+            const char *p = s->params[i] == T_NUM && s->bits[i] == 1 ? "flag"
+                          : type_name(s->params[i]);
+            len += snprintf(built + len, sizeof built - (size_t)len, "%s%s",
+                            i > 0 ? ", " : "", p);
+        }
+        if (len < (int)sizeof built) {
+            snprintf(built + len, sizeof built - (size_t)len, ")");
+        }
+        snprintf(name, sizeof names[0], "%s", built);
+        return name;
     }
     if (BASE(t) == T_SHAPE) {
         char *name = names[next++ % 4];
@@ -62,6 +83,7 @@ const char *type_name(Type t) {
     case T_TRAIL: return "trail";
     case T_ATLAS: return "atlas";
     case T_TEXT:  return "text";
+    case T_SCROLL: return "scroll";
     default:      return "[...]";
     }
 }
@@ -115,7 +137,7 @@ int is_fresh(int n) {
 /* Values that live on the heap: a variable holds their address, and the
  * block that made them frees them (see owned[]). */
 int is_heap(Type t) {
-    return is_collection(t) || t == T_TEXT || IS_SHAPE(t);
+    return is_collection(t) || t == T_TEXT || IS_SHAPE(t) || t == T_SCROLL;
 }
 
 /* The tables below have no fixed size: allocate_tables() makes each one
@@ -325,6 +347,43 @@ void fail(int code, const char *expected, Token got) {
             code, expected, len, text, got.line, file ? " in " : "",
             file ? (base ? base + 1 : file) : "");
     exit(1);
+}
+
+/* Warnings: something that compiles but probably doesn't do what was
+ * meant (see scroll_warnings). They are kept until the whole program has
+ * been read, then printed by print_warnings, so a program with an error
+ * shows only the error. The format is like an error's:
+ *     [WARNING - <what> on ln <n>]          (+ " in file.mx")        */
+static char **warnings;
+static int warning_count, warning_room;
+
+void warn(int line, const char *format, ...) {
+    char what[600];
+    va_list ap;
+    va_start(ap, format);
+    vsnprintf(what, sizeof what, format, ap);
+    va_end(ap);
+    const char *file = current_module > 0 ? modules[current_module].path : NULL;
+    const char *base = file ? strrchr(file, '/') : NULL;
+    char *text = xmalloc(sizeof what + 300);
+    snprintf(text, sizeof what + 300, "[WARNING - %s on ln %d%s%s]", what, line,
+             file ? " in " : "", file ? (base ? base + 1 : file) : "");
+    if (warning_count == warning_room) {
+        warning_room = warning_room ? 2 * warning_room : 8;
+        char **bigger = xmalloc(sizeof(char *) * (size_t)warning_room);
+        if (warning_count > 0) {
+            memcpy(bigger, warnings, sizeof(char *) * (size_t)warning_count);
+        }
+        free(warnings);
+        warnings = bigger;
+    }
+    warnings[warning_count++] = text;
+}
+
+void print_warnings(void) {
+    for (int i = 0; i < warning_count; i++) {
+        fprintf(stderr, "%s\n", warnings[i]);
+    }
 }
 
 /* Like fail(), for a piece of a text instead of a whole token. */

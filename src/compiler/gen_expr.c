@@ -342,6 +342,12 @@ void gen_expr(int n, FILE *out) {
         return;
     }
 
+    if (e.kind == EXPR_BUILTIN &&
+        (e.value >= B_OPEN || nodes[args[e.left]].type == T_SCROLL)) {
+        gen_scroll_builtin(e, out);         /* scroll(path), push(s, t) ... */
+        return;
+    }
+
     if (e.kind == EXPR_BUILTIN && nodes[args[e.left]].type == T_TEXT) {
         if (e.value == B_LEN) {                     /* len(t) */
             int free_it = gen_text(args[e.left], out);
@@ -416,7 +422,8 @@ void gen_expr(int n, FILE *out) {
     }
 
     if (e.kind == EXPR_VARIABLE) {
-        if (is_collection(e.type) || IS_SHAPE(e.type)) {
+        if (is_collection(e.type) || IS_SHAPE(e.type) || e.type == T_SCROLL ||
+            BASE(e.type) == T_CELL) {
             /* Only as an argument to a cell, which shares it. */
             gen_load_collection(e.value, "rax", out);
         } else if (e.type == T_NUM64) {
@@ -433,6 +440,14 @@ void gen_expr(int n, FILE *out) {
 
     if (e.kind == EXPR_CALL) {
         gen_call(e, out);
+        return;
+    }
+
+    if (e.kind == EXPR_CELL) {
+        /* a cell as a value: its address */
+        fprintf(out, "    leaq ");
+        put_value_name((int)e.value, out);
+        fprintf(out, "(%%rip), %%rax\n");
         return;
     }
 

@@ -55,14 +55,29 @@ statement.
   (`game.enemies[i].hp`), `=` copies and passing to a cell shares
 - A built-in arrow-key menu: `num pick = menu(["Status", "Exit"])`
 - Console input and output with `scan` and `print`
-- Other files and a standard library through `fetch` (`fetch math`,
-  `fetch color` for colored terminal text)
+- Files (`scroll`), read and written line by line:
+  `scroll log = scroll("log.txt")`, `push(log, "started")`,
+  `repeat line in log { ... }`; pushed lines are written even when the
+  program stops with an error or Ctrl-C
+- Other files and a standard library through `fetch`: `math` (whole
+  numbers, trigonometry, logarithms, the pq-formula and second-degree
+  equations), `algebra` (polynomials with exact derivatives and
+  integrals; slopes, zeros and areas of any function), `calculus`
+  (integrals, limits, extremes, differential equations), `linalg`
+  (matrices, systems of equations, eigenvalues), `complex`, `stats`
+  (descriptive statistics, regression, distributions, random numbers),
+  `plot` (graphs in the terminal, in a browser window or as SVG), `keys`
+  (single key presses, for games) and `color` (colored terminal text)
+- Cells as values: `cell dec slope(cell dec(dec) f, dec x)` takes any
+  cell passed by name, such as `slope(square, 3.0)` or
+  `slope(math.sin, 0.0)`
 - Global variables in a file's `Orbit { ... }` block, readable from
   other files (`game.score`), and constants with `latch` (`math.PI`)
 - Command-line options declared in an `Args { ... }` block, with a
   generated `--help` cheat sheet and "did you mean" for misspelled options
 - Calls to C functions from libc with `extern cell`
-- Compile-time type checking with numbered error messages
+- Compile-time type checking with numbered error messages, and warnings
+  for code that compiles but probably does not do what was meant
 
 ## Requirements
 
@@ -101,6 +116,7 @@ gcc build/program.s src/runtime/*.c -lm -o program   # assemble and link
 | Concepts | [How Monorax works](docs/concepts/overview.md), [The compiler pipeline](docs/concepts/compiler.md) |
 | Tasks | [Build an interactive program](docs/tasks/interactive.md), [Use and write libraries](docs/tasks/libraries.md), [Call C functions](docs/tasks/c-functions.md), [Inspect and debug a program](docs/tasks/debugging.md) |
 | Reference | [Language specification](docs/reference/language.md), [Built-in functions](docs/reference/builtins.md), [Standard library](docs/reference/library.md), [Errors](docs/reference/errors.md), [Grammar](docs/reference/grammar.md), [Commands](docs/reference/commands.md) |
+| Libraries | [math](docs/libraries/math.md), [algebra](docs/libraries/algebra.md), [calculus](docs/libraries/calculus.md), [linalg](docs/libraries/linalg.md), [complex](docs/libraries/complex.md), [stats](docs/libraries/stats.md), [plot](docs/libraries/plot.md), [keys](docs/libraries/keys.md), [color](docs/libraries/color.md): a short description, a cheat sheet and the reference for each |
 | Development | [Lexer](docs/development/lexer.md), [Parser and type checker](docs/development/parser.md), [Code generation](docs/development/codegen.md), [Runtime library](docs/development/runtime.md) |
 | Project | [Roadmap](docs/project/roadmap.md), [First design notes](docs/project/history.md) |
 | Editor | [VS Code / VSCodium extension](editors/vscode/README.md): highlighting and live error checking |

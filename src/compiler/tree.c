@@ -29,8 +29,10 @@ static void print_expr(int n, int depth) {
             printf("%*s%.*s:\n", (depth + 1) * 2, "", f.name.len, f.name.start);
             print_expr(args[e.left + 2 * i + 1], depth + 2);
         }
+    } else if (e.kind == EXPR_CELL) {
+        printf("Cell %.*s\n", e.op.len, e.op.start);
     } else if (e.kind == EXPR_CALL) {
-        printf("Call %.*s\n", e.op.len, e.op.start);
+        printf("Call %.*s%s\n", e.op.len, e.op.start, e.value < 0 ? " (a cell value)" : "");
         for (int i = 0; i < e.right; i++) {
             print_expr(args[e.left + i], depth + 1);
         }

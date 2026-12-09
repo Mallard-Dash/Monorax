@@ -1,18 +1,170 @@
-## math: whole-number math, in the spirit of Python's math module.
+## math: numbers, in the spirit of Python's math module.
 ##
 ##     fetch math
 ##
 ##     cell num main() {
 ##         print(math.gcd(12, 18))      ## 6
+##         print(math.sin(math.rad(30.0)))
 ##     }
 ##
-## Every value is a num (a 32-bit whole number). Results that don't fit in
-## 32 bits wrap around, as everywhere in Monorax. The two constants are
-## decs: math.PI and math.E.
+## Whole numbers: abs, min, max, clamp, sign, gcd, lcm, sqrt, is_prime and
+## factorial take and give nums (32-bit whole numbers); results that don't
+## fit in 32 bits wrap around, as everywhere in Monorax.
+##
+## Decimals: the C math library's functions (sin, cos, exp, log, pow ...),
+## declared below as extern cells, and root, absd, mind, maxd, clampd, rad
+## and deg. Angles are in radians; rad(degrees) and deg(radians) convert.
+##
+## Second degree: pq and quad solve x^2 + px + q = 0 and ax^2 + bx + c = 0,
+## giving a Roots; vertex gives the turning point of ax^2 + bx + c.
 
 Orbit {
     latch dec PI = 3.141592653589793
+    latch dec TAU = 6.283185307179586       ## 2 * PI: a full turn
     latch dec E = 2.718281828459045
+}
+
+## ---------- decimals: the C math library ----------
+##
+## Each is a C function (libm), called as math.sin(x) ... and usable as a
+## value: algebra.slope(math.sin, 0.0).
+
+extern cell dec sin(dec x)              ## x in radians
+extern cell dec cos(dec x)
+extern cell dec tan(dec x)
+extern cell dec asin(dec x)             ## the angle whose sine is x
+extern cell dec acos(dec x)
+extern cell dec atan(dec x)
+extern cell dec atan2(dec y, dec x)     ## the angle of the point (x, y)
+extern cell dec sinh(dec x)
+extern cell dec cosh(dec x)
+extern cell dec tanh(dec x)
+extern cell dec exp(dec x)              ## e to the power x
+extern cell dec log(dec x)              ## the natural logarithm (ln)
+extern cell dec log10(dec x)
+extern cell dec log2(dec x)
+extern cell dec pow(dec x, dec y)       ## x to the power y (like x ** y)
+extern cell dec cbrt(dec x)             ## the cube root
+extern cell dec hypot(dec x, dec y)     ## the length of (x, y)
+extern cell dec floor(dec x)            ## rounded down: floor(2.7) is 2.0
+extern cell dec ceil(dec x)             ## rounded up
+extern cell dec round(dec x)            ## to the nearest, halves away from 0
+extern cell dec trunc(dec x)            ## the decimals dropped
+
+## ---------- decimals: the rest ----------
+
+## The square root of a dec: root(2.0) is 1.4142135623730951. -1.0 for a
+## negative x, which has no square root (like sqrt for nums).
+cell dec root(dec x) {
+    if x < 0.0 {
+        return -1.0
+    }
+    return x ** 0.5
+}
+
+## The distance of x from 0, for decs: absd(-2.5) is 2.5.
+cell dec absd(dec x) {
+    if x < 0.0 {
+        return -x
+    }
+    return x
+}
+
+## The smaller of two decs.
+cell dec mind(dec a, dec b) {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+## The bigger of two decs.
+cell dec maxd(dec a, dec b) {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+## x moved into the range low to high, for decs.
+cell dec clampd(dec x, dec low, dec high) {
+    if x < low {
+        return low
+    }
+    if x > high {
+        return high
+    }
+    return x
+}
+
+## Degrees to radians: rad(180.0) is PI.
+cell dec rad(dec degrees) {
+    return degrees * PI / 180.0
+}
+
+## Radians to degrees: deg(PI) is 180.0.
+cell dec deg(dec radians) {
+    return radians * 180.0 / PI
+}
+
+## ---------- second degree ----------
+
+## The solutions of an equation: how many there are (0, 1 or 2), and
+## them, smallest first. Unused ones are 0.0. A Roots is a shape, so its
+## fields are read like r.count and r.x1.
+shape Roots {
+    num count
+    dec x1
+    dec x2
+}
+
+## A point (x, y), such as the vertex of a parabola.
+shape Point {
+    dec x
+    dec y
+}
+
+## b^2 - 4ac: above 0 for two solutions, 0 for one, below 0 for none.
+cell dec discriminant(dec a, dec b, dec c) {
+    return b * b - 4.0 * a * c
+}
+
+## The pq-formula: the solutions of x^2 + px + q = 0,
+##     x = -p/2 +- root((p/2)^2 - q)
+## pq(-5.0, 6.0) has count 2, x1 2.0 and x2 3.0.
+cell Roots pq(dec p, dec q) {
+    dec half = -p / 2.0
+    dec inside = half * half - q
+    if inside < 0.0 {
+        return Roots(count: 0)
+    }
+    if inside == 0.0 {
+        return Roots(count: 1, x1: half, x2: half)
+    }
+    dec r = inside ** 0.5
+    return Roots(count: 2, x1: half - r, x2: half + r)
+}
+
+## The solutions of ax^2 + bx + c = 0 (the abc-formula, through pq). With
+## a = 0 it is bx + c = 0: one solution, or none when b is 0 too.
+cell Roots quad(dec a, dec b, dec c) {
+    if a == 0.0 {
+        if b == 0.0 {
+            return Roots(count: 0)
+        }
+        return Roots(count: 1, x1: -c / b, x2: -c / b)
+    }
+    return pq(b / a, c / a)
+}
+
+## The turning point of y = ax^2 + bx + c: x = -b / 2a. For a = 0 (a line,
+## which has none) it is (0.0, c).
+cell Point vertex(dec a, dec b, dec c) {
+    if a == 0.0 {
+        return Point(x: 0.0, y: c)
+    }
+    dec x = -b / (2.0 * a)
+    return Point(x: x, y: a * x * x + b * x + c)
 }
 
 ## The distance of n from 0: abs(-5) is 5. (abs(-2147483648) stays

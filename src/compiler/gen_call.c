@@ -169,7 +169,133 @@ static void gen_builtin_any(Expr e, FILE *out) {
     }
 }
 
+/* f(x) through a cell variable f (parse_cellvalue.c): the arguments go in
+ * registers as for any cell (at most 6, no texts), then an indirect call
+ * to the address f holds. An extern cell is reached through its wrapper
+ * (gen_value_wrappers), so every cell value is called the same way. */
+static void gen_value_call(Expr e, FILE *out) {
+    Signature s = sigs[e.bits];
+    int temps = 0;                      /* bit i: argument i is freed after */
+    for (int i = 0; i < e.right; i++) {
+        int arg = args[e.left + i];
+        if (is_collection(s.params[i]) && nodes[arg].kind != EXPR_VARIABLE) {
+            gen_new_collection(arg, s.params[i], out);
+            temps |= 1 << i;
+        } else if (IS_SHAPE(s.params[i]) && nodes[arg].kind != EXPR_VARIABLE) {
+            gen_shape(arg, out);
+            temps |= 1 << i;
+        } else if (is_number(s.params[i])) {
+            gen_as(arg, s.params[i], out);
+            number_to_rax(s.params[i], out);
+        } else {
+            gen_expr(arg, out);         /* a collection, shape or cell */
+        }
+        fprintf(out, "    pushq %%rax\n");
+        push_depth++;
+    }
+    /* With values to free afterwards, the arguments stay on the stack
+     * (argument i at 8 * (count - 1 - i)) until the call is done. */
+    for (int i = e.right - 1; i >= 0; i--) {
+        if (temps) {
+            fprintf(out, "    movq %d(%%rsp), %%%s\n", 8 * (e.right - 1 - i), ARG_REGS64[i]);
+        } else {
+            fprintf(out, "    popq %%%s\n", ARG_REGS64[i]);
+            push_depth--;
+        }
+    }
+    fprintf(out, "    movq %s, %%r11\n", where(call_var(e)));
+    int misaligned = push_depth % 2 != 0;
+    if (misaligned) {
+        fprintf(out, "    subq $8, %%rsp\n");
+    }
+    fprintf(out, "    call *%%r11\n");
+    if (misaligned) {
+        fprintf(out, "    addq $8, %%rsp\n");
+    }
+    if (temps) {
+        fprintf(out, "    pushq %%rax\n");     /* the result, safe meanwhile */
+        push_depth++;
+        for (int i = 0; i < e.right; i++) {
+            if (temps >> i & 1) {
+                fprintf(out, "    movq %d(%%rsp), %%rdi\n", 8 * (e.right - i));
+                gen_runtime_call("mx_free", out);
+            }
+        }
+        fprintf(out, "    popq %%rax\n");
+        fprintf(out, "    addq $%d, %%rsp\n", 8 * e.right);
+        push_depth -= 1 + e.right;
+    }
+    if (e.type == T_DEC) {
+        fprintf(out, "    movq %%rax, %%xmm0\n");
+    }
+}
+
+/* The name a cell value points at: the cell itself, or for an extern
+ * cell its wrapper, mxv_<name> (mxv_<file>.<name> in a fetched file). */
+void put_value_name(int f, FILE *out) {
+    Function *fn = &funcs[f];
+    if (!fn->external) {
+        put_func_name(f, out);
+    } else if (fn->module == 0) {
+        fprintf(out, "mxv_%.*s", fn->name.len, fn->name.start);
+    } else {
+        fprintf(out, "mxv_%s.%.*s", modules[fn->module].name, fn->name.len, fn->name.start);
+    }
+}
+
+/* An extern cell used as a value gets a wrapper that is called like a
+ * Monorax cell: every argument in %rdi ... %r9 in order (a dec as its 64
+ * bits), the result in %rax (a dec too). It moves the decs into %xmm0 ...
+ * and the other arguments down into the registers C wants them in, calls
+ * the C function, and brings the result back the Monorax way.
+ *
+ *     (dec a, num b)    Monorax: %rdi = a, %rsi = b
+ *                       C:       %xmm0 = a, %edi = b                     */
+void gen_value_wrappers(FILE *out) {
+    for (int f = 0; f < func_count; f++) {
+        Function *fn = &funcs[f];
+        if (!fn->external || !fn->as_value) {
+            continue;
+        }
+        put_value_name(f, out);
+        fprintf(out, ":\n");
+        fprintf(out, "    pushq %%rbp\n");          /* %rsp a multiple of 16 */
+        fprintf(out, "    movq %%rsp, %%rbp\n");
+        int decs = 0, ints = 0;
+        for (int i = 0; i < fn->param_count; i++) {
+            if (fn->param_types[i] == T_DEC) {
+                fprintf(out, "    movq %%%s, %%xmm%d\n", ARG_REGS64[i], decs++);
+            }
+        }
+        for (int i = 0; i < fn->param_count; i++) {
+            if (fn->param_types[i] != T_DEC) {
+                if (ints != i) {        /* only ever moves down: nothing lost */
+                    fprintf(out, "    movq %%%s, %%%s\n", ARG_REGS64[i], ARG_REGS64[ints]);
+                }
+                ints++;
+            }
+        }
+        fprintf(out, "    movl $%d, %%eax\n", decs);
+        fprintf(out, "    call %.*s@PLT\n", fn->name.len, fn->name.start);
+        if (fn->type == T_DEC) {
+            fprintf(out, "    movq %%xmm0, %%rax\n");
+        } else if (fn->type == T_NUM && fn->bits == 1) {
+            fprintf(out, "    testl %%eax, %%eax\n");
+            fprintf(out, "    setne %%al\n");
+            fprintf(out, "    movzbl %%al, %%eax\n");
+        } else if (fn->type == T_NUM) {
+            gen_narrow(fn->bits, out);
+        }
+        fprintf(out, "    leave\n");
+        fprintf(out, "    ret\n");
+    }
+}
+
 void gen_call(Expr e, FILE *out) {
+    if (e.value < 0) {
+        gen_value_call(e, out);
+        return;
+    }
     if (funcs[e.value].external) {
         gen_extern_call(e, out);
         return;
@@ -207,6 +333,14 @@ void gen_call(Expr e, FILE *out) {
             any_temp |= lent_temp[i];
         } else if (want == T_TEXT) {
             gen_text_owned(arg, out);       /* the cell frees it */
+        } else if (is_collection(want) && nodes[arg].kind != EXPR_VARIABLE) {
+            gen_new_collection(arg, want, out); /* made for the call, freed */
+            lent_temp[i] = 1;                   /* after it                 */
+            any_temp = 1;
+        } else if (IS_SHAPE(want) && nodes[arg].kind != EXPR_VARIABLE) {
+            gen_shape(arg, out);                /* the same for a shape     */
+            lent_temp[i] = 1;
+            any_temp = 1;
         } else if (is_number(want)) {
             gen_as(arg, want, out);
             number_to_rax(want, out);
@@ -276,6 +410,38 @@ void gen_call(Expr e, FILE *out) {
     if (e.type == T_DEC) {
         fprintf(out, "    movq %%rax, %%xmm0\n");
     }
+}
+
+/* The built-ins for scrolls (parse_scroll.c), each a function of
+ * runtime/scroll.c that gets the line last, for its errors:
+ *   scroll(path)   mx_scroll_open(path, free_path, line)  -> the scroll
+ *   found(path)    mx_scroll_found(path, free_path, line) -> 1 or 0
+ *   push(s, t)     mx_scroll_push(s, t, free_t, line)
+ *   pull(s)        mx_scroll_pull(s, line)                -> a new text
+ *   has(s), save(s), wipe(s): mx_scroll_has / save / wipe(s, line) */
+void gen_scroll_builtin(Expr e, FILE *out) {
+    if (e.value == B_OPEN || e.value == B_FOUND) {
+        int free_it = gen_text(args[e.left], out);
+        fprintf(out, "    movq %%rax, %%rdi\n");
+        fprintf(out, "    movl $%d, %%esi\n", free_it);
+        fprintf(out, "    movl $%d, %%edx\n", e.op.line);
+        gen_runtime_call(e.value == B_OPEN ? "mx_scroll_open" : "mx_scroll_found", out);
+        return;
+    }
+    int scroll = (int)nodes[args[e.left]].value;
+    if (e.value == B_PUSH) {
+        int free_it = gen_text(args[e.left + 1], out);
+        fprintf(out, "    movq %%rax, %%rsi\n");
+        fprintf(out, "    movl $%d, %%edx\n", free_it);
+        gen_load_collection(scroll, "rdi", out);
+        fprintf(out, "    movl $%d, %%ecx\n", e.op.line);
+        gen_runtime_call("mx_scroll_push", out);
+        return;
+    }
+    gen_load_collection(scroll, "rdi", out);
+    fprintf(out, "    movl $%d, %%esi\n", e.op.line);
+    gen_runtime_call(e.value == B_PULL ? "mx_scroll_pull" : e.value == B_HAS ? "mx_scroll_has"
+                     : e.value == B_SAVE ? "mx_scroll_save" : "mx_scroll_wipe", out);
 }
 
 /* push(t, x), pull(t), pull(a, key), len(t), has(t, x) on a collection,

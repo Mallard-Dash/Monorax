@@ -124,7 +124,7 @@ These words are reserved and can't be used as names:
 
 | Keyword | Meaning | Like |
 |---|---|---|
-| `cell` | a function | `def`, a C function |
+| `cell` | a function; `cell dec(dec)` is the type of a cell value | `def`, a C function |
 | `extern` | a C function, declared without a body | `extern` in C |
 | `return` | leave a cell, with its result | `return` |
 | `num` | a whole number; `num(8)` ... `num(64)` sets its size | `int`, `long` |
@@ -144,6 +144,7 @@ These words are reserved and can't be used as names:
 | `latch` | a value that never changes | `const`, `final` |
 | `Args` | the block of the program's command-line options | `argparse` |
 | `shape` | a value with named fields | `struct`, a dataclass |
+| `scroll` | an open file, read and written line by line | `open()`, a file object |
 | `sym`, `none`, `mass` | reserved for later: a character, null, size of | `char`, `null`, `sizeof` |
 
 ### Symbols and operators
@@ -189,7 +190,7 @@ Text is written in double quotes and must end on the same line
 | `\"` | `"` |
 | `\\` | `\` |
 | `\$` | `$`, so `\${` is shown as `${` instead of starting a value |
-| `\e` | the ESC character (code 27), which starts terminal color codes; [`lib/color.mx`](library.md#color) writes them for you |
+| `\e` | the ESC character (code 27), which starts terminal color codes; [`lib/color.mx`](../libraries/color.md) writes them for you |
 
 Any other escape is `ERROR 24`. `${...}` inside a text inserts a value;
 see [Values in text](#values-in-text).
@@ -208,6 +209,8 @@ reported with what the value is instead.
 | `text` | text | `""` |
 | `array`, `trail`, `atlas` | collections of nums, texts or shapes | `[]` |
 | a [shape](#shapes) (`Point`) | named fields | every field at its start value |
+| [`cell dec(dec)`](#cells-as-values) | a cell | none: it starts with a cell |
+| [`scroll`](#scrolls-files) | an open file | none: opened with `scroll(...)` |
 
 ### Whole numbers
 
@@ -461,8 +464,9 @@ Shapes follow the same rules as collections:
   and shapes: `Enemy b = a` and `b = a` leave `a` as it is when `b`
   changes.
 - **Passing a shape to a cell shares it**: the cell changes the caller's
-  shape. The argument must be a shape in a variable, a field or an
-  element (`hit(enemies[i], 2)`), not a new one (`ERROR 28`).
+  shape, in a variable, a field or an element (`hit(enemies[i], 2)`). A
+  new one (`far(Point(x: 1, y: 2))`, `far(moved(p))`) is made for the
+  call and freed after it.
 - **A cell can return a shape** (`cell Enemy spawn(...)`).
 
 ```
@@ -779,6 +783,74 @@ and only one; each name is written `-x` or `--word` and used once; `-h`
 and `--help` are taken; a flag has no default; every option has a help
 line; the texts are plain (no `${...}`); one `trail(text)` at most, and no
 other collections.
+
+## Scrolls (files)
+
+A `scroll` is an open file, read and written one line at a time. The
+file's name is a text, relative to the folder the program runs in:
+
+```text
+scroll_decl = "scroll" NAME "=" "scroll" "(" expr ")"
+```
+
+```
+cell num main() {
+    scroll notes = scroll("notes.txt")
+    push(notes, "buy milk")
+    push(notes, "call Ada")
+    print(pull(notes))
+    repeat line in notes {
+        print("- ${line}")
+    }
+    print(has(notes))
+    wipe(notes)
+    print(found("notes.txt"))
+}
+```
+
+```output
+buy milk
+- call Ada
+0
+1
+```
+
+| Use | Does |
+|---|---|
+| `scroll s = scroll(path)` | opens the file. A file that isn't there yet reads as empty, and is made by the first `push` (or `wipe`) |
+| `push(s, line)` | adds the text `line` and a line break at the end of the file |
+| `pull(s)` | the next line, without its line break (`""` at the end of the file) |
+| `has(s)` | `1` if there is a line left to read, else `0` |
+| `repeat line in s { }` | every line left to read |
+| `save(s)` | writes the lines pushed so far to the file now |
+| `wipe(s)` | empties the file, and reading starts again from its start |
+| `found(path)` | `1` if there is a file called `path`, else `0` (no scroll needed) |
+
+- **Streaming.** A scroll never holds the whole file: reading goes
+  forward from where the last read stopped, from the start of the file
+  on, and `push` always adds at the end. A read sees every line pushed
+  before it. To change a line in the middle, read the lines into a
+  `trail(text)`, change them, `wipe` the file and push them back.
+- **Saving.** Pushed lines wait in memory and are written when the
+  scroll's block ends (like a text is freed there, also through `stop`,
+  `skip` and `return`), at `save(s)`, before a read, and when the program
+  ends in any other way: after a runtime error, Ctrl-C, `kill`, or a
+  crash. A line that can't be written (a full disk, a file that can't be
+  written) is a runtime error, never silently lost.
+- **Line endings.** `pull` drops a `\r` before the line break, so files
+  from Windows read the same.
+- **Two scrolls on one file** keep their lines in the order they were
+  pushed.
+- **Sharing, not copying.** A scroll can be passed to a cell, which shares
+  it: the cell reads on from where the caller stopped. It can't be
+  copied, get a new value, be returned by a cell, or be kept in an orbit,
+  a shape, a collection or a latch (`ERROR 35`), since it is closed at
+  the end of its block. `print(s)` and `len(s)` are `ERROR 28`.
+- **Warnings.** The compiler warns about a scroll that is opened but never
+  used, a `wipe` that erases lines pushed right before it (they would
+  never reach the file), and a `push` inside a `repeat` over the same
+  scroll (the loop also reads the new lines, and may never end). A
+  warning doesn't stop the program: see [Errors](errors.md#warnings).
 
 ## Expressions
 
@@ -1105,7 +1177,8 @@ repeat = "repeat" NAME "in" ( NAME | "rev" "[" NAME "]" ) block
 ```
 
 `repeat x in t` gives `x` each element of an array or trail, each key of
-an atlas, or each character of a text (as a one-character text), from the
+an atlas, each character of a text (as a one-character text), or each
+line of a [scroll](#scrolls-files) that is left to read, from the
 first to the last; `rev[t]` goes from the last to the first. Changing the
 collection in the loop is safe: the length is checked every round, so
 elements pushed in the loop are visited too, and `pull(a, k)` on an atlas
@@ -1180,9 +1253,64 @@ cell num main() {
   caller's. That makes passing a long text cheap, and behaves the same.)
 - A **collection** parameter is **shared**: the cell works on the
   caller's collection, so a `push` in the cell is seen by the caller, as
-  with lists in Python. The argument must be a variable of exactly the
-  parameter's type (`ERROR 28`); store a `[...]` or a cell's result in a
-  variable first.
+  with lists in Python. A variable must be of exactly the parameter's
+  type (`ERROR 28`). A value made for the call, like `[1, 2]`, a cell's
+  result or `split(...)`, is made, shared for the call, and freed after
+  it, so `total([1, 2, 3])` works.
+- A **shape** parameter is shared the same way.
+- A **cell** parameter holds a cell: see [Cells as values](#cells-as-values).
+
+### Cells as values
+
+A cell can be passed to another cell, kept in a variable and called
+through it. Its type says what it takes and gives:
+`cell <result>(<parameter types>)`, like a cell's header without the
+names:
+
+```text
+cell_type = "cell" type "(" [ type { "," type } ] ")"
+```
+
+```
+fetch math
+
+cell dec square(dec x) {
+    return x * x
+}
+
+## The slope of any cell f that turns a dec into a dec.
+cell dec slope(cell dec(dec) f, dec x) {
+    dec h = 0.000001
+    return (f(x + h) - f(x - h)) / (2.0 * h)
+}
+
+cell num main() {
+    print("${slope(square, 3.0)|.3}")
+    print("${slope(math.sin, 0.0)|.3}")
+    cell dec(dec) f = math.cos
+    print(f(0.0))
+    f = square
+    print(f(1.5))
+}
+```
+
+```output
+6.000
+1.000
+1.0
+2.25
+```
+
+- A cell's name without `( )` is the cell as a value: `square`, a
+  fetched file's `math.sin`, or an `extern cell` (a C function).
+- A cell type matches a cell that takes and gives exactly those types
+  (`cell num(num)` doesn't take a cell `dec(dec)`: `ERROR 28`).
+- A cell value can be a parameter, a variable (which starts with a cell:
+  `cell dec(dec) f = square`), an orbit variable, a latch, or a cell's
+  result (`cell cell dec(dec) pick(num n)`).
+- For now it takes at most 6 parameters and no texts, and can't be kept
+  in a shape, a collection or `Args`, or go to an extern cell
+  (`ERROR 36`). A cell with a text parameter can't be passed as a value.
 
 ### Results
 
@@ -1257,7 +1385,9 @@ Texts, collections and shapes live on the heap and are freed
 automatically: each when the block that declared its variable ends, also
 when `stop`, `skip` or `return` leave the block early. A text, collection
 or shape a cell returns is handed to the caller instead of being freed.
-An orbit variable's lives until the program ends. A shape frees its
+An orbit variable's lives until the program ends. A
+[scroll](#scrolls-files) is closed the same way, at the end of its block,
+after writing the lines pushed to it. A shape frees its
 texts, collections and shapes with it. There is nothing to free by
 hand, and no garbage collector: when memory is freed is known when the
 program is compiled. See [Values, copies and
@@ -1277,5 +1407,7 @@ sharing](../concepts/overview.md#values-copies-and-sharing).
 - Shortcuts other than `+=` (like `x -= 1`), and printing without a
   line break.
 - Block comments.
+- Binary files, and changing a file in the middle (a scroll reads lines
+  and adds them at the end).
 
 What is planned is on the [Roadmap](../project/roadmap.md).

@@ -390,6 +390,42 @@ A comment starts with `##`. A `num` parameter is a copy, so changing `n`
 inside `fib` doesn't change the caller's value. A cell has at most 32
 parameters.
 
+## Cells as values
+
+A cell can be handed to another cell by its name. The parameter's type
+says what the cell takes and gives, `cell dec(dec)`, and it is called like
+any cell:
+
+```
+cell dec square(dec x) {
+    return x * x
+}
+
+cell dec half(dec x) {
+    return x / 2.0
+}
+
+cell num show(cell dec(dec) f) {
+    print("${f(1.0)} ${f(2.0)} ${f(3.0)}")
+    return 0
+}
+
+cell num main() {
+    show(square)
+    show(half)
+}
+```
+
+```output
+1.0 4.0 9.0
+0.5 1.0 1.5
+```
+
+That is how the [algebra library](../libraries/algebra.md) finds
+the slope, the zeros and the area of any function:
+`algebra.slope(square, 3.0)` is about `6.0`. See
+[Cells as values](../reference/language.md#cells-as-values).
+
 ## Formatting numbers
 
 Options after `|` inside `${...}` change how a number is shown.
@@ -840,6 +876,36 @@ cell num main() {
 
 Type the numbers and end with `Ctrl+D`, or send a file in:
 `./sum < numbers.txt`. See [Reading input](../reference/builtins.md#scan).
+
+## Files: scroll
+
+A `scroll` is an open file. `push` adds a line at its end, and `pull`,
+`has` and `repeat` read its lines from the start, the same words as for a
+trail:
+
+```
+cell num main() {
+    scroll diary = scroll("diary.txt")
+    push(diary, "Monday: started Monorax")
+    push(diary, "Tuesday: wrote a file")
+    repeat line in diary {
+        print(line)
+    }
+}
+```
+
+```output
+Monday: started Monorax
+Tuesday: wrote a file
+```
+
+Run it again and the diary has four lines: a scroll adds to the file. A
+file that isn't there yet reads as empty, and is made at the first
+`push`; `found("diary.txt")` tells whether it's there, and `wipe(diary)`
+empties it. The lines are written to the file when the scroll's block
+ends, or earlier with `save(diary)`, and also when the program stops
+with an error or Ctrl-C, so no line is lost on the way. See
+[Scrolls](../reference/language.md#scrolls-files).
 
 ## Using other files: fetch
 

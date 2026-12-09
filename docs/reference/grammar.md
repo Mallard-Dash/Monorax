@@ -44,7 +44,8 @@ option     = ( "flag" | "num" [ "(" NUMBER ")" ] | "dec" | "text" )
 declare    = [ "latch" ] type NAME [ "=" expr ]
            | ( "array" | "trail" ) [ "(" element ")" ] NAME "[" expr "]"
 type       = "num" [ "(" NUMBER ")" ]           (8, 16, 32 or 64)
-           | "flag" | "dec" | "text"
+           | "flag" | "dec" | "text" | "scroll"
+           | "cell" type "(" [ type { "," type } ] ")"   (a cell value)
            | ( "array" | "trail" ) [ "(" element ")" ]
            | "atlas" [ "(" element ":" element ")" ]
            | shape_name
@@ -98,6 +99,7 @@ product    = unary { ( "*" | "/" | "%" ) unary }
 unary      = ( "-" | "!" | "~" ) unary | power
 power      = primary [ "**" unary ]
 primary    = NUMBER | STRING | place | NAME "." NAME | call | new | scan | rev | list
+           | "scroll" "(" expr ")"
            | place "[" expr "]"
            | place "[" [ expr ] ":" [ expr ] "]"
            | "(" expr ")"
@@ -108,10 +110,14 @@ rev        = "rev" "[" place "]"
 list       = "[" [ expr { "," expr } | expr ":" expr { "," expr ":" expr } ] "]"
 ```
 
+- A `NAME` (or `NAME "." NAME`) that is a cell, without `( )`, is the cell
+  as a value; `NAME "(" ... ")"` with `NAME` a cell variable calls it.
 - `call` also covers the built-in functions (`push`, `len`, `upper`,
   `menu` ...) and conversions (`num(x)`, `dec(x)`, `flag(x)`, `text(x)`),
   whose names are keywords. `NAME "."` in front is a fetched file:
   `math.abs(x)`.
+- `"scroll" "(" expr ")"` opens a file, and is only the value of a
+  `scroll` declaration (`ERROR 35` elsewhere).
 - `NAME "[" ... ":" ... "]"` (a slice) is only for texts.
 - In a `place`, `"." NAME` is a field of a shape, and `"[" expr "]"` an
   element of a collection of shapes (an element of any other collection

@@ -142,7 +142,7 @@ is explained in [Code generation](../development/codegen.md#freeing-texts-and-co
 | show something | [`print`](../reference/builtins.md#print), with values and formatting in text: `"${n|x}"` |
 | read a line | [`scan`](../reference/builtins.md#scan) |
 | let the user pick | [`menu`](../reference/builtins.md#menu), with the arrow keys |
-| color the output | [`lib/color.mx`](../reference/library.md#color) |
+| color the output | [`lib/color.mx`](../libraries/color.md) |
 | use anything in the C library | [`extern cell`](../tasks/c-functions.md) |
 | take options on the command line | [`Args`](../reference/language.md#command-line-options-args), with `--help` made for you |
 
