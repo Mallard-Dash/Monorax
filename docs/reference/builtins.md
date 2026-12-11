@@ -41,44 +41,274 @@ To show values with options, put them in a text:
 
 ### scan
 
-`scan(x)` reads one line into the variable `x`; `scan(prompt, x)` first
-shows the prompt, without a line break, so the answer is typed on the same
-line. It gives `1` when it stored a value and `0` when it didn't; then `x`
-keeps its old value.
-
-| Into | The line must be |
-|---|---|
-| a `text` | anything: the whole line, without its line break |
-| a `num` of any size | a whole number that fits that size; spaces around it are fine |
-| a `dec` | a number like `2.5`, `-3` or `1e3` |
-
-`scan` gives `0` at the end of the input, and for a number when the line
-isn't one. So a program can ask again until the answer is right, or read
-until the input ends:
+`scan(x)` reads one line that the user types (or that comes from a file
+or a pipe) and stores it in the variable `x`. `scan(prompt, x)` first
+shows `prompt`, without a line break, so the answer is typed on the same
+line. It is Python's `input()`, with the number conversion built in.
 
 ```
 cell num main() {
-    num n
-    num total
-    chase scan(n) {
-        total = total + n
+    text name
+    num age
+    scan("Name: ", name)
+    scan("Age: ", age)
+    print("${name} is ${age}")
+}
+```
+
+```input
+Ada
+36
+```
+
+```output
+Name: Age: Ada is 36
+```
+
+When the input comes from a file or a pipe, as here, the answers aren't
+shown on the screen, so each prompt runs straight into the next output.
+In a terminal the user sees what they type, and presses Enter after each
+answer.
+
+#### What it reads
+
+`scan` reads up to the end of the line and drops the line break (and a
+`\r` before it, from a Windows file). What it then needs depends on the
+type of `x`:
+
+| Into | The line must be | Reads | Fails on |
+|---|---|---|---|
+| a `text` | anything, also empty | the whole line, spaces kept: `"  two  spaces  "` | only the end of the input |
+| a `num` of any size | a whole number that fits that size, spaces around it allowed | `42`, ` -7 `, `+3` | `4.5`, `seven`, an empty line, `300` into a `num(8)` |
+| a `dec` | a number with digits, a sign, a dot and an exponent | `2.5`, `-3`, `.5`, `1e3` | `two`, `inf`, an empty line |
+
+#### Its answer: 1 or 0
+
+`scan` gives a [flag](../reference/language.md#flags): `1` when it stored
+a value, and `0` when it didn't. Then `x` keeps the value it had. It gives
+`0` in two cases:
+
+- the line isn't right for the type (only for a `num` or a `dec`);
+- **the end of the input**: the end of a file or pipe, or Ctrl+D in a
+  terminal. Every `scan` after that gives `0` too.
+
+The answer is often thrown away (`scan("Name: ", name)` on its own line),
+or used to ask again until it is right:
+
+```
+cell num main() {
+    num guess = 0
+    chase !scan("Pick 1 to 10: ", guess) || guess < 1 || guess > 10 {
+        print("That isn't a number from 1 to 10.")
     }
-    print(total)
+    print("You picked ${guess}.")
+}
+```
+
+```input
+seven
+42
+7
+```
+
+```output
+Pick 1 to 10: That isn't a number from 1 to 10.
+Pick 1 to 10: That isn't a number from 1 to 10.
+Pick 1 to 10: You picked 7.
+```
+
+A loop like this asks forever when the input ends, because `scan` keeps
+giving `0`. A program that may read from a file should stop after a few
+tries, and fall back on a value:
+
+```
+cell num main() {
+    num guess = 0
+    num tries = 0
+    flag got = 0
+    chase !got && tries < 3 {
+        got = scan("Pick 1 to 10: ", guess) && guess >= 1 && guess <= 10
+        tries += 1
+    }
+    if !got {
+        print("No answer: using 5.")
+        guess = 5
+    }
+    print("You picked ${guess}.")
+}
+```
+
+```input
+seven
+```
+
+```output
+Pick 1 to 10: Pick 1 to 10: Pick 1 to 10: No answer: using 5.
+You picked 5.
+```
+
+#### Reading until the input ends
+
+`chase scan(x) { ... }` reads one line each round until the input ends.
+With a `num`, the loop also stops at the first line that isn't a number.
+To skip such lines instead, read into a `text` and convert it yourself
+with [`isnum` and `num(t)`](#conversions):
+
+```
+cell num main() {
+    text line
+    num total = 0
+    num skipped = 0
+    chase scan(line) {
+        if isnum(line) {
+            total += num(line)
+        } else {
+            skipped += 1
+        }
+    }
+    print("total ${total}, skipped ${skipped} lines")
 }
 ```
 
 ```input
 4
-8
+four
+ 8 
+
 15
 ```
 
 ```output
-27
+total 27, skipped 2 lines
 ```
 
-`x` must be a `num`, `dec` or `text` variable; not a flag or a collection
-(`ERROR 28`).
+#### Several values on one line
+
+`scan` reads a whole line into one variable. For a line like `3 4`, read
+it into a text and [`split`](#collections) it:
+
+```
+cell num main() {
+    text line
+    scan("Width and height: ", line)
+    trail(text) parts = split(strip(line), " ")
+    if len(parts) == 2 && isnum(parts[0]) && isnum(parts[1]) {
+        print("Area: ${num(parts[0]) * num(parts[1])}")
+    } else {
+        print("Please type two whole numbers.")
+    }
+}
+```
+
+```input
+3 4
+```
+
+```output
+Width and height: Area: 12
+```
+
+`split` cuts at every single space, so `3  4` (two spaces) gives an empty
+text in the middle. Check the pieces before converting them, as above.
+
+#### Questions in a cell of their own
+
+A question that is asked more than once fits in a cell. This one also
+shows how to get a `flag`: `scan` can't read into one (see below), so
+it reads a text and the cell gives `1` or `0`:
+
+```
+cell flag ask(text question) {
+    text answer
+    chase scan(question + " (y/n) ", answer) {
+        text a = lower(strip(answer))
+        if a == "y" || a == "yes" {
+            return 1
+        }
+        if a == "n" || a == "no" {
+            return 0
+        }
+        print("Please answer y or n.")
+    }
+    return 0
+}
+
+cell num main() {
+    flag tea = ask("Tea?")
+    print("tea: ${tea}")
+}
+```
+
+```input
+maybe
+Yes
+```
+
+```output
+Tea? (y/n) Please answer y or n.
+Tea? (y/n) tea: 1
+```
+
+#### What x can be
+
+`x` is a variable or a [field](../reference/language.md#fields) of a
+`num` (any size), `dec` or `text`. Here a guest list is read into a shape
+until an empty line:
+
+```
+shape Guest {
+    text name
+    num age
+}
+
+cell num main() {
+    trail(Guest) guests
+    Guest g
+    chase scan(g.name) && g.name != "" {
+        if scan(g.age) {
+            push(guests, g)
+        }
+    }
+    print("${len(guests)} guests")
+    repeat x in guests {
+        print("${x.name} (${x.age})")
+    }
+}
+```
+
+```input
+Ada
+36
+Linus
+28
+
+not read
+```
+
+```output
+2 guests
+Ada (36)
+Linus (28)
+```
+
+These can't be read into directly:
+
+| Into | Why | Instead |
+|---|---|---|
+| a `flag` | `ERROR 28`: a line like `7` isn't `0` or `1` | read a num or text, then `f = n != 0` |
+| an element, `t[i]` | `ERROR 28` | read into a variable, then `t[i] = v` or `push(t, v)` |
+| a collection | `ERROR 28` | read lines in a loop and `push` them |
+| a `latch` or another file's orbit variable | `ERROR 31`: they can't change | a variable of your own |
+
+The prompt is any text, also one with values in it:
+`scan("Guest ${n}: ", name)`.
+
+#### scan and keys
+
+[keys](../libraries/keys.md) reads single key presses without Enter.
+`scan` leaves that key mode by itself before it reads, so the user sees
+what they type; the next key read turns it on again. A program can mix
+the two freely.
 
 ### menu
 
