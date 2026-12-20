@@ -27,7 +27,7 @@ found instead. The codes are stable: tools like the
 | 4 | A number written in the code doesn't fit where it goes: too big for its num, not `0` or `1` for a flag, or a negative shift | `Expected a number that fits in num(8) (-128 to 127), Got 300` |
 | 5 | Something other than a `cell`, `extern cell`, `shape`, `Orbit` or `Args` at the top level | `Expected cell, shape, Orbit, Args or end of file, Got num` |
 | 6 | No `cell` called `main` | `Expected a cell called main, Got end of file` |
-| 8 | A character Monorax doesn't know (the lexer), or a `.` where it can't go (a method call, a field of a cell's result) | `Expected a valid character (Monorax has no semicolons: ...), Got ;` |
+| 8 | A character Monorax doesn't know (the lexer), or a `.` where it can't go (a method call, a field of a cell's result) | `Expected a valid character, Got $` |
 | 10 | Two comparisons in a row | `Expected one comparison at a time (join them with &&), Got <` |
 | 12 | A name that isn't a declared variable | `Expected a declared variable, Got y` |
 | 13 | A variable or parameter declared while its name is still in use, also by an orbit variable | `Expected a new variable name, Got x` |

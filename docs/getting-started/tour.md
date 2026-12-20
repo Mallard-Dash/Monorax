@@ -57,7 +57,8 @@ cell num main() {
   The full list, with precedence, is in [Operators](../reference/language.md#operator-precedence).
 - `${...}` puts the value of any expression into text; see
   [Values in text](../reference/language.md#values-in-text).
-- There are no semicolons: a line break ends a statement. See
+- No semicolons are needed: a line break ends a statement (a `;` also
+  does, as in C, for several statements on one line). See
   [Statements and line breaks](../reference/language.md#line-breaks-end-statements).
 
 ## Big numbers and decimals: num(64) and dec

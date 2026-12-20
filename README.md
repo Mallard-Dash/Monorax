@@ -30,14 +30,15 @@ cell num main() {
 }
 ```
 
-A comment starts with `##`. There are no semicolons: a line break ends a
-statement.
+A comment starts with `##`. A line break ends a statement, so no
+semicolons are needed (a `;` works like a line break, as in C).
 
 ## Features
 
 - Functions (`cell`) with parameters, recursion and return values
 - Whole numbers of 8, 16, 32 and 64 bits (`num(8)` ... `num(64)`),
-  decimal numbers (`dec`) and yes/no values (`flag`, 0 or 1)
+  written in decimal, hex (`0xFF`) or binary (`0b101`), decimal numbers
+  (`dec`) and yes/no values (`flag`, 0 or 1)
 - Arithmetic, comparison, logical and bitwise operators (`& | ^ << >> ~`),
   and `x += e`
 - `if` / `else`, `chase` (while) and `repeat` (counting) loops, with `stop`

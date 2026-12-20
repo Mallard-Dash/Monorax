@@ -74,14 +74,21 @@ return 42   ## everything after the two hashes is ignored
 
 ### Line breaks end statements
 
-Monorax has no semicolons (`;` is an error). A line break ends a
-statement, but only when the line could be a finished statement: when its
+A line break ends a statement, but only when the line could be a finished statement: when its
 last token is a name, a number, a text, `)`, `]`, `}`, or one of the
 keywords `return`, `print`, `stop`, `skip` and `none`. After anything else,
 such as an operator or a comma, the statement continues on the next line.
 Inside `( )` and `[ ]` line breaks are ignored.
 
+A `;` works like a line break, as in C, so several statements fit on one
+line. Where a line break wouldn't end the statement (after `{`, an
+operator or another `;`) the `;` does nothing, so a `;` at the end of a
+line is allowed. Inside `( )` and `[ ]` a `;` is `ERROR 8`.
+
 ```
+num x = 1; num y = 2   ## two statements
+x += 1;                ## the same as without the ';'
+
 num total = a +
     b                  ## one statement: the line ends in '+'
 
@@ -164,14 +171,32 @@ is one token and `= =` two):
 
 A `.` is only allowed between two names, as in `math.abs` (Monorax has no
 methods, so `t.push(5)` is `ERROR 8` with a hint). Any other character
-outside text and comments is `ERROR 8`: `;`, `$`, `'`, a lone `#`.
+outside text and comments is `ERROR 8`: `$`, `'`, a lone `#`, and a `;`
+inside `( )` or `[ ]`.
 
 ### Number literals
 
 Whole numbers are written in decimal: `0`, `42`, `1000`. Leading zeros
 don't matter (`0042` is `42`). A number with a dot is a decimal: `3.14`,
 `2.0`; the dot needs a digit on both sides, so `.5` and `2.` aren't
-numbers. There are no hex, binary or exponent (`1e9`) literals.
+numbers. There are no exponent (`1e9`) literals.
+
+`0x` starts a hexadecimal number and `0b` a binary one: `0xFF` is `255`,
+`0b1010` is `10`. Hex digits can be small or capital letters (`0xff`,
+`0XFF`). They follow the same size rules as other whole numbers:
+`0xFFFFFF` is a `num`, `0xFFFFFFFF` (`4294967295`) is too big for one and
+needs a `num(64)`. `0x` without digits, or a digit that doesn't belong
+(`0b102`, `0xFG`), is `ERROR 8`.
+
+```
+num color = 0xFF8800
+num mask = 0b1111
+print("${color|x} ${mask}")
+```
+
+```output
+ff8800 15
+```
 
 A `-` directly in front of a number is part of it: `-5`, `-2.5`. A whole
 number that fits in 32 bits is a `num`; a bigger one is a `num(64)`, and
@@ -1403,7 +1428,7 @@ sharing](../concepts/overview.md#values-copies-and-sharing).
   an optional field or hold itself (use a `trail` of them).
 - Shapes in C functions (`extern shape`), and making a shape without
   naming its fields.
-- Hex, binary and exponent number literals.
+- Exponent number literals (`1e9`).
 - Shortcuts other than `+=` (like `x -= 1`), and printing without a
   line break.
 - Block comments.

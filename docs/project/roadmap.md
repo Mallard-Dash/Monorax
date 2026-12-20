@@ -126,7 +126,7 @@ the syntax is worth fixing.
   variable first.
 - At most 32 parameters per cell.
 - No shortcuts other than `+=`, and `print` always ends the line.
-- No hex, binary or exponent literals (`0x2A`, `1e9`), though `dec(t)` and
+- No exponent literals (`1e9`), though `dec(t)` and
   `scan` read exponents.
 - A runtime error in a fetched file gives the line, but not the file's
   name.
@@ -143,9 +143,8 @@ Not designed yet:
   `define nums = True`. What each setting does is still open.
 - **A default base** for showing numbers in a whole program, instead of
   writing `${n|x}` each time.
-- **Number literals in other bases**, like `0b101010` or `0x2A`. That
-  needs a lexer change: today `0x2A` is the number `0` followed by the name
-  `x2A`.
+- **Digit separators** in number literals, like `1_000_000` or
+  `0xFF_FF_FF` (hex `0x` and binary `0b` literals exist).
 
 ### To decide: signed and unsigned nums, and overflow
 

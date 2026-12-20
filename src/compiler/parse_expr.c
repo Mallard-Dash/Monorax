@@ -308,6 +308,20 @@ static const char *UNARY_OPS[]   = { "-", "!", "~", NULL };
 
 static const char *SHIFT_OPS[]   = { "<<", ">>", NULL };
 
+/* The value of one digit: '7' -> 7, 'b' or 'B' -> 11. */
+static int digit_value(char d) {
+    if (d >= '0' && d <= '9') {
+        return d - '0';
+    }
+    if (d >= 'a' && d <= 'f') {
+        return d - 'a' + 10;
+    }
+    if (d >= 'A' && d <= 'F') {
+        return d - 'A' + 10;
+    }
+    return 0;
+}
+
 /* A number. With negated, a - was in front of it: that makes
  * -9223372036854775808 possible, the one negative num(64) whose number
  * alone doesn't fit in 64 bits. A whole number that fits in 32 bits is a
@@ -327,18 +341,34 @@ static int parse_number(int negated) {
         return new_node(e);
     }
 
-    /* Skip leading zeros, so 00000000042 counts as 2 digits, not 11. */
+    /* 0x... is hex, 0b... binary (the lexer checked the digits). max_len
+     * is the most digits that fit in 64 bits. */
     const char *digits = t.start;
     int len = t.len;
+    int base = 10;
+    int max_len = 19;
+    if (digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X')) {
+        base = 16;
+        max_len = 16;
+        digits += 2;
+        len -= 2;
+    } else if (digits[0] == '0' && (digits[1] == 'b' || digits[1] == 'B')) {
+        base = 2;
+        max_len = 64;
+        digits += 2;
+        len -= 2;
+    }
+
+    /* Skip leading zeros, so 00000000042 counts as 2 digits, not 11. */
     while (len > 1 && *digits == '0') {
         digits++;
         len--;
     }
 
     unsigned long long value = 0;
-    int too_big = len > 19;
+    int too_big = len > max_len;
     for (int i = 0; i < len && !too_big; i++) {
-        value = value * 10 + (unsigned long long)(digits[i] - '0');
+        value = value * base + (unsigned long long)digit_value(digits[i]);
     }
     if (too_big || value > (negated ? 9223372036854775808ULL : 9223372036854775807ULL)) {
         fail(4, "a number that fits in 64 bits", t);

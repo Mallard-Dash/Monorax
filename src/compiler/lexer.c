@@ -6,7 +6,7 @@
 #include "token.h"
  
 /* ============================================================
- * YOUR CHOICES: this section defines how Monorax is spelled
+ * This section defines how Monorax is spelled.
  * ============================================================ */
  
 static const char *KEYWORDS[] = {
@@ -16,7 +16,8 @@ static const char *KEYWORDS[] = {
     "return", "extern", "latch", "Orbit", "Args", "scroll", NULL
 };
  
-/* 2. One-character symbols. No ';': a line break ends a statement. */
+/* 2. One-character symbols. ';' is handled on its own: it works like a
+ *    line break (see 6). */
 static const char *SYMBOLS = "(){}[]<>*+=-|/!,%:&^~";
  
 /* 3. What starts a comment? "" means no comments yet. */
@@ -39,7 +40,8 @@ static int is_name_part(int c) {
 /* 6. Which tokens may END a statement? A line break after one of these
  *    becomes a NEWLINE token. After anything else (like '{' or '+') the
  *    statement simply continues on the next line. Names and numbers can
- *    always end a statement. */
+ *    always end a statement. A ';' ends a statement where a line break
+ *    would; anywhere else it does nothing (an error inside ( ) and [ ]). */
 static const char *ENDING_KEYWORDS[] = { "return", "print", "stop", "skip", "none", NULL };
 static const char *ENDING_SYMBOLS = ")]}";
 
@@ -178,8 +180,38 @@ int lex_from_line(const char *p, Token *out, int max, int first_line) {
 
         } else if (isdigit(c)) {
             /* A whole number (42), or a decimal one (3.14): a dot counts
-             * only with a digit on both sides, so 1. and .5 aren't numbers. */
+             * only with a digit on both sides, so 1. and .5 aren't numbers.
+             * 0x starts a hex number (0xFF), 0b a binary one (0b101); the
+             * parser works out their values (parse_number). */
             const char *start = p;
+            if (c == '0' && (p[1] == 'x' || p[1] == 'X')) {
+                p += 2;
+                while (isxdigit((unsigned char)*p)) {
+                    p++;
+                }
+                if (p == start + 2 || is_name_part((unsigned char)*p)) {
+                    lex_error(8, "a hex digit after 0x (like 0xFF)", start,
+                              (int)(p - start) + (p != start + 2), line);
+                    return -1;
+                }
+                EMIT(TOK_NUMBER, start, (int)(p - start));
+                can_end = 1;
+                continue;
+            }
+            if (c == '0' && (p[1] == 'b' || p[1] == 'B')) {
+                p += 2;
+                while (*p == '0' || *p == '1') {
+                    p++;
+                }
+                if (p == start + 2 || is_name_part((unsigned char)*p)) {
+                    lex_error(8, "a binary digit after 0b (like 0b101)", start,
+                              (int)(p - start) + (p != start + 2), line);
+                    return -1;
+                }
+                EMIT(TOK_NUMBER, start, (int)(p - start));
+                can_end = 1;
+                continue;
+            }
             while (isdigit((unsigned char)*p)) {
                 p++;
             }
@@ -267,9 +299,15 @@ int lex_from_line(const char *p, Token *out, int max, int first_line) {
                       "push(t, 5) instead of t.push(5))", p, 1, line);
             return -1;
         } else if (c == ';') {
-            lex_error(8, "a valid character (Monorax has no semicolons: a "
-                      "line break ends a statement)", p, 1, line);
-            return -1;
+            if (depth > 0) {
+                lex_error(8, "a line break or ; outside ( ) and [ ]", p, 1, line);
+                return -1;
+            }
+            if (can_end) {
+                EMIT(TOK_NEWLINE, p, 1);
+                can_end = 0;
+            }
+            p++;
         } else {
             lex_error(8, "a valid character", p, 1, line);
             return -1;
@@ -358,3 +396,10 @@ int main(int argc, char **argv) {
 }
 
 #endif
+/*  (\___/)          (\___/)
+    (o   o)          (o   o)
+     \   /            \   /
+      \ /  _.-""""-._  \ /
+       `.-"  .-""-.  "-.'
+    Yer fond of me lobster!*/
+

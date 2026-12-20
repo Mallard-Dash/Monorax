@@ -80,10 +80,11 @@ is a folder of such files, written in Monorax.
 
 ## Statements end at the line
 
-Like Python and Go, Monorax has no semicolons. A line break ends a
+Like Python and Go, Monorax needs no semicolons. A line break ends a
 statement when the line could be complete; otherwise (after an operator, a
 comma, inside brackets) the statement continues. That is why a block's `{`
-stays on the line of its `if`, and `} else {` is written on one line. The
+stays on the line of its `if`, and `} else {` is written on one line. A
+`;` works like a line break, as in C, so `x = 1; y = 2` is allowed. The
 exact rule is in
 [Line breaks end statements](../reference/language.md#line-breaks-end-statements).
 

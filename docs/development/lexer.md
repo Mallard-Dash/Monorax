@@ -124,7 +124,9 @@ that matches:
 1. **Line break**: maybe emit `NEWLINE` (see below), then skip it.
 2. **Other whitespace**: skip it.
 3. **Comment** (`##`): skip to the end of the line.
-4. **Digit**: read every digit that follows and emit a `NUMBER`.
+4. **Digit**: read every digit that follows and emit a `NUMBER`. After a
+   leading `0x` or `0b` it reads hex or binary digits instead; the
+   parser's `parse_number` works out the value in base 16 or 2.
 5. **Name start** (letter or `_`): read every name character that follows.
    If the word is in the keyword list emit `KEYWORD`, otherwise emit `NAME`.
 6. **Quote** (`"`): read up to the closing `"` and emit a `STRING`
@@ -150,8 +152,8 @@ does not hide that line's `NEWLINE`.
 
 ### Statement endings
 
-Monorax has no semicolons. A line break ends a statement, but only when the
-statement looks finished. The lexer keeps two pieces of state:
+A line break (or a `;`) ends a statement, but only when the statement looks
+finished. The lexer keeps two pieces of state:
 
 - `can_end`: could the last token end a statement? This is true after a
   name, a number, one of `ENDING_KEYWORDS` (`return`, `print`, `stop`, `skip`, `none`)
@@ -164,6 +166,10 @@ At a line break the lexer emits `NEWLINE` only if `can_end` is true and
 continues on the next line. If the file does not end with a line break, the
 same check runs once more at the end, so the last statement is still closed.
 
+A `;` takes the same check as a line break: it emits `NEWLINE` if `can_end`
+is true and is skipped otherwise, so `;` at the end of a line or `;;` gives
+one `NEWLINE`. Inside `( )` and `[ ]` (`depth` above `0`) it is `ERROR 8`.
+
 This gives these results:
 
 | Source | Result |
@@ -174,6 +180,8 @@ This gives these results:
 | `add(1,` then `2)` on the next line | One statement: line breaks inside `( )` and `[ ]` are ignored |
 | Blank lines and comment-only lines | No `NEWLINE`. One is never emitted twice in a row |
 | A `}` at the end of a line | `NEWLINE` after it |
+| `x = 1; y = 2` | `NEWLINE` after `1`: two statements |
+| `x = 1;` then a line break | One `NEWLINE` (the `;` gives it, the line break adds none) |
 
 Go uses a similar rule. It has one side effect: `}` followed by a line break
 always ends a statement, so a future `else` must go on the same line as the
@@ -191,7 +199,7 @@ Change the language there and leave "THE MACHINERY" below it alone.
 | Setting | What it controls | Example change |
 |---|---|---|
 | `KEYWORDS[]` | Reserved words. The list must end with `NULL` | Add `"loop"` before `NULL` |
-| `SYMBOLS` | Allowed one-character symbols | Add `;` to allow semicolons again |
+| `SYMBOLS` | Allowed one-character symbols | Add `@` |
 | `OPERATORS[]` | Multi-character operators, checked before `SYMBOLS`. Must end with `NULL` | Add `"-="` |
 | `COMMENT_START` | What starts a line comment. `""` turns comments off | Change to `"//"` |
 | `is_name_start()` | Which characters can start a name | Also allow `$` |

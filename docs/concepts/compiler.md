@@ -49,7 +49,7 @@ cell num main() {
 The [lexer](../development/lexer.md) reads the source text once, left to
 right, and cuts it into **tokens**: keywords, names, numbers, texts and
 symbols. Comments and spaces disappear. Line breaks that end a statement
-become `NEWLINE` tokens, since Monorax has no semicolons:
+become `NEWLINE` tokens (Monorax needs no semicolons):
 
 ```text
 KEYWORD  cell          KEYWORD  cell
@@ -72,7 +72,8 @@ NEWLINE                SYMBOL   }
 ```
 
 A token doesn't copy its text: it points into the source, with a length
-and a line number for error messages. Unknown characters (`;`, `$`) and
+and a line number for error messages. A `;` becomes a `NEWLINE` token, like a
+line break. Unknown characters (`$`, `'`) and
 unclosed texts are reported here.
 
 ## 2. Parser and type checker: tokens to a tree
