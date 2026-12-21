@@ -14,42 +14,42 @@ The type before each cell is what it gives. `fetch algebra` at the top of a
 file makes every cell available as `algebra.<cell>`.
 
 ```
-fetch algebra                               ## then algebra.<name>
+fetch algebra;                              ## then algebra.<name>
 
 ## polynomials (algebra.Poly): exact
-Poly   algebra.poly(text formula)           ## poly("3x^3 - 2x + 1")
-Poly   algebra.term(dec k, num power)       ## term(3.0, 2) is 3x^2
-text   algebra.show(Poly p)                 ## "3x^3 - 2x + 1"
-dec    algebra.eval(Poly p, dec x)          ## the value at x
-num    algebra.degree(Poly p)
-dec    algebra.coef(Poly p, num power)
-Poly   algebra.add(p, q)   algebra.sub(p, q)   algebra.mul(p, q)
-Poly   algebra.scale(Poly p, dec k)
-Poly   algebra.derive(Poly p)               ## 9x^2 - 2
-Poly   algebra.integrate(Poly p)            ## constant 0
-dec    algebra.area_of(Poly p, dec a, dec b)
-math.Roots  algebra.zeros(Poly p)           ## degree 2 or less
-math.Roots  algebra.zero_in(Poly p, dec a, dec b)
+Poly   algebra.poly(text formula);          ## poly("3x^3 - 2x + 1")
+Poly   algebra.term(dec k, num power);      ## term(3.0, 2) is 3x^2
+text   algebra.show(Poly p);                ## "3x^3 - 2x + 1"
+dec    algebra.eval(Poly p, dec x);         ## the value at x
+num    algebra.degree(Poly p);
+dec    algebra.coef(Poly p, num power);
+Poly   algebra.add(p, q);  algebra.sub(p, q);  algebra.mul(p, q);
+Poly   algebra.scale(Poly p, dec k);
+Poly   algebra.derive(Poly p);              ## 9x^2 - 2
+Poly   algebra.integrate(Poly p);           ## constant 0
+dec    algebra.area_of(Poly p, dec a, dec b);
+math.Roots  algebra.zeros(Poly p);          ## degree 2 or less
+math.Roots  algebra.zero_in(Poly p, dec a, dec b);
 
 ## functions: f is any cell dec(dec), passed by name (math.sin, square)
-dec    algebra.slope(f, dec x)              ## f'(x)
-dec    algebra.bend(f, dec x)               ## f''(x)
-math.Roots  algebra.solve(f, dec a, dec b)  ## a zero between a and b
-math.Roots  algebra.newton(f, dec guess)    ## a zero near the guess
-dec    algebra.area(f, dec a, dec b)        ## the integral
-num    algebra.table(f, dec a, dec b, dec step)  ## prints x and f(x)
+dec    algebra.slope(f, dec x);             ## f'(x)
+dec    algebra.bend(f, dec x);              ## f''(x)
+math.Roots  algebra.solve(f, dec a, dec b); ## a zero between a and b
+math.Roots  algebra.newton(f, dec guess);   ## a zero near the guess
+dec    algebra.area(f, dec a, dec b);       ## the integral
+num    algebra.table(f, dec a, dec b, dec step); ## prints x and f(x)
 ```
 
 ## Reference
 
 ```
-fetch algebra
+fetch algebra;
 
 cell num main() {
-    algebra.Poly p = algebra.poly("3x^3 - 2x + 1")
-    print(algebra.show(algebra.derive(p)))
-    print(algebra.show(algebra.integrate(p)))
-    print(algebra.eval(p, 2.0))
+    algebra.Poly p = algebra.poly("3x^3 - 2x + 1");
+    print(algebra.show(algebra.derive(p)));
+    print(algebra.show(algebra.integrate(p)));
+    print(algebra.eval(p, 2.0));
 }
 ```
 
@@ -89,19 +89,19 @@ Any cell that takes a `dec` and gives a `dec` (a
 worked on numerically:
 
 ```
-fetch math
-fetch algebra
+fetch math;
+fetch algebra;
 
 cell dec f(dec x) {
-    return x * x - 2.0
+    return x * x - 2.0;
 }
 
 cell num main() {
-    print("${algebra.slope(f, 3.0)|.4}")
-    math.Roots r = algebra.solve(f, 0.0, 2.0)
-    print(r.x1)
-    print("${algebra.area(math.sin, 0.0, math.PI)|.6}")
-    algebra.table(f, 0.0, 2.0, 1.0)
+    print("${algebra.slope(f, 3.0)|.4}");
+    math.Roots r = algebra.solve(f, 0.0, 2.0);
+    print(r.x1);
+    print("${algebra.area(math.sin, 0.0, math.PI)|.6}");
+    algebra.table(f, 0.0, 2.0, 1.0);
 }
 ```
 

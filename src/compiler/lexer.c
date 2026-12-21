@@ -24,7 +24,7 @@ static const char *SYMBOLS = "(){}[]<>*+=-|/!,%:&^~";
 static const char *COMMENT_START = "##";
 
 /* 2b. Two-character operators. Checked before SYMBOLS so "==" wins over "=". */
-static const char *OPERATORS[] = { "==", "+=", "!=", ">=", "<=", "**", "->",
+static const char *OPERATORS[] = { "==", "+=", "-=", "!=", ">=", "<=", "**", "->",
                                    "&&", "||", "<<", ">>", NULL };
 
 /* 4. Which characters may START a name? */

@@ -10,11 +10,11 @@ Put `fetch` lines at the top of the file, before the first cell, and call
 the library's cells with its name in front:
 
 ```
-fetch math
+fetch math;
 
 cell num main() {
-    print(math.gcd(12, 18))
-    print(math.is_prime(97))
+    print(math.gcd(12, 18));
+    print(math.is_prime(97));
 }
 ```
 

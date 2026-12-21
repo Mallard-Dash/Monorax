@@ -237,7 +237,7 @@ starts from (`Var.root`, see `root_of()`) and its steps in `steps[]`:
 for each, the field's number (or -1 for an element of a collection of
 shapes), the key's node, and the type the step starts from. Because a
 path is an ordinary variable to the rest of the parser, every rule for
-variables works for fields with no extra code: `=`, `+=`, `scan`,
+variables works for fields with no extra code: `=`, `+=`, `-=`, `scan`,
 `push`, `t[i]`, `repeat`, passing to a cell, `need_changeable()` (which
 checks the root). A path has no slot: `use_slot()` and `ban_slot()`
 ignore it, and the code generator finds its place when it is used (see

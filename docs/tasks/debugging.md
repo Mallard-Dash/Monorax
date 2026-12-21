@@ -45,8 +45,8 @@ The quickest way to look inside a running program is `print` with a text
 that names what it shows:
 
 ```
-print("i=${i} total=${total} t=${t}")
-print("bits of x: ${x|032|b}")
+print("i=${i} total=${total} t=${t}");
+print("bits of x: ${x|032|b}");
 ```
 
 Collections print whole (`[1, 2, 3]`, `["a": 1]`), and `|x` and `|b` show

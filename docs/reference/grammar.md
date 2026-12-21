@@ -59,8 +59,8 @@ shape_name = NAME | NAME "." NAME               (Point, or geom.Point of a fetch
 block      = "{" NEWLINE* { statement } "}"
 statement  = ( "return" expr
              | declare
-             | place ( "=" | "+=" ) expr
-             | place "[" expr "]" ( "=" | "+=" ) expr
+             | place ( "=" | "+=" | "-=" ) expr
+             | place "[" expr "]" ( "=" | "+=" | "-=" ) expr
              | if
              | route
              | "chase" expr block

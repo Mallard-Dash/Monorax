@@ -14,50 +14,50 @@ The type before each cell is what it gives. `fetch math` at the top of a
 file makes every cell available as `math.<cell>`.
 
 ```
-fetch math                                  ## then math.<name>
+fetch math;                                 ## then math.<name>
 
 ## constants (dec)
-math.PI    math.TAU    math.E
+math.PI;   math.TAU;   math.E;
 
 ## whole numbers: take and give num
-num    math.abs(num n)                      ## abs(-5) is 5
-num    math.min(num a, num b)    math.max(num a, num b)
-num    math.clamp(num n, num low, num high) ## clamp(15, 0, 10) is 10
-num    math.sign(num n)                     ## -1, 0 or 1
-num    math.gcd(num a, num b)    math.lcm(num a, num b)
-num    math.sqrt(num n)                     ## rounded down: sqrt(17) is 4
-num    math.is_prime(num n)                 ## 1 or 0
-num    math.factorial(num n)                ## up to factorial(12)
+num    math.abs(num n);                     ## abs(-5) is 5
+num    math.min(num a, num b);   math.max(num a, num b);
+num    math.clamp(num n, num low, num high); ## clamp(15, 0, 10) is 10
+num    math.sign(num n);                    ## -1, 0 or 1
+num    math.gcd(num a, num b);   math.lcm(num a, num b);
+num    math.sqrt(num n);                    ## rounded down: sqrt(17) is 4
+num    math.is_prime(num n);                ## 1 or 0
+num    math.factorial(num n);               ## up to factorial(12)
 
 ## decimals: take and give dec (angles in radians)
-dec    math.sin(x)  math.cos(x)  math.tan(x)  math.asin(x)  math.acos(x)  math.atan(x)
-dec    math.atan2(dec y, dec x)             ## the angle of the point (x, y)
-dec    math.sinh(x)  math.cosh(x)  math.tanh(x)
-dec    math.exp(x)  math.log(x)  math.log10(x)  math.log2(x)  math.pow(x, y)
-dec    math.root(x)  math.cbrt(x)  math.hypot(x, y)
-dec    math.floor(x)  math.ceil(x)  math.round(x)  math.trunc(x)
-dec    math.absd(x)  math.mind(a, b)  math.maxd(a, b)  math.clampd(x, low, high)
-dec    math.rad(dec degrees)    math.deg(dec radians)
+dec    math.sin(x); math.cos(x); math.tan(x); math.asin(x); math.acos(x); math.atan(x);
+dec    math.atan2(dec y, dec x);            ## the angle of the point (x, y)
+dec    math.sinh(x); math.cosh(x); math.tanh(x);
+dec    math.exp(x); math.log(x); math.log10(x); math.log2(x); math.pow(x, y);
+dec    math.root(x); math.cbrt(x); math.hypot(x, y);
+dec    math.floor(x); math.ceil(x); math.round(x); math.trunc(x);
+dec    math.absd(x); math.mind(a, b); math.maxd(a, b); math.clampd(x, low, high);
+dec    math.rad(dec degrees);   math.deg(dec radians);
 
 ## second degree
-math.Roots  math.pq(dec p, dec q)           ## x^2 + px + q = 0
-math.Roots  math.quad(dec a, dec b, dec c)  ## ax^2 + bx + c = 0
-dec         math.discriminant(dec a, dec b, dec c)
-math.Point  math.vertex(dec a, dec b, dec c)
+math.Roots  math.pq(dec p, dec q);          ## x^2 + px + q = 0
+math.Roots  math.quad(dec a, dec b, dec c); ## ax^2 + bx + c = 0
+dec         math.discriminant(dec a, dec b, dec c);
+math.Point  math.vertex(dec a, dec b, dec c);
 
 ## shapes
-math.Roots  count (0, 1 or 2), x1, x2       ## r.count, r.x1
-math.Point  x, y
+math.Roots  count (0, 1 or 2), x1, x2;      ## r.count, r.x1
+math.Point  x, y;
 ```
 
 ## Reference
 
 ```
-fetch math
+fetch math;
 
 cell num main() {
-    print(math.gcd(12, 18))
-    print(math.is_prime(97))
+    print(math.gcd(12, 18));
+    print(math.is_prime(97));
 }
 ```
 
@@ -97,12 +97,12 @@ These take and give `dec`s. Angles are in radians; `math.rad` and
 `math.deg` convert.
 
 ```
-fetch math
+fetch math;
 
 cell num main() {
-    print("${math.sin(math.rad(30.0))|.4}")
-    print(math.deg(math.atan2(1.0, 1.0)))
-    print("${math.root(2.0)} ${math.floor(-2.5)} ${math.log(math.E)}")
+    print("${math.sin(math.rad(30.0))|.4}");
+    print(math.deg(math.atan2(1.0, 1.0)));
+    print("${math.root(2.0)} ${math.floor(-2.5)} ${math.log(math.E)}");
 }
 ```
 
@@ -141,13 +141,13 @@ how many solutions there are (`count`, 0 to 2), and them (`x1 <= x2`;
 unused ones are `0.0`).
 
 ```
-fetch math
+fetch math;
 
 cell num main() {
-    math.Roots r = math.pq(-5.0, 6.0)
-    print("${r.count}: ${r.x1} and ${r.x2}")
-    print(math.quad(1.0, 2.0, 5.0))
-    print(math.vertex(1.0, -4.0, 3.0))
+    math.Roots r = math.pq(-5.0, 6.0);
+    print("${r.count}: ${r.x1} and ${r.x2}");
+    print(math.quad(1.0, 2.0, 5.0));
+    print(math.vertex(1.0, -4.0, 3.0));
 }
 ```
 

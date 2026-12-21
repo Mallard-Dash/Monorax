@@ -14,52 +14,52 @@ The type before each cell is what it gives. `fetch stats` at the top of a
 file makes every cell available as `stats.<cell>`.
 
 ```
-fetch stats                                 ## then stats.<name>
-fetch linalg                                ## for linalg.vec("...")
+fetch stats;                                ## then stats.<name>
+fetch linalg;                               ## for linalg.vec("...")
 
 ## data (d) is a linalg.Matrix with one column
-Matrix stats.from(trail t)                  ## from([3, 1, 2])
-dec    stats.total(d)  stats.mean(d)  stats.median(d)
-dec    stats.lowest(d)  stats.highest(d)
-Matrix stats.sorted(d)                      ## smallest first
-dec    stats.quantile(d, dec p)             ## p = 0.25: lower quartile
-dec    stats.variance(d)   stats.stdev(d)   ## sample (n - 1)
-dec    stats.pvariance(d)  stats.pstdev(d)  ## population (n)
-dec    stats.zscore(d, dec x)
+Matrix stats.from(trail t);                 ## from([3, 1, 2])
+dec    stats.total(d); stats.mean(d); stats.median(d);
+dec    stats.lowest(d); stats.highest(d);
+Matrix stats.sorted(d);                     ## smallest first
+dec    stats.quantile(d, dec p);            ## p = 0.25: lower quartile
+dec    stats.variance(d);  stats.stdev(d);  ## sample (n - 1)
+dec    stats.pvariance(d)  stats.pstdev(d); ## population (n)
+dec    stats.zscore(d, dec x);
 
 ## two sets of data
-dec    stats.covariance(xs, ys)    stats.correlation(xs, ys)
-Line   stats.regression(xs, ys)             ## y = .k x + .m, and .r2
+dec    stats.covariance(xs, ys);   stats.correlation(xs, ys);
+Line   stats.regression(xs, ys);            ## y = .k x + .m, and .r2
 
 ## distributions
-dec    stats.choose(num n, num k)           ## choose(5, 2) is 10.0
-dec    stats.normal_pdf(dec x, dec mu, dec sigma)
-dec    stats.normal_cdf(dec x, dec mu, dec sigma)
-dec    stats.binomial(num n, num k, dec p)
-dec    stats.poisson(num k, dec lambda)
-dec    stats.log_gamma(dec x)
+dec    stats.choose(num n, num k);          ## choose(5, 2) is 10.0
+dec    stats.normal_pdf(dec x, dec mu, dec sigma);
+dec    stats.normal_cdf(dec x, dec mu, dec sigma);
+dec    stats.binomial(num n, num k, dec p);
+dec    stats.poisson(num k, dec lambda);
+dec    stats.log_gamma(dec x);
 
 ## random numbers
-num    stats.seed(num(64) s)    stats.seed_time()
-dec    stats.random()                       ## 0.0 up to 1.0
-num    stats.between(num low, num high)     ## both ends included
-dec    stats.gauss(dec mu, dec sigma)
-Matrix stats.sample(num n, dec mu, dec sigma)
+num    stats.seed(num(64) s);   stats.seed_time();
+dec    stats.random();                      ## 0.0 up to 1.0
+num    stats.between(num low, num high);    ## both ends included
+dec    stats.gauss(dec mu, dec sigma);
+Matrix stats.sample(num n, dec mu, dec sigma);
 ```
 
 ## Reference
 
 ```
-fetch stats
-fetch linalg
+fetch stats;
+fetch linalg;
 
 cell num main() {
-    linalg.Matrix data = linalg.vec("2 4 4 4 5 5 7 9")
-    print("${stats.mean(data)} ${stats.median(data)} ${stats.pstdev(data)}")
-    linalg.Matrix xs = stats.from([1, 2, 3, 4, 5])
-    stats.Line l = stats.regression(xs, linalg.vec("2.1 3.9 6.2 8.0 9.9"))
-    print("y = ${l.k|.2}x + ${l.m|.2}, r2 ${l.r2|.3}")
-    print("${stats.normal_cdf(1.96, 0.0, 1.0)|.3}")
+    linalg.Matrix data = linalg.vec("2 4 4 4 5 5 7 9");
+    print("${stats.mean(data)} ${stats.median(data)} ${stats.pstdev(data)}");
+    linalg.Matrix xs = stats.from([1, 2, 3, 4, 5]);
+    stats.Line l = stats.regression(xs, linalg.vec("2.1 3.9 6.2 8.0 9.9"));
+    print("y = ${l.k|.2}x + ${l.m|.2}, r2 ${l.r2|.3}");
+    print("${stats.normal_cdf(1.96, 0.0, 1.0)|.3}");
 }
 ```
 

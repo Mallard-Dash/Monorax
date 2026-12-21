@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 600" width="1160" height="600" role="img" aria-label="Compiling a Monorax program: bin/monorax runs build/parser to get assembly, then gcc links it with build/runtime.o, libc and libm into an executable.">
+<title>Compiling a Monorax program: bin/monorax runs build/parser to get assembly, then gcc links it with build/runtime.o, libc and libm into an executable.</title>
+<defs><marker id="head-475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="head-dc2626" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker></defs>
+<rect x="0" y="0" width="1160" height="600" rx="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="32" y="44" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2937" text-anchor="start">3 · Compiling a program written in Monorax</text>
+<text x="32" y="70" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start">bin/monorax prog.mx prog  runs every step; then  ./prog  runs your program.</text>
+<rect x="250" y="170" width="640" height="230" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="266" y="196" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start">bin/monorax</text>
+<text x="874" y="196" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="end">runs these steps for you</text>
+<rect x="30" y="250" width="190" height="100" rx="10" fill="#fde7f1" stroke="#db2777" stroke-width="2"/>
+<text x="125" y="296" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#9d174d" text-anchor="middle">prog.mx</text>
+<text x="125" y="315" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">your program</text>
+<rect x="280" y="250" width="170" height="100" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="365" y="287" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">build/parser</text>
+<text x="365" y="306" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">the compiler</text>
+<text x="365" y="324" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">(diagram 2)</text>
+<rect x="500" y="262" width="140" height="76" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="570" y="287" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#4c1d95" text-anchor="middle">prog.s</text>
+<text x="570" y="306" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">assembly, in a</text>
+<text x="570" y="324" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">temporary folder</text>
+<rect x="690" y="250" width="170" height="100" rx="10" fill="#f3f4f6" stroke="#6b7280" stroke-width="2"/>
+<text x="775" y="287" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">gcc</text>
+<text x="775" y="306" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">assembles and</text>
+<text x="775" y="324" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">links</text>
+<rect x="950" y="250" width="180" height="100" rx="10" fill="#ffedd5" stroke="#ea580c" stroke-width="2"/>
+<text x="1040" y="287" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#7c2d12" text-anchor="middle">./prog</text>
+<text x="1040" y="306" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">a Linux x86-64</text>
+<text x="1040" y="324" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">executable</text>
+<polyline points="220,300 278,300" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<polyline points="450,300 498,300" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<polyline points="640,300 688,300" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<polyline points="860,300 948,300" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="904" y="290" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">-o prog</text>
+<rect x="280" y="92" width="170" height="56" rx="10" fill="#fde7f1" stroke="#db2777" stroke-width="2"/>
+<text x="365" y="116" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#9d174d" text-anchor="middle">lib/*.mx</text>
+<text x="365" y="135" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">math, plot, keys …</text>
+<polyline points="365,148 365,248" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="372" y="228" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">fetch math</text>
+<rect x="600" y="92" width="160" height="56" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+<text x="680" y="116" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#14532d" text-anchor="middle">build/runtime.o</text>
+<text x="680" y="135" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">texts, collections …</text>
+<rect x="780" y="92" width="150" height="56" rx="10" fill="#f3f4f6" stroke="#6b7280" stroke-width="2"/>
+<text x="855" y="116" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">libc + libm</text>
+<text x="855" y="135" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">printf, malloc, -lm</text>
+<polyline points="680,148 740,248" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="706" y="220" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="end" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">linked in</text>
+<polyline points="855,148 800,248" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<rect x="280" y="430" width="220" height="80" rx="10" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+<text x="390" y="457" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#7f1d1d" text-anchor="middle">compile error</text>
+<text x="390" y="476" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">[ERROR 12 - …  on ln 4]</text>
+<text x="390" y="494" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">stops here, exit 1</text>
+<polyline points="365,350 365,428" fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-dc2626)"/>
+<text x="375" y="395" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">if the code is wrong</text>
+<rect x="910" y="430" width="220" height="120" rx="10" fill="#ffedd5" stroke="#ea580c" stroke-width="2"/>
+<text x="1020" y="459" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#7c2d12" text-anchor="middle">running ./prog</text>
+<text x="1020" y="478" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">prints its output</text>
+<text x="1020" y="496" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">exit code = main's return</text>
+<text x="1020" y="514" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">[RUNTIME ERROR - … ]</text>
+<text x="1020" y="532" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">on a bad index, / 0 …</text>
+<polyline points="1040,350 1040,428" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="1050" y="395" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">you run it</text>
+<rect x="30" y="430" width="220" height="80" rx="10" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+<text x="140" y="457" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">VS Code extension</text>
+<text x="140" y="476" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">runs build/parser as you</text>
+<text x="140" y="494" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">type: errors underlined</text>
+<polyline points="250,470 265,470 265,330 278,330" fill="none" stroke="#475569" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="30" y="575" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">Options:  -v  shows every step, the tree and the assembly  ·  --stats  also runs the program and shows time and memory  ·  --check-memory  links with AddressSanitizer</text>
+</svg>

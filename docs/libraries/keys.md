@@ -15,33 +15,33 @@ The type before each cell is what it gives. `fetch keys` at the top of a
 file makes every cell available as `keys.<cell>`.
 
 ```
-fetch keys                                  ## then keys.<name>
+fetch keys;                                 ## then keys.<name>
 
-text   keys.wait()                          ## wait for a key
-text   keys.get()                           ## the key pressed, or "" (never waits)
-text   keys.within(num ms)                  ## wait at most ms; "" when none came
-num    keys.off()                           ## back to normal typing (scan does it too)
+text   keys.wait();                         ## wait for a key
+text   keys.get();                          ## the key pressed, or "" (never waits)
+text   keys.within(num ms);                 ## wait at most ms; "" when none came
+num    keys.off();                          ## back to normal typing (scan does it too)
 
 ## a key is a text: the character itself, or a name
-"a"  "A"  "7"  "?"  "é"
-"space"  "enter"  "esc"  "tab"  "backspace"
-"up"  "down"  "left"  "right"
-"home"  "end"  "pageup"  "pagedown"  "insert"  "delete"
-"ctrl-a" ... "ctrl-z"
-""                                          ## no key
+"a"  "A"  "7"  "?"  "é";
+"space"  "enter"  "esc"  "tab"  "backspace";
+"up"  "down"  "left"  "right";
+"home"  "end"  "pageup"  "pagedown"  "insert"  "delete";
+"ctrl-a" ... "ctrl-z";
+"";                                         ## no key
 ```
 
 ## Reference
 
 ```
-fetch keys
+fetch keys;
 
 cell num main() {
-    print("Press keys, q to quit")
-    text k = keys.wait()
+    print("Press keys, q to quit");
+    text k = keys.wait();
     chase k != "q" {
-        print("you pressed ${k}")
-        k = keys.wait()
+        print("you pressed ${k}");
+        k = keys.wait();
     }
 }
 ```
@@ -76,23 +76,23 @@ below draws about 10 pictures a second, and moves at once when a key
 comes.
 
 ```
-fetch keys
+fetch keys;
 
 cell num main() {
-    num x = 0
-    flag playing = 1
+    num x = 0;
+    flag playing = 1;
     chase playing {
-        print("\e[H\e[2J" + " " * x + "@")   ## clear the screen, draw
-        text key = keys.within(100)
+        print("\e[H\e[2J" + " " * x + "@");  ## clear the screen, draw
+        text key = keys.within(100);
         route key {
             "left" {
-                x = x - 1
+                x = x - 1;
             }
             "right" {
-                x += 1
+                x += 1;
             }
             "q", "esc" {
-                playing = 0
+                playing = 0;
             }
         }
     }

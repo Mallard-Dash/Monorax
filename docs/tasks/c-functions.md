@@ -10,16 +10,16 @@ An `extern cell` is a cell's header without a body. Its name is the C
 function's name, and its types say how values are passed:
 
 ```
-extern cell num abs(num n)
-extern cell dec hypot(dec x, dec y)
-extern cell num strlen(text s)
-extern cell text getenv(text name)
+extern cell num abs(num n);
+extern cell dec hypot(dec x, dec y);
+extern cell num strlen(text s);
+extern cell text getenv(text name);
 
 cell num main() {
-    print(abs(-5))
-    print(hypot(3.0, 4.0))
-    print(strlen("Monorax"))
-    print(getenv("MONORAX_NOT_SET") == "")
+    print(abs(-5));
+    print(hypot(3.0, 4.0));
+    print(strlen("Monorax"));
+    print(getenv("MONORAX_NOT_SET") == "");
 }
 ```
 

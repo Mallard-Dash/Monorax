@@ -14,55 +14,55 @@ The type before each cell is what it gives. `fetch linalg` at the top of a
 file makes every cell available as `linalg.<cell>`.
 
 ```
-fetch linalg                                ## then linalg.<name>
+fetch linalg;                               ## then linalg.<name>
 
 ## making (a vector is a matrix with one column)
-Matrix linalg.matrix(text rows)             ## matrix("1 2; 3 4")
-Matrix linalg.vec(text numbers)             ## vec("1 2 3")
-Matrix linalg.vec2(dec x, dec y)    linalg.vec3(dec x, dec y, dec z)
-Matrix linalg.zeros(num rows, num cols)    linalg.identity(num n)
+Matrix linalg.matrix(text rows);            ## matrix("1 2; 3 4")
+Matrix linalg.vec(text numbers);            ## vec("1 2 3")
+Matrix linalg.vec2(dec x, dec y);   linalg.vec3(dec x, dec y, dec z);
+Matrix linalg.zeros(num rows, num cols);   linalg.identity(num n);
 
 ## reading and changing (rows and columns count from 0)
-dec    linalg.at(Matrix m, num r, num c)
-num    linalg.put(Matrix m, num r, num c, dec v)  ## changes m
-dec    linalg.item(Matrix v, num i)
-num    linalg.size(Matrix m)                ## how many numbers
-Matrix linalg.row(m, num r)    linalg.column(m, num c)
-text   linalg.show(Matrix m)                ## a row a line
-num    m.rows    m.cols                     ## fields
+dec    linalg.at(Matrix m, num r, num c);
+num    linalg.put(Matrix m, num r, num c, dec v); ## changes m
+dec    linalg.item(Matrix v, num i);
+num    linalg.size(Matrix m);               ## how many numbers
+Matrix linalg.row(m, num r);   linalg.column(m, num c);
+text   linalg.show(Matrix m);               ## a row a line
+num    m.rows    m.cols;                    ## fields
 
 ## arithmetic
-Matrix linalg.add(a, b)  linalg.sub(a, b)  linalg.mul(a, b)
-Matrix linalg.scale(Matrix m, dec k)    linalg.power(Matrix m, num n)
-Matrix linalg.transpose(Matrix m)
-flag   linalg.close(a, b, dec tolerance)
+Matrix linalg.add(a, b); linalg.sub(a, b); linalg.mul(a, b);
+Matrix linalg.scale(Matrix m, dec k);   linalg.power(Matrix m, num n);
+Matrix linalg.transpose(Matrix m);
+flag   linalg.close(a, b, dec tolerance);
 
 ## square matrices and equations
-dec    linalg.det(m)    linalg.trace(m)
-num    linalg.rank(m)
-Matrix linalg.inverse(Matrix m)
-Matrix linalg.solve(Matrix a, Matrix b)     ## x with a x = b
-Matrix linalg.least_squares(Matrix a, Matrix b)
-Matrix linalg.eigenvalues(Matrix m)         ## biggest first (real ones)
-Eigen  linalg.dominant(Matrix m)            ## .value and .vector
+dec    linalg.det(m);   linalg.trace(m);
+num    linalg.rank(m);
+Matrix linalg.inverse(Matrix m);
+Matrix linalg.solve(Matrix a, Matrix b);    ## x with a x = b
+Matrix linalg.least_squares(Matrix a, Matrix b);
+Matrix linalg.eigenvalues(Matrix m);        ## biggest first (real ones)
+Eigen  linalg.dominant(Matrix m);           ## .value and .vector
 
 ## vectors
-dec    linalg.dot(a, b)    linalg.norm(v)    linalg.angle(a, b)
-Matrix linalg.cross(a, b)  linalg.unit(v)    linalg.project(a, b)
+dec    linalg.dot(a, b);   linalg.norm(v);   linalg.angle(a, b);
+Matrix linalg.cross(a, b); linalg.unit(v);   linalg.project(a, b);
 ```
 
 ## Reference
 
 ```
-fetch linalg
+fetch linalg;
 
 cell num main() {
-    linalg.Matrix a = linalg.matrix("2 1; 1 3")
-    print(linalg.det(a))
-    print(linalg.show(linalg.inverse(a)))
-    linalg.Matrix x = linalg.solve(a, linalg.vec("3 5"))
-    print(linalg.show(linalg.transpose(x)))
-    print(linalg.show(linalg.transpose(linalg.eigenvalues(a))))
+    linalg.Matrix a = linalg.matrix("2 1; 1 3");
+    print(linalg.det(a));
+    print(linalg.show(linalg.inverse(a)));
+    linalg.Matrix x = linalg.solve(a, linalg.vec("3 5"));
+    print(linalg.show(linalg.transpose(x)));
+    print(linalg.show(linalg.transpose(linalg.eigenvalues(a))));
 }
 ```
 

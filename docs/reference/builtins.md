@@ -18,13 +18,13 @@ and a collection in brackets:
 
 ```
 cell num main() {
-    trail(text) names = ["Ada", "Linus"]
-    atlas ages = [1: 30, 2: 41]
-    print(42)
-    print(0.1 + 0.2)
-    print(names)
-    print(ages)
-    print("${255|x} ${7|03}")
+    trail(text) names = ["Ada", "Linus"];
+    atlas ages = [1: 30, 2: 41];
+    print(42);
+    print(0.1 + 0.2);
+    print(names);
+    print(ages);
+    print("${255|x} ${7|03}");
 }
 ```
 
@@ -48,11 +48,11 @@ line. It is Python's `input()`, with the number conversion built in.
 
 ```
 cell num main() {
-    text name
-    num age
-    scan("Name: ", name)
-    scan("Age: ", age)
-    print("${name} is ${age}")
+    text name;
+    num age;
+    scan("Name: ", name);
+    scan("Age: ", age);
+    print("${name} is ${age}");
 }
 ```
 
@@ -97,11 +97,11 @@ or used to ask again until it is right:
 
 ```
 cell num main() {
-    num guess = 0
+    num guess = 0;
     chase !scan("Pick 1 to 10: ", guess) || guess < 1 || guess > 10 {
-        print("That isn't a number from 1 to 10.")
+        print("That isn't a number from 1 to 10.");
     }
-    print("You picked ${guess}.")
+    print("You picked ${guess}.");
 }
 ```
 
@@ -123,18 +123,18 @@ tries, and fall back on a value:
 
 ```
 cell num main() {
-    num guess = 0
-    num tries = 0
-    flag got = 0
+    num guess = 0;
+    num tries = 0;
+    flag got = 0;
     chase !got && tries < 3 {
-        got = scan("Pick 1 to 10: ", guess) && guess >= 1 && guess <= 10
-        tries += 1
+        got = scan("Pick 1 to 10: ", guess) && guess >= 1 && guess <= 10;
+        tries += 1;
     }
     if !got {
-        print("No answer: using 5.")
-        guess = 5
+        print("No answer: using 5.");
+        guess = 5;
     }
-    print("You picked ${guess}.")
+    print("You picked ${guess}.");
 }
 ```
 
@@ -156,17 +156,17 @@ with [`isnum` and `num(t)`](#conversions):
 
 ```
 cell num main() {
-    text line
-    num total = 0
-    num skipped = 0
+    text line;
+    num total = 0;
+    num skipped = 0;
     chase scan(line) {
         if isnum(line) {
-            total += num(line)
+            total += num(line);
         } else {
-            skipped += 1
+            skipped += 1;
         }
     }
-    print("total ${total}, skipped ${skipped} lines")
+    print("total ${total}, skipped ${skipped} lines");
 }
 ```
 
@@ -189,13 +189,13 @@ it into a text and [`split`](#collections) it:
 
 ```
 cell num main() {
-    text line
-    scan("Width and height: ", line)
-    trail(text) parts = split(strip(line), " ")
+    text line;
+    scan("Width and height: ", line);
+    trail(text) parts = split(strip(line), " ");
     if len(parts) == 2 && isnum(parts[0]) && isnum(parts[1]) {
-        print("Area: ${num(parts[0]) * num(parts[1])}")
+        print("Area: ${num(parts[0]) * num(parts[1])}");
     } else {
-        print("Please type two whole numbers.")
+        print("Please type two whole numbers.");
     }
 }
 ```
@@ -219,23 +219,23 @@ it reads a text and the cell gives `1` or `0`:
 
 ```
 cell flag ask(text question) {
-    text answer
+    text answer;
     chase scan(question + " (y/n) ", answer) {
-        text a = lower(strip(answer))
+        text a = lower(strip(answer));
         if a == "y" || a == "yes" {
-            return 1
+            return 1;
         }
         if a == "n" || a == "no" {
-            return 0
+            return 0;
         }
-        print("Please answer y or n.")
+        print("Please answer y or n.");
     }
-    return 0
+    return 0;
 }
 
 cell num main() {
-    flag tea = ask("Tea?")
-    print("tea: ${tea}")
+    flag tea = ask("Tea?");
+    print("tea: ${tea}");
 }
 ```
 
@@ -257,21 +257,21 @@ until an empty line:
 
 ```
 shape Guest {
-    text name
-    num age
+    text name;
+    num age;
 }
 
 cell num main() {
-    trail(Guest) guests
-    Guest g
+    trail(Guest) guests;
+    Guest g;
     chase scan(g.name) && g.name != "" {
         if scan(g.age) {
-            push(guests, g)
+            push(guests, g);
         }
     }
-    print("${len(guests)} guests")
+    print("${len(guests)} guests");
     repeat x in guests {
-        print("${x.name} (${x.age})")
+        print("${x.name} (${x.age})");
     }
 }
 ```
@@ -361,12 +361,12 @@ example.
 
 ```
 cell num main() {
-    trail parts = split("Celeron|Ryzen|Xeon", "|")
-    push(parts, "Pentium")
-    print("${len(parts)} parts, the last one is ${pull(parts)}")
-    print(join(parts, ", "))
-    atlas(text: num) price = ["Ryzen": 2500]
-    print("${has(price, "Ryzen")} ${has(price, "Xeon")} ${price["Xeon"]}")
+    trail parts = split("Celeron|Ryzen|Xeon", "|");
+    push(parts, "Pentium");
+    print("${len(parts)} parts, the last one is ${pull(parts)}");
+    print(join(parts, ", "));
+    atlas(text: num) price = ["Ryzen": 2500];
+    print("${has(price, "Ryzen")} ${has(price, "Xeon")} ${price["Xeon"]}");
 }
 ```
 
@@ -399,17 +399,17 @@ line by line: `scroll log = scroll("log.txt")`.
 
 ```
 cell num main() {
-    scroll scores = scroll("scores.txt")
+    scroll scores = scroll("scores.txt");
     if !found("scores.txt") {
-        push(scores, "Ada 12")
-        push(scores, "Bob 9")
+        push(scores, "Ada 12");
+        push(scores, "Bob 9");
     }
-    num total = 0
+    num total = 0;
     repeat line in scores {
-        trail(text) parts = split(line, " ")
-        total += num(parts[1])
+        trail(text) parts = split(line, " ");
+        total += num(parts[1]);
     }
-    print("total: ${total}")
+    print("total: ${total}");
 }
 ```
 
@@ -448,11 +448,11 @@ None of them changes its text: they give a new text or a number.
 
 ```
 cell num main() {
-    text line = "  Hello, World  "
-    print(strip(line))
-    print(upper(strip(line)))
-    print(find(line, "World"))
-    print(replace(strip(line), "World", "Monorax"))
+    text line = "  Hello, World  ";
+    print(strip(line));
+    print(upper(strip(line)));
+    print(find(line, "World"));
+    print(replace(strip(line), "World", "Monorax"));
 }
 ```
 

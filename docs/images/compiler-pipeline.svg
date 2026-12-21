@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 900" width="1100" height="900" role="img" aria-label="The compiler pipeline: source text, lexer, tokens, parser and type checker, syntax tree, code generator, assembly.">
+<title>The compiler pipeline: source text, lexer, tokens, parser and type checker, syntax tree, code generator, assembly.</title>
+<defs><marker id="head-475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect x="0" y="0" width="1100" height="900" rx="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="32" y="44" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2937" text-anchor="start">2 · Inside the compiler (build/parser)</text>
+<text x="32" y="70" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start">Three stages turn your source text into assembly. Each stage hands the next one a new form of the same program.</text>
+<rect x="30" y="160" width="1040" height="630" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="46" y="186" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start">build/parser</text>
+<text x="1054" y="186" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="end">one C program, built from src/compiler/</text>
+<rect x="330" y="100" width="440" height="46" rx="23" fill="#fde7f1" stroke="#db2777" stroke-width="2"/>
+<text x="350" y="129" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#9d174d" text-anchor="start">prog.mx  (+ lib/*.mx it fetches)</text>
+<text x="750" y="129" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="end">print(double(21));</text>
+<polyline points="550,146 550,196" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="565" y="177" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">source text</text>
+<rect x="60" y="198" width="980" height="118" rx="12" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+<text x="84" y="232" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#92400e" text-anchor="start">1  Lexer: text → tokens</text>
+<text x="84" y="258" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#1f2937" text-anchor="start">Cuts the text into keywords, names, numbers, texts and symbols.</text>
+<text x="84" y="278" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#1f2937" text-anchor="start">Drops spaces and comments. A ; or a line break that ends a statement</text>
+<text x="84" y="298" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#1f2937" text-anchor="start">becomes a NEWLINE token. A character it doesn't know is ERROR 8.</text>
+<text x="1016" y="232" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#4b5563" text-anchor="end">files</text>
+<text x="1016" y="256" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#92400e" text-anchor="end">lexer.c</text>
+<text x="1016" y="275" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#92400e" text-anchor="end">token.h</text>
+<polyline points="550,316 550,352" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<rect x="330" y="354" width="440" height="46" rx="23" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+<text x="350" y="383" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#92400e" text-anchor="start">tokens</text>
+<text x="750" y="383" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="end">KEYWORD print · ( · NAME double …</text>
+<polyline points="550,400 550,436" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<rect x="60" y="438" width="980" height="118" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="84" y="472" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#1e3a8a" text-anchor="start">2  Parser + type checker: tokens → syntax tree</text>
+<text x="84" y="498" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#1f2937" text-anchor="start">Pass 1 reads every cell's header, pass 2 the bodies (so calls are checked</text>
+<text x="84" y="518" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#1f2937" text-anchor="start">even to cells further down). fetch loads other files. Every compile error</text>
+<text x="84" y="538" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#1f2937" text-anchor="start">is found here: names, types, argument counts, all of it.</text>
+<text x="1016" y="472" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#4b5563" text-anchor="end">files</text>
+<text x="1016" y="496" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="end">program.c, parse_*.c</text>
+<text x="1016" y="515" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="end">types.c, tables.c</text>
+<polyline points="550,556 550,592" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<rect x="330" y="594" width="440" height="46" rx="23" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="350" y="623" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1e3a8a" text-anchor="start">syntax tree (in tables)</text>
+<text x="750" y="623" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="end">Print → Call double → Number 21</text>
+<polyline points="550,640 550,664" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<rect x="60" y="666" width="980" height="118" rx="12" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="84" y="700" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#4c1d95" text-anchor="start">3  Code generator: syntax tree → assembly</text>
+<text x="84" y="726" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#1f2937" text-anchor="start">Walks the tree and writes x86-64 assembly (AT&amp;T syntax). It never reports</text>
+<text x="84" y="746" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#1f2937" text-anchor="start">an error: a tree that exists is a valid program.</text>
+<text x="1016" y="700" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#4b5563" text-anchor="end">files</text>
+<text x="1016" y="724" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="end">gen_*.c</text>
+<text x="1016" y="743" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="end">expr_info.c</text>
+<polyline points="550,784 550,818" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<rect x="330" y="820" width="440" height="46" rx="23" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="350" y="849" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#4c1d95" text-anchor="start">prog.s</text>
+<text x="750" y="849" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="end">call mxc_double</text>
+<text x="790" y="849" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4b5563" text-anchor="start">→ gcc, see diagram 3</text>
+<text x="84" y="822" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">shared by all stages:</text>
+<text x="84" y="842" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#115e59" text-anchor="start">monorax.h</text>
+<text x="84" y="862" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">(types, tables, prototypes)</text>
+</svg>

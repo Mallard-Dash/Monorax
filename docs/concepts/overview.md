@@ -80,11 +80,13 @@ is a folder of such files, written in Monorax.
 
 ## Statements end at the line
 
-Like Python and Go, Monorax needs no semicolons. A line break ends a
-statement when the line could be complete; otherwise (after an operator, a
-comma, inside brackets) the statement continues. That is why a block's `{`
-stays on the line of its `if`, and `} else {` is written on one line. A
-`;` works like a line break, as in C, so `x = 1; y = 2` is allowed. The
+A statement ends with a `;`, as in C, and that is how the examples in
+these docs are written. The `;` is optional, like in Go: a line break
+works the same way, so `x = 1` on a line of its own is fine too. A line
+break ends a statement when the line could be complete; otherwise (after
+an operator, a comma, inside brackets) the statement continues. That is
+why a block's `{` stays on the line of its `if`, and `} else {` is written
+on one line. Several statements fit on one line: `x = 1; y = 2;`. The
 exact rule is in
 [Line breaks end statements](../reference/language.md#line-breaks-end-statements).
 
@@ -106,15 +108,15 @@ same collection.
 
 ```
 cell num add(trail t, num x) {
-    push(t, x)
-    return len(t)
+    push(t, x);
+    return len(t);
 }
 
 cell num main() {
-    trail a = [1, 2]
-    trail b = a              ## a copy
-    add(a, 3)                ## shared: a changes
-    print("${a} ${b}")
+    trail a = [1, 2];
+    trail b = a;             ## a copy
+    add(a, 3);               ## shared: a changes
+    print("${a} ${b}");
 }
 ```
 
@@ -151,6 +153,8 @@ is explained in [Code generation](../development/codegen.md#freeing-texts-and-co
 
 - [A tour of Monorax](../getting-started/tour.md): the language through
   complete programs.
+- [Monorax in pictures](maps.md): colored maps of the build, the
+  compiler's stages and which file does what.
 - [The compiler pipeline](compiler.md): how a `.mx` file becomes a
   program.
 - [Language specification](../reference/language.md): every rule.

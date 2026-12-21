@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 520" width="1100" height="520" role="img" aria-label="Building Monorax: src/compiler becomes build/parser, src/runtime becomes build/runtime.o, src/tools/measure.c becomes build/measure.">
+<title>Building Monorax: src/compiler becomes build/parser, src/runtime becomes build/runtime.o, src/tools/measure.c becomes build/measure.</title>
+<defs><marker id="head-475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect x="0" y="0" width="1100" height="520" rx="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="32" y="44" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2937" text-anchor="start">1 · Building Monorax itself</text>
+<text x="32" y="70" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start">bin/monorax does this on its own before each compile, and rebuilds a part only when a file in its source folder is newer.</text>
+<rect x="32" y="93" width="14" height="14" rx="3" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+<text x="52" y="104" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">the compiler</text>
+<rect x="146" y="93" width="14" height="14" rx="3" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+<text x="166" y="104" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">the runtime library</text>
+<rect x="309" y="93" width="14" height="14" rx="3" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+<text x="329" y="104" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">tools</text>
+<rect x="374" y="93" width="14" height="14" rx="3" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
+<text x="394" y="104" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">temporary file</text>
+<rect x="40" y="130" width="250" height="92" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="165" y="163" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">src/compiler/</text>
+<text x="165" y="182" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">24 .c files + monorax.h,</text>
+<text x="165" y="200" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">token.h</text>
+<rect x="450" y="140" width="210" height="72" rx="10" fill="#f3f4f6" stroke="#6b7280" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="555" y="172" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">build/parser.new</text>
+<text x="555" y="191" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">one program</text>
+<rect x="820" y="130" width="250" height="92" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="945" y="163" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">build/parser</text>
+<text x="945" y="182" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">the compiler:</text>
+<text x="945" y="200" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">.mx in, .s out</text>
+<polyline points="290,176 448,176" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="369" y="168" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">gcc -Wall -Wextra</text>
+<text x="369" y="196" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">all files at once</text>
+<polyline points="660,176 818,176" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="739" y="168" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">mv</text>
+<text x="739" y="196" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">only if it built</text>
+<rect x="40" y="250" width="250" height="92" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+<text x="165" y="292" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#14532d" text-anchor="middle">src/runtime/</text>
+<text x="165" y="311" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">12 .c files + runtime.h</text>
+<rect x="450" y="260" width="210" height="72" rx="10" fill="#f3f4f6" stroke="#6b7280" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="555" y="292" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">12 .o files</text>
+<text x="555" y="311" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">in a temporary folder</text>
+<rect x="820" y="250" width="250" height="92" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+<text x="945" y="283" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#14532d" text-anchor="middle">build/runtime.o</text>
+<text x="945" y="302" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">linked into every</text>
+<text x="945" y="320" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">Monorax program</text>
+<polyline points="290,296 448,296" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="369" y="288" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">gcc -O2 -c</text>
+<text x="369" y="316" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">each file alone</text>
+<polyline points="660,296 818,296" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="739" y="288" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">ld -r</text>
+<text x="739" y="316" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">join into one</text>
+<rect x="40" y="370" width="250" height="92" rx="10" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+<text x="165" y="403" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">src/tools/measure.c</text>
+<text x="165" y="422" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">times a command,</text>
+<text x="165" y="440" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">reads its peak memory</text>
+<rect x="450" y="380" width="210" height="72" rx="10" fill="#f3f4f6" stroke="#6b7280" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="555" y="421" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">build/measure.new</text>
+<rect x="820" y="370" width="250" height="92" rx="10" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+<text x="945" y="403" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">build/measure</text>
+<text x="945" y="422" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">only for</text>
+<text x="945" y="440" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">monorax -v / --stats</text>
+<polyline points="290,416 448,416" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="369" y="408" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">gcc -O2</text>
+<text x="369" y="436" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">with -v / --stats</text>
+<polyline points="660,416 818,416" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
+<text x="739" y="408" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">mv</text>
+<text x="739" y="436" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">only if it built</text>
+<text x="40" y="500" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="400" fill="#4b5563" text-anchor="start">By hand:  gcc -Wall -Wextra -o build/parser src/compiler/*.c</text>
+<text x="1070" y="500" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#4b5563" text-anchor="end">build/ is git-ignored: delete it to rebuild everything</text>
+</svg>

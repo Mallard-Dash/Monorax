@@ -69,7 +69,7 @@ Code that looks like another language gets the Monorax way in the message:
 | `const`, `final`, `global`, `static` | `latch`, `latch`, `Orbit`, `Orbit` (`ERROR 27`) |
 | `orbit { ... }` (any spelling but `Orbit`) | `Orbit`, always with a capital O (`ERROR 27`) |
 | `args { ... }` (any spelling but `Args`) | `Args`, always with a capital A (`ERROR 27`) |
-| `x -= 1`, `x *= 2` ... | `x = x - 1` ... (`ERROR 27`; `+=` exists) |
+| `x *= 2`, `x /= 2`, `x %= 2` | `x = x * 2` ... (`ERROR 27`; `+=` and `-=` exist) |
 | `if x = 1 {` | `==` (`ERROR 27`) |
 | `t.upper()`, `t.push(5)` | `upper(t)`, `push(t, 5)` (`ERROR 8`) |
 | `open`, `write`, `readline`, `exists`, `flush`, `truncate` | `scroll`, `push`, `pull`, `found`, `save`, `wipe` (`ERROR 15`) |

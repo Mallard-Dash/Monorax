@@ -14,27 +14,27 @@ The type before each cell is what it gives. `fetch plot` at the top of a
 file makes every cell available as `plot.<cell>`.
 
 ```
-fetch plot                                  ## then plot.<name>
+fetch plot;                                 ## then plot.<name>
 
 ## the quickest way
-num    plot.graph(f, dec a, dec b)          ## draw f from a to b now
+num    plot.graph(f, dec a, dec b);         ## draw f from a to b now
 
 ## making a plot (f is a cell dec(dec), points a trail(math.Point))
-Plot   plot.new(text title, dec x_min, dec x_max)  ## x_min = x_max: fit
-num    plot.add(Plot p, f, text name)       ## a function
-num    plot.line(Plot p, points, text name) ## points joined by a line
-num    plot.dots(Plot p, points, text name) ## points as dots (scatter)
-num    plot.y_range(Plot p, dec low, dec high)  ## else it fits the data
-num    plot.size(Plot p, num width, num height) ## terminal characters
+Plot   plot.new(text title, dec x_min, dec x_max); ## x_min = x_max: fit
+num    plot.add(Plot p, f, text name);      ## a function
+num    plot.line(Plot p, points, text name); ## points joined by a line
+num    plot.dots(Plot p, points, text name); ## points as dots (scatter)
+num    plot.y_range(Plot p, dec low, dec high); ## else it fits the data
+num    plot.size(Plot p, num width, num height); ## terminal characters
 
 ## showing it
-num    plot.draw(Plot p)                    ## in the terminal
-num    plot.window(Plot p)                  ## in a browser window
-num    plot.svg(Plot p, text path)          ## as an image file
-text   plot.picture(Plot p, flag colors)    plot.svg_text(p)    plot.page(p)
+num    plot.draw(Plot p);                   ## in the terminal
+num    plot.window(Plot p);                 ## in a browser window
+num    plot.svg(Plot p, text path);         ## as an image file
+text   plot.picture(Plot p, flag colors);   plot.svg_text(p);   plot.page(p);
 
 ## a point
-math.Point(x: 1.0, y: 2.0)
+math.Point(x: 1.0, y: 2.0);
 ```
 
 ## Reference
@@ -77,17 +77,17 @@ cell num main() {
 without `( )`:
 
 ```
-fetch plot
+fetch plot;
 
 cell dec parabola(dec x) {
-    return x * x - 2.0
+    return x * x - 2.0;
 }
 
 cell num main() {
-    plot.Plot p = plot.new("A parabola", -2.0, 2.0)
-    plot.size(p, 32, 7)
-    plot.add(p, parabola, "x*x - 2")
-    plot.draw(p)
+    plot.Plot p = plot.new("A parabola", -2.0, 2.0);
+    plot.size(p, 32, 7);
+    plot.add(p, parabola, "x*x - 2");
+    plot.draw(p);
 }
 ```
 
@@ -123,24 +123,24 @@ variable. Because each function is sampled when it is added, changing the
 variable between `add`s gives one curve for each value:
 
 ```
-fetch plot
+fetch plot;
 
 Orbit {
-    dec k = 1.0
+    dec k = 1.0;
 }
 
 cell dec curve(dec x) {
-    return k * x * x
+    return k * x * x;
 }
 
 cell num main() {
-    plot.Plot p = plot.new("k x^2 for k = 1, 2, 3", -1.0, 1.0)
-    plot.size(p, 32, 7)
+    plot.Plot p = plot.new("k x^2 for k = 1, 2, 3", -1.0, 1.0);
+    plot.size(p, 32, 7);
     repeat i in 1->3 {
-        k = dec(i)
-        plot.add(p, curve, "k=${i}")
+        k = dec(i);
+        plot.add(p, curve, "k=${i}");
     }
-    plot.draw(p)
+    plot.draw(p);
 }
 ```
 
@@ -165,19 +165,19 @@ Data is a `trail(math.Point)`: points with an `x` and a `y`, both `dec`s
 `dec(...)`, since a trail of nums can't go to `plot.line` directly:
 
 ```
-fetch plot
-fetch math
+fetch plot;
+fetch math;
 
 cell num main() {
-    trail temps = [-2, 0, 4, 9, 14, 18, 20, 19, 15, 9, 4, 0]
-    trail(math.Point) points
+    trail temps = [-2, 0, 4, 9, 14, 18, 20, 19, 15, 9, 4, 0];
+    trail(math.Point) points;
     repeat i in 0->len(temps) - 1 {
-        push(points, math.Point(x: dec(i + 1), y: dec(temps[i])))
+        push(points, math.Point(x: dec(i + 1), y: dec(temps[i])));
     }
-    plot.Plot p = plot.new("Temperature by month", 1.0, 12.0)
-    plot.size(p, 36, 8)
-    plot.line(p, points, "degrees C")
-    plot.draw(p)
+    plot.Plot p = plot.new("Temperature by month", 1.0, 12.0);
+    plot.size(p, 36, 8);
+    plot.line(p, points, "degrees C");
+    plot.draw(p);
 }
 ```
 
@@ -201,23 +201,23 @@ them by x first if they aren't). `plot.dots` draws each point on its own,
 for a scatter plot; here with a trend line on top, made from two points:
 
 ```
-fetch plot
-fetch math
+fetch plot;
+fetch math;
 
 cell num main() {
-    trail hours = [1, 2, 2, 3, 4, 5, 6, 7]
-    trail score = [52, 58, 55, 63, 66, 74, 73, 82]
-    trail(math.Point) seen
+    trail hours = [1, 2, 2, 3, 4, 5, 6, 7];
+    trail score = [52, 58, 55, 63, 66, 74, 73, 82];
+    trail(math.Point) seen;
     repeat i in 0->len(hours) - 1 {
-        push(seen, math.Point(x: dec(hours[i]), y: dec(score[i])))
+        push(seen, math.Point(x: dec(hours[i]), y: dec(score[i])));
     }
-    trail(math.Point) trend = [math.Point(x: 1.0, y: 52.0), math.Point(x: 7.0, y: 81.0)]
-    plot.Plot p = plot.new("Score by hours of study", 0.0, 8.0)
-    plot.size(p, 36, 9)
-    plot.y_range(p, 20.0, 90.0)
-    plot.dots(p, seen, "students")
-    plot.line(p, trend, "trend")
-    plot.draw(p)
+    trail(math.Point) trend = [math.Point(x: 1.0, y: 52.0), math.Point(x: 7.0, y: 81.0)];
+    plot.Plot p = plot.new("Score by hours of study", 0.0, 8.0);
+    plot.size(p, 36, 9);
+    plot.y_range(p, 20.0, 90.0);
+    plot.dots(p, seen, "students");
+    plot.line(p, trend, "trend");
+    plot.draw(p);
 }
 ```
 
@@ -254,15 +254,15 @@ A trail of points can also be written out: `[math.Point(x: 1.0, y:
   graph to below it is drawn as a gap, not as a line straight down:
 
 ```
-fetch plot
-fetch math
+fetch plot;
+fetch math;
 
 cell num main() {
-    plot.Plot p = plot.new("tan", -3.0, 3.0)
-    plot.size(p, 40, 8)
-    plot.y_range(p, -4.0, 4.0)
-    plot.add(p, math.tan, "tan")
-    plot.draw(p)
+    plot.Plot p = plot.new("tan", -3.0, 3.0);
+    plot.size(p, 40, 8);
+    plot.y_range(p, -4.0, 4.0);
+    plot.add(p, math.tan, "tan");
+    plot.draw(p);
 }
 ```
 
@@ -310,19 +310,19 @@ which have their own.
 so `split(pic, "\n")` gives one text a line:
 
 ```
-fetch plot
-fetch math
+fetch plot;
+fetch math;
 
 cell num main() {
-    plot.Plot p = plot.new("", 0.0, 6.0)
-    plot.size(p, 20, 4)
-    plot.add(p, math.sin, "")
-    plot.svg(p, "sin.svg")
-    print(found("sin.svg"))
-    text pic = plot.picture(p, 0)
-    trail(text) rows = split(pic, "\n")
-    print("${len(rows)} lines:")
-    print(pic)
+    plot.Plot p = plot.new("", 0.0, 6.0);
+    plot.size(p, 20, 4);
+    plot.add(p, math.sin, "");
+    plot.svg(p, "sin.svg");
+    print(found("sin.svg"));
+    text pic = plot.picture(p, 0);
+    trail(text) rows = split(pic, "\n");
+    print("${len(rows)} lines:");
+    print(pic);
 }
 ```
 

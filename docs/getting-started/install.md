@@ -29,7 +29,7 @@ Save this as `hello.mx`:
 
 ```
 cell num main() {
-    print("Hello, world!")
+    print("Hello, world!");
 }
 ```
 

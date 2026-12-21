@@ -3,7 +3,8 @@
 This page follows one small program through the compiler, stage by stage,
 and maps each stage to its source files. It is the starting point for
 reading the compiler's code; each stage has its own page under
-*Development*.
+*Development*. For colored maps of the whole build, the stages and which
+file does what, see [Monorax in pictures](maps.md).
 
 ## The stages
 
@@ -32,11 +33,11 @@ This is the program we follow:
 
 ```
 cell num double(num n) {
-    return n * 2
+    return n * 2;
 }
 
 cell num main() {
-    print(double(21))
+    print(double(21));
 }
 ```
 
@@ -49,7 +50,7 @@ cell num main() {
 The [lexer](../development/lexer.md) reads the source text once, left to
 right, and cuts it into **tokens**: keywords, names, numbers, texts and
 symbols. Comments and spaces disappear. Line breaks that end a statement
-become `NEWLINE` tokens (Monorax needs no semicolons):
+become `NEWLINE` tokens, and so does a `;` (the two mean the same):
 
 ```text
 KEYWORD  cell          KEYWORD  cell

@@ -17,18 +17,18 @@ when it stored a value and `0` when it didn't, so a `chase` loop can ask
 until the answer is good:
 
 ```
-text name
+text name;
 chase !scan("Your name: ", name) || len(strip(name)) == 0 {
-    print("Please type a name.")
+    print("Please type a name.");
 }
 ```
 
 For a number, `scan` itself checks that the line is a whole number:
 
 ```
-num age
+num age;
 chase !scan("Your age: ", age) {
-    print("That's not a whole number, try again.")
+    print("That's not a whole number, try again.");
 }
 ```
 
@@ -46,8 +46,8 @@ in a `chase` loop, with a [`route`](../reference/language.md#route) on
 the answer:
 
 ```
-trail options = ["Buy a part", "Show cart", "Leave"]
-num running = 1
+trail options = ["Buy a part", "Show cart", "Leave"];
+num running = 1;
 chase running {
     route menu(options) {
         0 {
@@ -57,7 +57,7 @@ chase running {
             ## show the cart
         }
         else {
-            running = 0          ## "Leave", or -1 for q / Esc
+            running = 0;         ## "Leave", or -1 for q / Esc
         }
     }
 }
@@ -73,17 +73,17 @@ program runs. Here a second menu lists the parts with their prices, and
 its answer is an index into the list of parts:
 
 ```
-trail parts = ["Celeron", "Ryzen", "Xeon"]
-atlas(text: num) price = ["Celeron": 800, "Ryzen": 2500, "Xeon": 6000]
+trail parts = ["Celeron", "Ryzen", "Xeon"];
+atlas(text: num) price = ["Celeron": 800, "Ryzen": 2500, "Xeon": 6000];
 
-trail(text) labels
+trail(text) labels;
 repeat p in parts {
-    push(labels, "${p}: ${price[p]} Cr")
+    push(labels, "${p}: ${price[p]} Cr");
 }
-num part = menu(labels)
+num part = menu(labels);
 if part >= 0 {
-    text chosen = parts[part]
-    print("You picked a ${chosen}")
+    text chosen = parts[part];
+    print("You picked a ${chosen}");
 }
 ```
 
@@ -91,45 +91,45 @@ if part >= 0 {
 
 ```
 cell num main() {
-    text name
+    text name;
     chase !scan("Your name: ", name) || len(strip(name)) == 0 {
-        print("Please type a name.")
+        print("Please type a name.");
     }
-    num balance = 5000
-    trail parts = ["Celeron", "Ryzen", "Xeon"]
-    atlas(text: num) price = ["Celeron": 800, "Ryzen": 2500, "Xeon": 6000]
-    trail(text) cart
+    num balance = 5000;
+    trail parts = ["Celeron", "Ryzen", "Xeon"];
+    atlas(text: num) price = ["Celeron": 800, "Ryzen": 2500, "Xeon": 6000];
+    trail(text) cart;
 
-    trail options = ["Buy a part", "Show cart", "Leave"]
-    num running = 1
+    trail options = ["Buy a part", "Show cart", "Leave"];
+    num running = 1;
     chase running {
         route menu(options) {
             0 {
-                trail(text) labels
+                trail(text) labels;
                 repeat p in parts {
-                    push(labels, "${p}: ${price[p]} Cr")
+                    push(labels, "${p}: ${price[p]} Cr");
                 }
-                num part = menu(labels)
+                num part = menu(labels);
                 if part >= 0 {
-                    text chosen = parts[part]
+                    text chosen = parts[part];
                     if price[chosen] > balance {
-                        print("${chosen} costs ${price[chosen]} Cr, you have ${balance} Cr.")
+                        print("${chosen} costs ${price[chosen]} Cr, you have ${balance} Cr.");
                     } else {
-                        balance = balance - price[chosen]
-                        push(cart, chosen)
-                        print("Bought a ${chosen}.")
+                        balance = balance - price[chosen];
+                        push(cart, chosen);
+                        print("Bought a ${chosen}.");
                     }
                 }
             }
             1 {
-                print("${name}'s cart: ${cart}, ${balance} Cr left")
+                print("${name}'s cart: ${cart}, ${balance} Cr left");
             }
             else {
-                running = 0
+                running = 0;
             }
         }
     }
-    print("Bye, ${name}!")
+    print("Bye, ${name}!");
 }
 ```
 
@@ -181,12 +181,12 @@ directly by the next output.)
 color codes. Fetch it at the top of the file and wrap any text:
 
 ```
-fetch color
+fetch color;
 
 cell num main() {
-    print(color.green("Bought a Ryzen."))
-    print("Balance: ${color.bold(color.yellow("2500 Cr"))}")
-    print(color.red("Not enough credits"))
+    print(color.green("Bought a Ryzen."));
+    print("Balance: ${color.bold(color.yellow("2500 Cr"))}");
+    print(color.red("Not enough credits"));
 }
 ```
 

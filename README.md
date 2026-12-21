@@ -18,20 +18,20 @@ assembles and links with a small runtime library into a native executable.
 ## Prints the first 20 Fibonacci numbers.
 cell num fib(num n) {
     if n < 2 {
-        return n
+        return n;
     }
-    return fib(n - 1) + fib(n - 2)
+    return fib(n - 1) + fib(n - 2);
 }
 
 cell num main() {
     repeat i in 0->19 {
-        print("fib(${i}) = ${fib(i)}")
+        print("fib(${i}) = ${fib(i)}");
     }
 }
 ```
 
-A comment starts with `##`. A line break ends a statement, so no
-semicolons are needed (a `;` works like a line break, as in C).
+A comment starts with `##`. A statement ends with `;`, as in C; the `;`
+is optional, since a line break ends a statement too.
 
 ## Features
 
@@ -40,7 +40,7 @@ semicolons are needed (a `;` works like a line break, as in C).
   written in decimal, hex (`0xFF`) or binary (`0b101`), decimal numbers
   (`dec`) and yes/no values (`flag`, 0 or 1)
 - Arithmetic, comparison, logical and bitwise operators (`& | ^ << >> ~`),
-  and `x += e`
+  and `x += e` / `x -= e`
 - `if` / `else`, `chase` (while) and `repeat` (counting) loops, with `stop`
   and `skip` (break and continue)
 - `route` (switch) on a number or text, with ranges (`90->100`) and
@@ -114,7 +114,7 @@ gcc build/program.s src/runtime/*.c -lm -o program   # assemble and link
 | Section | Pages |
 |---|---|
 | Getting started | [Install Monorax](docs/getting-started/install.md), [A tour of Monorax](docs/getting-started/tour.md) |
-| Concepts | [How Monorax works](docs/concepts/overview.md), [The compiler pipeline](docs/concepts/compiler.md) |
+| Concepts | [How Monorax works](docs/concepts/overview.md), [Monorax in pictures](docs/concepts/maps.md), [The compiler pipeline](docs/concepts/compiler.md) |
 | Tasks | [Build an interactive program](docs/tasks/interactive.md), [Use and write libraries](docs/tasks/libraries.md), [Call C functions](docs/tasks/c-functions.md), [Inspect and debug a program](docs/tasks/debugging.md) |
 | Reference | [Language specification](docs/reference/language.md), [Built-in functions](docs/reference/builtins.md), [Standard library](docs/reference/library.md), [Errors](docs/reference/errors.md), [Grammar](docs/reference/grammar.md), [Commands](docs/reference/commands.md) |
 | Libraries | [math](docs/libraries/math.md), [algebra](docs/libraries/algebra.md), [calculus](docs/libraries/calculus.md), [linalg](docs/libraries/linalg.md), [complex](docs/libraries/complex.md), [stats](docs/libraries/stats.md), [plot](docs/libraries/plot.md), [keys](docs/libraries/keys.md), [color](docs/libraries/color.md): a short description, a cheat sheet and the reference for each |

@@ -203,13 +203,13 @@ int parse_declare(void) {
     return s;
 }
 
-/* x -= 1, x *= 2 and the like: Monorax has = and += only. */
+/* x -= 1, x *= 2 and the like: Monorax has =, += and -= only. */
 static void hint_compound(Token name, int element) {
     if ((at_symbol(SUM_OPS) || at_symbol(PRODUCT_OPS)) &&
         peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), "=")) {
         const char *at = element ? "[...]" : "";
         char expected[200];
-        snprintf(expected, sizeof expected, "= or += (write %.*s%s = %.*s%s %.*s ... "
+        snprintf(expected, sizeof expected, "=, += or -= (write %.*s%s = %.*s%s %.*s ... "
                  "instead of %.*s%s %.*s= ...)", name.len, name.start, at, name.len,
                  name.start, at, peek().len, peek().start, name.len, name.start, at,
                  peek().len, peek().start);
@@ -217,19 +217,21 @@ static void hint_compound(Token name, int element) {
     }
 }
 
-static int at_plus_equals(void) {
-    return peek().type == TOK_SYMBOL && is_text(peek(), "+=");
+static const char *COMPOUND_OPS[] = { "+=", "-=", NULL };
+static int at_compound(void) {
+    return at_symbol(COMPOUND_OPS);
 }
 
 /* x += e is x = x + e: a + node with x (or t[k]) on its left, made the way
- * x + e would be, so the type checks and the code are the same. */
-static int plus_equals(int left) {
+ * x + e would be, so the type checks and the code are the same. 
+ -= works the same way with a - node.*/
+static int compound(int left) {
     Token plus = advance();
-    plus.len = 1;                       /* the + of += */
+    plus.len = 1;                       /* the + of += , the - of the -=*/
     return new_binary(plus, left, parse_expr());
 }
 
-/*   assign = place ( "=" | "+=" ) expr
+/*   assign = place ( "=" | "+=" | "-=") expr
  *   place  = NAME { "." NAME | "[" expr "]" }     (fields, elements)
  * (without the NEWLINE after it). A field (e.x, t[i].hp) is a path, set
  * like a variable; an element of a collection of nums or texts is a
@@ -276,16 +278,16 @@ static int parse_assign(void) {
         }
         expect_symbol("]");
         hint_compound(name, 1);
-        if (at_plus_equals()) {
+        if (at_compound()) {
             /* t[k] += e: t[k] is read, then set. The index is worked out
              * for both, so it may not call anything. */
             if (has_call(stmts[s].end)) {
-                fail(28, "an index without a call for += (it would run twice: "
+                fail(28, "an index without a call for += or -= (it would run twice: "
                      "put the index in a variable first)", peek());
             }
             Expr read = { EXPR_INDEX, type, name, stmts[s].var, stmts[s].end,
                           elem_type(type), 0 };
-            stmts[s].value = plus_equals(new_node(read));
+            stmts[s].value = compound(new_node(read));
         } else {
             expect_symbol("=");
             stmts[s].value = parse_expr();
@@ -306,11 +308,11 @@ static int parse_assign(void) {
     need_changeable(stmts[s].var, name);
     note_changed(stmts[s].var);
     hint_compound(name, 0);
-    if (at_plus_equals()) {
+    if (at_compound()) {
         Expr read = { EXPR_VARIABLE, var, name, 0,
                       vars[var].borrowed || is_global(var) || is_path(var),
                       vars[var].type, 0 };
-        stmts[s].value = plus_equals(new_node(read));
+        stmts[s].value = compound(new_node(read));
     } else {
         expect_symbol("=");
         stmts[s].value = parse_expr();

@@ -25,10 +25,10 @@ sheet of every cell and the full reference:
 | [color](../libraries/color.md) | Colored text in the terminal | `fetch color` |
 
 ```
-fetch math
+fetch math;
 
 cell num main() {
-    print(math.gcd(12, 18))
+    print(math.gcd(12, 18));
 }
 ```
 

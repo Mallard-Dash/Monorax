@@ -9,7 +9,7 @@ In this order, with `x += 1` first:
 
 | # | Change | Effort | What you gain |
 |---|---|---|---|
-| 1 | **`x += 1`** *(done)* | Small | Less typing everywhere |
+| 1 | **`x += 1`** *(done, and `-=`)* | Small | Less typing everywhere |
 | 2 | **Print without a line break, and a left-aligned width** | Small | Easier tables and drawings |
 | 3 | **Let `repeat` run zero times** when there's nothing to count | Small to medium | Fewer surprising bugs |
 | 4 | **Global variables and constants** *(done: `Orbit` and `latch`)* | Medium | No more constants disguised as cells, and `random` becomes possible |
@@ -17,9 +17,9 @@ In this order, with `x += 1` first:
 | 6 | **`route`** (switch) *(done)* | Medium | Replaces long `if / else if` chains |
 | 7 | **`shape`** (structs) *(done)* | Large | Much cleaner programs: the biggest step up |
 
-1. **`x += 1`** *(done)*: `x += e` and `t[k] += e` (see
-   [Assignment](../reference/language.md#assignment)). `-=`, `*=` and the
-   others still get a hint to write `x = x - e`.
+1. **`x += 1`** *(done)*: `x += e`, `x -= e`, `t[k] += e` and
+   `t[k] -= e` (see [Assignment](../reference/language.md#assignment)).
+   `*=`, `/=` and `%=` still get a hint to write `x = x * e`.
 2. **Print without a line break, and a left-aligned width.** `print`
    always ends the line, so a table row or a line of a drawing has to be
    built as one text first. The width option (`${t|10}`) only pads on the

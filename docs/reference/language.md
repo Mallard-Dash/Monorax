@@ -39,14 +39,14 @@ command-line options). One of the program's own cells must be called
 `main`:
 
 ```
-fetch math
+fetch math;
 
 cell num square(num n) {
-    return n * n
+    return n * n;
 }
 
 cell num main() {
-    print(math.max(square(3), 5))
+    print(math.max(square(3), 5));
 }
 ```
 
@@ -69,10 +69,14 @@ A comment starts with `##` and runs to the end of the line. There are no
 block comments.
 
 ```
-return 42   ## everything after the two hashes is ignored
+return 42;  ## everything after the two hashes is ignored
 ```
 
 ### Line breaks end statements
+
+The examples in these docs end every statement with a `;`, as in C. The
+`;` is optional: a line break ends a statement just as well, so code
+without semicolons is fine too. Both follow the same rule.
 
 A line break ends a statement, but only when the line could be a finished statement: when its
 last token is a name, a number, a text, `)`, `]`, `}`, or one of the
@@ -80,31 +84,34 @@ keywords `return`, `print`, `stop`, `skip` and `none`. After anything else,
 such as an operator or a comma, the statement continues on the next line.
 Inside `( )` and `[ ]` line breaks are ignored.
 
-A `;` works like a line break, as in C, so several statements fit on one
+A `;` works like a line break, so several statements fit on one
 line. Where a line break wouldn't end the statement (after `{`, an
 operator or another `;`) the `;` does nothing, so a `;` at the end of a
 line is allowed. Inside `( )` and `[ ]` a `;` is `ERROR 8`.
 
 ```
-num x = 1; num y = 2   ## two statements
+num x = 1; num y = 2;  ## two statements
 x += 1;                ## the same as without the ';'
+x += 1                 ## a line break ends it too
 
 num total = a +
-    b                  ## one statement: the line ends in '+'
+    b;                 ## one statement: the line ends in '+'
 
 num r = add(1,
-            2)         ## one statement: inside ( ) line breaks are ignored
+            2);        ## one statement: inside ( ) line breaks are ignored
 ```
 
 Consequences of this rule:
 
-- A block's `{` ends the line it is on: `if x > 0 {`. A `{` on a line of
+- A block's `{` goes on the same line as its `if`: `if x > 0 {`. A `{` on a line of
   its own is `ERROR 1`.
 - A `}` at the end of a line ends the statement, so `else` goes on the
   same line as the `}` before it: `} else {` (`ERROR 14` otherwise).
 - Put a long expression's operator at the end of the line, not at the
   start of the next one.
-- One statement per line: `if x { return 1 }` is an error.
+- A statement inside a block must end before the `}`: `if x { return 1 }`
+  is an error, but `if x { return 1; }` works, since the `;` ends the
+  statement. Longer bodies go on the lines after the `{`.
 
 Blank lines and lines with only a comment are ignored. Spaces and tabs
 separate tokens and are otherwise ignored.
@@ -166,7 +173,7 @@ Two-character operators, each one token (the longest match wins, so `==`
 is one token and `= =` two):
 
 ```text
-==  !=  <=  >=  **  ->  &&  ||  <<  >>  +=
+==  !=  <=  >=  **  ->  &&  ||  <<  >>  +=  -=
 ```
 
 A `.` is only allowed between two names, as in `math.abs` (Monorax has no
@@ -189,9 +196,9 @@ needs a `num(64)`. `0x` without digits, or a digit that doesn't belong
 (`0b102`, `0xFG`), is `ERROR 8`.
 
 ```
-num color = 0xFF8800
-num mask = 0b1111
-print("${color|x} ${mask}")
+num color = 0xFF8800;
+num mask = 0b1111;
+print("${color|x} ${mask}");
 ```
 
 ```output
@@ -300,14 +307,14 @@ What it holds is written in brackets after its kind, like a num's size;
 for an atlas, the key and the value:
 
 ```
-trail numbers = [3, 1, 4]                 ## plain trail: nums
-trail(text) names = []
-array(text) slots[3]                      ## three empty texts
-atlas ages = [1: 30, 2: 41]               ## plain atlas: num keys and values
-atlas(text: num) balance = ["ada": 20000]
-atlas(num: text) parts = [1: "Celeron"]
-atlas(text: text) words = ["red": "rot"]
-trail(Point) path = []                    ## shapes (see Shapes)
+trail numbers = [3, 1, 4];                ## plain trail: nums
+trail(text) names = [];
+array(text) slots[3];                     ## three empty texts
+atlas ages = [1: 30, 2: 41];              ## plain atlas: num keys and values
+atlas(text: num) balance = ["ada": 20000];
+atlas(num: text) parts = [1: "Celeron"];
+atlas(text: text) words = ["red": "rot"];
+trail(Point) path = [];                   ## shapes (see Shapes)
 ```
 
 A declaration with a value may leave the brackets out: the variable then
@@ -339,8 +346,8 @@ The value is computed before the variable exists, so `num x = x + 1` is
 ### Assignment
 
 ```text
-assignment = NAME ( "=" | "+=" ) expr
-           | NAME "[" expr "]" ( "=" | "+=" ) expr
+assignment = NAME ( "=" | "+=" | "-=" ) expr
+           | NAME "[" expr "]" ( "=" | "+=" | "-=" ) expr
 ```
 
 The variable must be declared (`ERROR 12`), and the value must fit its
@@ -357,14 +364,14 @@ aren't there yet read as `0` or `""`, which makes counting short:
 
 ```
 cell num main() {
-    atlas(text: num) counts
-    trail(text) words = split("to be or not to be", " ")
+    atlas(text: num) counts;
+    trail(text) words = split("to be or not to be", " ");
     repeat w in words {
-        counts[w] += 1
+        counts[w] += 1;
     }
-    num total = 0
-    total += len(words)
-    print("${counts} ${total}")
+    num total = 0;
+    total += len(words);
+    print("${counts} ${total}");
 }
 ```
 
@@ -372,8 +379,29 @@ cell num main() {
 ["to": 2, "be": 2, "or": 1, "not": 1] 6
 ```
 
-`-=`, `*=`, `/=` and `%=` don't exist (`ERROR 27` with a hint to write
-`x = x - e`).
+`x -= e` is short for `x = x - e`, and `t[k] -= e` for one element, with
+the same rules as `-`: it works for numbers and decs, but not for texts
+(`ERROR 28`). The whole right side is worked out first, so `x -= a - b`
+is `x = x - (a - b)`. A `num(8)` or `num(16)` wraps as with `-`.
+
+```
+cell num main() {
+    num lives = 3;
+    lives -= 1;
+    trail scores = [10, 20];
+    scores[1] -= 5;
+    dec fuel = 1.5;
+    fuel -= 0.25;
+    print("${lives} ${scores} ${fuel}");
+}
+```
+
+```output
+2 [10, 15] 1.25
+```
+
+`*=`, `/=` and `%=` don't exist (`ERROR 27` with a hint to write
+`x = x * e`).
 
 ### Scope
 
@@ -398,20 +426,20 @@ field = type NAME [ "=" NUMBER | "=" STRING ]
 
 ```
 shape Enemy {
-    num x
-    num y
-    num hp = 3
-    flag alive = 1
-    text name = "drone"
-    trail(num) path
+    num x;
+    num y;
+    num hp = 3;
+    flag alive = 1;
+    text name = "drone";
+    trail(num) path;
 }
 
 cell num main() {
-    Enemy e = Enemy(x: 80, y: 10)
-    e.hp += -1
-    push(e.path, e.x)
-    print(e)
-    print("${e.name} at ${e.x}, ${e.y}")
+    Enemy e = Enemy(x: 80, y: 10);
+    e.hp -= 1;
+    push(e.path, e.x);
+    print(e);
+    print("${e.name} at ${e.x}, ${e.y}");
 }
 ```
 
@@ -437,23 +465,23 @@ drone at 80, 10
 
 ```
 shape Node {
-    text name
-    trail(Node) kids
+    text name;
+    trail(Node) kids;
 }
 
 cell num size(Node n) {
-    num total = 1
+    num total = 1;
     repeat k in n.kids {
-        total += size(k)
+        total += size(k);
     }
-    return total
+    return total;
 }
 
 cell num main() {
-    Node root = Node(name: "root")
-    push(root.kids, Node(name: "a"))
-    push(root.kids[0].kids, Node(name: "b"))
-    print(size(root))
+    Node root = Node(name: "root");
+    push(root.kids, Node(name: "a"));
+    push(root.kids[0].kids, Node(name: "b"));
+    print(size(root));
 }
 ```
 
@@ -472,7 +500,7 @@ that type (`ERROR 28`, and `ERROR 4` for a number that doesn't fit).
 ### Fields
 
 `e.x` is field `x` of shape `e`. A field works wherever a variable of its
-type does: in expressions and `"${e.x}"`, with `=` and `+=`, in `scan(e.name)`,
+type does: in expressions and `"${e.x}"`, with `=`, `+=` and `-=`, in `scan(e.name)`,
 and, for a collection field, with `push(e.path, 5)`, `e.path[0]`,
 `len(e.path)` and `repeat p in e.path`. Fields go as deep as the shapes
 do: `game.player.pos.x`.
@@ -496,20 +524,20 @@ Shapes follow the same rules as collections:
 
 ```
 shape Point {
-    num x
-    num y
+    num x;
+    num y;
 }
 
 cell num move(Point p, num dx) {
-    p.x += dx
-    return p.x
+    p.x += dx;
+    return p.x;
 }
 
 cell num main() {
-    Point a = Point(x: 1, y: 2)
-    Point b = a
-    move(a, 10)
-    print("${a} ${b}")
+    Point a = Point(x: 1, y: 2);
+    Point b = a;
+    move(a, 10);
+    print("${a} ${b}");
 }
 ```
 
@@ -544,21 +572,21 @@ atlas's key (`ERROR 28`).
 
 ```
 shape Entry {
-    num prio
-    num node
+    num prio;
+    num node;
 }
 
 cell num main() {
-    trail(Entry) heap = [Entry(prio: 5, node: 1), Entry(prio: 2, node: 7)]
+    trail(Entry) heap = [Entry(prio: 5, node: 1), Entry(prio: 2, node: 7)];
     if heap[1].prio < heap[0].prio {
-        Entry first = heap[0]
-        heap[0] = heap[1]
-        heap[1] = first
+        Entry first = heap[0];
+        heap[0] = heap[1];
+        heap[1] = first;
     }
     repeat e in heap {
-        e.prio += 10
+        e.prio += 10;
     }
-    print(heap)
+    print(heap);
 }
 ```
 
@@ -592,20 +620,20 @@ uses its variables by name, and changes them with `=`, as its own:
 
 ```
 Orbit {
-    num score = 0
-    trail(text) log
+    num score = 0;
+    trail(text) log;
 }
 
 cell num add(num points) {
-    score = score + points
-    push(log, "+${points}")
-    return score
+    score = score + points;
+    push(log, "+${points}");
+    return score;
 }
 
 cell num main() {
-    add(5)
-    add(10)
-    print("${score} ${log}")
+    add(5);
+    add(10);
+    print("${score} ${log}");
 }
 ```
 
@@ -636,15 +664,15 @@ whole file, or in a cell, for the rest of its block:
 
 ```
 Orbit {
-    latch num HOUR = 60 * 60
-    latch num DAY = HOUR * 24
-    latch text TITLE = "Clock"
+    latch num HOUR = 60 * 60;
+    latch num DAY = HOUR * 24;
+    latch text TITLE = "Clock";
 }
 
 cell num main() {
-    latch num MINUTE = 60
-    num(16) small = HOUR / MINUTE
-    print("${TITLE}: ${DAY} seconds a day, ${small} minutes an hour")
+    latch num MINUTE = 60;
+    num(16) small = HOUR / MINUTE;
+    print("${TITLE}: ${DAY} seconds a day, ${small} minutes an hour");
 }
 ```
 
@@ -672,11 +700,11 @@ it) is `ERROR 31`. Copy it into a variable of your own to change it:
 `trail mine = game.log`.
 
 ```
-fetch math
+fetch math;
 
 cell num main() {
-    dec r = 2.0
-    print("${math.PI * r * r|.4}")
+    dec r = 2.0;
+    print("${math.PI * r * r|.4}");
 }
 ```
 
@@ -697,17 +725,17 @@ collection is safe while a called cell changes it.
 
 ```
 Orbit {
-    num score = 10
+    num score = 10;
 }
 
 cell num bonus() {
-    score = 100
-    return 1
+    score = 100;
+    return 1;
 }
 
 cell num main() {
-    score = score + bonus()
-    print(score)
+    score = score + bonus();
+    print(score);
 }
 ```
 
@@ -723,21 +751,21 @@ After `Args` comes a description, then one option per line:
 
 ```
 Args "greet: says hello to someone" {
-    flag loud     "-l, --loud"    "Shout the greeting"
-    text name     "-n, --name"    "Who to greet"      = "world"
-    num  times    "-t, --times"   "How many times"    = 1
-    trail(text) files             "files to greet"
+    flag loud     "-l, --loud"    "Shout the greeting";
+    text name     "-n, --name"    "Who to greet"      = "world";
+    num  times    "-t, --times"   "How many times"    = 1;
+    trail(text) files             "files to greet";
 }
 
 cell num main() {
     repeat i in 1->times {
         if loud {
-            print(upper("hello ${name}!"))
+            print(upper("hello ${name}!"));
         } else {
-            print("hello ${name}")
+            print("hello ${name}");
         }
     }
-    print(files)
+    print(files);
 }
 ```
 
@@ -820,16 +848,16 @@ scroll_decl = "scroll" NAME "=" "scroll" "(" expr ")"
 
 ```
 cell num main() {
-    scroll notes = scroll("notes.txt")
-    push(notes, "buy milk")
-    push(notes, "call Ada")
-    print(pull(notes))
+    scroll notes = scroll("notes.txt");
+    push(notes, "buy milk");
+    push(notes, "call Ada");
+    print(pull(notes));
     repeat line in notes {
-        print("- ${line}")
+        print("- ${line}");
     }
-    print(has(notes))
-    wipe(notes)
-    print(found("notes.txt"))
+    print(has(notes));
+    wipe(notes);
+    print(found("notes.txt"));
 }
 ```
 
@@ -995,9 +1023,9 @@ Texts also have [functions](builtins.md#text-functions) (`upper`, `find`,
 arithmetic, a call, another text.
 
 ```
-num a = 2
-num b = 3
-print("${a} + ${b} = ${a + b}")
+num a = 2;
+num b = 3;
+print("${a} + ${b} = ${a + b}");
 ```
 
 ```output
@@ -1067,11 +1095,11 @@ if = "if" expr block [ "else" ( if | block ) ]
 
 ```
 if n > 0 {
-    print("positive")
+    print("positive");
 } else if n < 0 {
-    print("negative")
+    print("negative");
 } else {
-    print("zero")
+    print("zero");
 }
 ```
 
@@ -1097,13 +1125,13 @@ when no arm matches, or nothing when there is no `else`.
 cell text grade(num score) {
     route score {
         90->100 {
-            return "A"
+            return "A";
         }
         80->89 {
-            return "B"
+            return "B";
         }
         else {
-            return "F"
+            return "F";
         }
     }
 }
@@ -1111,20 +1139,20 @@ cell text grade(num score) {
 cell text action(text command) {
     route command {
         "go", "run" {
-            return "moving"
+            return "moving";
         }
         "stop" {
-            return "halt"
+            return "halt";
         } else {
-            return "unknown: ${command}"
+            return "unknown: ${command}";
         }
     }
 }
 
 cell num main() {
-    print("${grade(95)} ${grade(85)} ${grade(10)}")
-    print(action("run"))
-    print(action("fly"))
+    print("${grade(95)} ${grade(85)} ${grade(10)}");
+    print(action("run"));
+    print(action("fly"));
 }
 ```
 
@@ -1256,13 +1284,13 @@ parameters (`ERROR 16`).
 ```
 cell num fib(num n) {
     if n < 2 {
-        return n
+        return n;
     }
-    return fib(n - 1) + fib(n - 2)
+    return fib(n - 1) + fib(n - 2);
 }
 
 cell num main() {
-    print(fib(20))
+    print(fib(20));
 }
 ```
 
@@ -1297,25 +1325,25 @@ cell_type = "cell" type "(" [ type { "," type } ] ")"
 ```
 
 ```
-fetch math
+fetch math;
 
 cell dec square(dec x) {
-    return x * x
+    return x * x;
 }
 
 ## The slope of any cell f that turns a dec into a dec.
 cell dec slope(cell dec(dec) f, dec x) {
-    dec h = 0.000001
-    return (f(x + h) - f(x - h)) / (2.0 * h)
+    dec h = 0.000001;
+    return (f(x + h) - f(x - h)) / (2.0 * h);
 }
 
 cell num main() {
-    print("${slope(square, 3.0)|.3}")
-    print("${slope(math.sin, 0.0)|.3}")
-    cell dec(dec) f = math.cos
-    print(f(0.0))
-    f = square
-    print(f(1.5))
+    print("${slope(square, 3.0)|.3}");
+    print("${slope(math.sin, 0.0)|.3}");
+    cell dec(dec) f = math.cos;
+    print(f(0.0));
+    f = square;
+    print(f(1.5));
 }
 ```
 
@@ -1388,11 +1416,11 @@ every program is linked with. It has no body, and is called like any
 cell:
 
 ```
-extern cell num abs(num n)
-extern cell num strlen(text s)
+extern cell num abs(num n);
+extern cell num strlen(text s);
 
 cell num main() {
-    print(abs(-5) + strlen("four"))
+    print(abs(-5) + strlen("four"));
 }
 ```
 
@@ -1429,8 +1457,8 @@ sharing](../concepts/overview.md#values-copies-and-sharing).
 - Shapes in C functions (`extern shape`), and making a shape without
   naming its fields.
 - Exponent number literals (`1e9`).
-- Shortcuts other than `+=` (like `x -= 1`), and printing without a
-  line break.
+- Shortcuts other than `+=` and `-=` (like `x *= 2`), and printing
+  without a line break.
 - Block comments.
 - Binary files, and changing a file in the middle (a scroll reads lines
   and adds them at the end).

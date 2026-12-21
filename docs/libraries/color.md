@@ -12,31 +12,31 @@ The type before each cell is what it gives. `fetch color` at the top of a
 file makes every cell available as `color.<cell>`.
 
 ```
-fetch color                                 ## then color.<name>
+fetch color;                                ## then color.<name>
 
 ## colors: each takes and gives a text
-color.black(t)  color.red(t)  color.green(t)  color.yellow(t)
-color.blue(t)  color.magenta(t)  color.cyan(t)  color.white(t)  color.gray(t)
+color.black(t); color.red(t); color.green(t); color.yellow(t);
+color.blue(t); color.magenta(t); color.cyan(t); color.white(t); color.gray(t);
 
 ## styles
-color.bold(t)  color.dim(t)  color.italic(t)  color.underline(t)  color.invert(t)
+color.bold(t); color.dim(t); color.italic(t); color.underline(t); color.invert(t);
 
 ## 256 colors
-text   color.fg(num n, text t)              ## n from 0 to 255
-text   color.bg(num n, text t)              ## a background
-num    color.rgb(num red, num green, num blue)  ## each 0 to 5
-text   color.paint(text codes, text t)      ## any codes: "1;31"
+text   color.fg(num n, text t);             ## n from 0 to 255
+text   color.bg(num n, text t);             ## a background
+num    color.rgb(num red, num green, num blue); ## each 0 to 5
+text   color.paint(text codes, text t);     ## any codes: "1;31"
 ```
 
 ## Reference
 
 ```
-fetch color
+fetch color;
 
 cell num main() {
-    print(color.red("Wrong password!"))
-    print("DATABASE-CONNECTION [${color.green("OK")}]")
-    print(color.bold(color.cyan("***Welcome to the computer store***")))
+    print(color.red("Wrong password!"));
+    print("DATABASE-CONNECTION [${color.green("OK")}]");
+    print(color.bold(color.cyan("***Welcome to the computer store***")));
 }
 ```
 

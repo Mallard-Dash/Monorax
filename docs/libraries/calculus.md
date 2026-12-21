@@ -14,32 +14,32 @@ The type before each cell is what it gives. `fetch calculus` at the top of a
 file makes every cell available as `calculus.<cell>`.
 
 ```
-fetch calculus                              ## then calculus.<name>
+fetch calculus;                             ## then calculus.<name>
 
 ## f is a cell dec(dec): cell dec f(dec x) { ... }, or math.sin ...
 ## integrals
-dec    calculus.integral(f, dec a, dec b)   ## to about 10 decimals
-dec    calculus.integral_inf(f, dec a)      ## from a to infinity
-dec    calculus.trapezoid(f, a, b, num n)   calculus.midpoint(f, a, b, num n)
-dec    calculus.average(f, dec a, dec b)    ## the mean value
-dec    calculus.arc_length(f, dec a, dec b)
-dec    calculus.volume(f, dec a, dec b)     ## turned around the x axis
-dec    calculus.centroid(f, dec a, dec b)
+dec    calculus.integral(f, dec a, dec b);  ## to about 10 decimals
+dec    calculus.integral_inf(f, dec a);     ## from a to infinity
+dec    calculus.trapezoid(f, a, b, num n);  calculus.midpoint(f, a, b, num n);
+dec    calculus.average(f, dec a, dec b);   ## the mean value
+dec    calculus.arc_length(f, dec a, dec b);
+dec    calculus.volume(f, dec a, dec b);    ## turned around the x axis
+dec    calculus.centroid(f, dec a, dec b);
 
 ## limits and sums
-dec    calculus.limit(f, dec x)             ## limit(sin(x)/x, 0) is 1
-dec    calculus.left(f, dec x)    calculus.right(f, dec x)
-dec    calculus.at_infinity(f)
-dec    calculus.sum(f, num from, num to)    calculus.product(f, num from, num to)
+dec    calculus.limit(f, dec x);            ## limit(sin(x)/x, 0) is 1
+dec    calculus.left(f, dec x);   calculus.right(f, dec x);
+dec    calculus.at_infinity(f);
+dec    calculus.sum(f, num from, num to);   calculus.product(f, num from, num to);
 
 ## extremes
-math.Point  calculus.minimum(f, dec a, dec b)
-math.Point  calculus.maximum(f, dec a, dec b)
+math.Point  calculus.minimum(f, dec a, dec b);
+math.Point  calculus.maximum(f, dec a, dec b);
 
 ## differential equations y' = f(x, y): f is a cell dec(dec, dec)
-dec    calculus.ode(f, dec x0, dec y0, dec x1, num steps)    ## y(x1), RK4
-dec    calculus.euler(f, dec x0, dec y0, dec x1, num steps)
-trail(math.Point)  calculus.ode_path(f, x0, y0, x1, steps)  ## the curve
+dec    calculus.ode(f, dec x0, dec y0, dec x1, num steps);   ## y(x1), RK4
+dec    calculus.euler(f, dec x0, dec y0, dec x1, num steps);
+trail(math.Point)  calculus.ode_path(f, x0, y0, x1, steps); ## the curve
 ```
 
 ## Reference
@@ -50,23 +50,23 @@ A function is a cell that takes a `dec` and gives a `dec`
 `cell dec(dec, dec)`.
 
 ```
-fetch calculus
-fetch math
+fetch calculus;
+fetch math;
 
 cell dec bell(dec x) {
-    return math.exp(-x * x)
+    return math.exp(-x * x);
 }
 
 cell dec grow(dec x, dec y) {
-    return y
+    return y;
 }
 
 cell num main() {
-    print("${calculus.integral(math.sin, 0.0, math.PI)|.6}")
-    print("${calculus.integral_inf(bell, 0.0) * 2.0|.6}")
-    math.Point low = calculus.minimum(math.cos, 0.0, 6.0)
-    print("${low.x|.6}")
-    print("${calculus.ode(grow, 0.0, 1.0, 1.0, 100)|.6}")
+    print("${calculus.integral(math.sin, 0.0, math.PI)|.6}");
+    print("${calculus.integral_inf(bell, 0.0) * 2.0|.6}");
+    math.Point low = calculus.minimum(math.cos, 0.0, 6.0);
+    print("${low.x|.6}");
+    print("${calculus.ode(grow, 0.0, 1.0, 1.0, 100)|.6}");
 }
 ```
 

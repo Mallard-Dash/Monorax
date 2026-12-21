@@ -16,7 +16,7 @@ behind it.
 
 ```
 cell num main() {
-    print("Hello, world!")
+    print("Hello, world!");
 }
 ```
 
@@ -35,11 +35,11 @@ no parameters and returns a `num`. A cell that ends without `return` returns
 
 ```
 cell num main() {
-    num a = 17
-    num b = 5
-    print("${a} / ${b} = ${a / b}")
-    print("${a} % ${b} = ${a % b}")
-    print("2 ** 10 = ${2 ** 10}")
+    num a = 17;
+    num b = 5;
+    print("${a} / ${b} = ${a / b}");
+    print("${a} % ${b} = ${a % b}");
+    print("2 ** 10 = ${2 ** 10}");
 }
 ```
 
@@ -53,34 +53,35 @@ cell num main() {
   [Numbers](../reference/language.md#whole-numbers) for smaller and bigger ones,
   and for decimals.
 - `/` rounds toward zero and `%` is the remainder. `**` is the power.
-  `x += 5` is short for `x = x + 5`.
+  `x += 5` is short for `x = x + 5`, and `x -= 5` for `x = x - 5`.
   The full list, with precedence, is in [Operators](../reference/language.md#operator-precedence).
 - `${...}` puts the value of any expression into text; see
   [Values in text](../reference/language.md#values-in-text).
-- No semicolons are needed: a line break ends a statement (a `;` also
-  does, as in C, for several statements on one line). See
+- A statement ends with `;`, as in C. The `;` is optional: a line break
+  ends a statement too, so you may leave it out. A block's `}` needs no
+  `;`. See
   [Statements and line breaks](../reference/language.md#line-breaks-end-statements).
 
 ## Big numbers and decimals: num(64) and dec
 
 ```
 cell num main() {
-    num(64) stars = 100000000000
-    print("${stars * 4} stars")
+    num(64) stars = 100000000000;
+    print("${stars * 4} stars");
 
-    dec price = 2.50
-    num count = 3
-    dec total = price * count
-    print("total: ${total}")
-    print("rounded: ${10 / 3.0|.2}")
-    print("whole: ${num(total)}")
+    dec price = 2.50;
+    num count = 3;
+    dec total = price * count;
+    print("total: ${total}");
+    print("rounded: ${10 / 3.0|.2}");
+    print("whole: ${num(total)}");
 
-    num(8) small = 127
-    small = small + 1
-    print("small: ${small}")
+    num(8) small = 127;
+    small = small + 1;
+    print("small: ${small}");
 
-    num empty
-    print("empty: ${empty}")
+    num empty;
+    print("empty: ${empty}");
 }
 ```
 
@@ -110,7 +111,7 @@ The value `main` returns becomes the program's exit code.
 
 ```
 cell num main() {
-    return 300
+    return 300;
 }
 ```
 
@@ -129,17 +130,17 @@ The shell only keeps the lowest 8 bits, so `300` shows up as `44`.
 ```
 cell num sign(num n) {
     if n > 0 {
-        return 1
+        return 1;
     } else if n < 0 {
-        return -1
+        return -1;
     }
-    return 0
+    return 0;
 }
 
 cell num main() {
-    print(sign(-7))
-    print(sign(0))
-    print(sign(12))
+    print(sign(-7));
+    print(sign(0));
+    print(sign(12));
 }
 ```
 
@@ -164,27 +165,27 @@ runs, then the program goes on after the route.
 cell text day_kind(num day) {
     route day {
         1->5 {
-            return "work"
+            return "work";
         }
         6, 7 {
-            return "weekend"
+            return "weekend";
         }
         else {
-            return "no such day"
+            return "no such day";
         }
     }
 }
 
 cell num main() {
-    print(day_kind(3))
-    print(day_kind(7))
-    print(day_kind(9))
+    print(day_kind(3));
+    print(day_kind(7));
+    print(day_kind(9));
     route "stop" {
         "go" {
-            print("moving")
+            print("moving");
         }
         "stop" {
-            print("halt")
+            print("halt");
         }
     }
 }
@@ -205,18 +206,18 @@ latches), and each may be in one arm only (see
 
 ```
 cell flag is_leap(num year) {
-    return year % 4 == 0 && year % 100 != 0 || year % 400 == 0
+    return year % 4 == 0 && year % 100 != 0 || year % 400 == 0;
 }
 
 cell num main() {
-    flag found
+    flag found;
     repeat year in 1897->1905 {
         if !found && is_leap(year) {
-            print("first leap year: ${year}")
-            found = 1
+            print("first leap year: ${year}");
+            found = 1;
         }
     }
-    print(found)
+    print(found);
 }
 ```
 
@@ -236,13 +237,13 @@ See [Numbers](../reference/language.md#whole-numbers).
 
 ```
 cell num main() {
-    num total = 0
-    num i = 1
+    num total = 0;
+    num i = 1;
     chase i <= 10 {
-        total = total + i
-        i = i + 1
+        total = total + i;
+        i = i + 1;
     }
-    return total
+    return total;
 }
 ```
 
@@ -259,7 +260,7 @@ cell num main() {
 ```
 cell num main() {
     repeat i in 1->5 {
-        print("${i|2} squared is ${i * i|3}")
+        print("${i|2} squared is ${i * i|3}");
     }
 }
 ```
@@ -277,7 +278,7 @@ Count down by putting the bigger number first, and set a step with `by`:
 ```
 cell num main() {
     repeat i in 10->0 by 5 {
-        print(i)
+        print(i);
     }
 }
 ```
@@ -300,24 +301,24 @@ prints the prime numbers below 50.
 ```
 cell num is_prime(num n) {
     if n < 2 {
-        return 0
+        return 0;
     }
-    num d = 2
+    num d = 2;
     chase d * d <= n {
         if n % d == 0 {
-            return 0
+            return 0;
         }
-        d = d + 1
+        d = d + 1;
     }
-    return 1
+    return 1;
 }
 
 cell num main() {
     repeat n in 1->50 {
         if !is_prime(n) {
-            skip
+            skip;
         }
-        print(n)
+        print(n);
     }
 }
 ```
@@ -336,14 +337,14 @@ And `stop`, to find the first square bigger than 200:
 
 ```
 cell num main() {
-    num n = 1
+    num n = 1;
     chase 1 {
         if n * n > 200 {
-            stop
+            stop;
         }
-        n = n + 1
+        n = n + 1;
     }
-    print("${n} * ${n} = ${n * n}")
+    print("${n} * ${n} = ${n * n}");
 }
 ```
 
@@ -362,16 +363,16 @@ A cell can call any cell in the file, including itself:
 ## Prints the first 20 Fibonacci numbers, using a recursive cell.
 cell num fib(num n) {
     if n < 2 {
-        return n
+        return n;
     }
-    return fib(n - 1) + fib(n - 2)
+    return fib(n - 1) + fib(n - 2);
 }
 
 cell num main() {
-    num i = 0
+    num i = 0;
     chase i < 20 {
-        print(fib(i))
-        i = i + 1
+        print(fib(i));
+        i = i + 1;
     }
 }
 ```
@@ -399,21 +400,21 @@ any cell:
 
 ```
 cell dec square(dec x) {
-    return x * x
+    return x * x;
 }
 
 cell dec half(dec x) {
-    return x / 2.0
+    return x / 2.0;
 }
 
 cell num show(cell dec(dec) f) {
-    print("${f(1.0)} ${f(2.0)} ${f(3.0)}")
-    return 0
+    print("${f(1.0)} ${f(2.0)} ${f(3.0)}");
+    return 0;
 }
 
 cell num main() {
-    show(square)
-    show(half)
+    show(square);
+    show(half);
 }
 ```
 
@@ -433,12 +434,12 @@ Options after `|` inside `${...}` change how a number is shown.
 
 ```
 cell num main() {
-    num n = 42
-    print("decimal ${n}")
-    print("hex     ${n|x}")
-    print("binary  ${n|b|08}")
-    print("padded  [${n|5}]")
-    print("zeros   [${n|05}]")
+    num n = 42;
+    print("decimal ${n}");
+    print("hex     ${n|x}");
+    print("binary  ${n|b|08}");
+    print("padded  [${n|5}]");
+    print("zeros   [${n|05}]");
 }
 ```
 
@@ -457,15 +458,15 @@ Options can be combined in any order. All of them are listed in
 
 ```
 cell num main() {
-    num a = 12
-    num b = 10
-    print("${a|04|b} and ${b|04|b}")
-    print("&  ${a & b|04|b}")
-    print("|  ${(a | b)|04|b}")
-    print("^  ${a ^ b|04|b}")
-    print("<< ${a << 2}, >> ${a >> 2}, ~ ${~a}")
+    num a = 12;
+    num b = 10;
+    print("${a|04|b} and ${b|04|b}");
+    print("&  ${a & b|04|b}");
+    print("|  ${(a | b)|04|b}");
+    print("^  ${a ^ b|04|b}");
+    print("<< ${a << 2}, >> ${a >> 2}, ~ ${~a}");
     if a & 1 == 0 {
-        print("a is even")
+        print("a is even");
     }
 }
 ```
@@ -490,13 +491,13 @@ A `trail` grows and shrinks, like a Python list.
 
 ```
 cell num main() {
-    trail t = [3, 1, 4]
-    push(t, 1)
-    push(t, 5)
-    print(t)
-    print(rev[t])
-    print("length ${len(t)}, last ${pull(t)}")
-    print(t)
+    trail t = [3, 1, 4];
+    push(t, 1);
+    push(t, 5);
+    print(t);
+    print(rev[t]);
+    print("length ${len(t)}, last ${pull(t)}");
+    print(t);
 }
 ```
 
@@ -518,15 +519,15 @@ An `atlas` maps keys to values, like a Python dict. A missing key reads as
 
 ```
 cell num main() {
-    trail rolls = [3, 1, 3, 6, 1, 3]
-    atlas counts = []
+    trail rolls = [3, 1, 3, 6, 1, 3];
+    atlas counts = [];
     repeat r in rolls {
-        counts[r] = counts[r] + 1
+        counts[r] = counts[r] + 1;
     }
     repeat k in counts {
-        print("${k}: ${counts[k]}")
+        print("${k}: ${counts[k]}");
     }
-    print(has(counts, 2))
+    print(has(counts, 2));
 }
 ```
 
@@ -549,15 +550,15 @@ caller's collection.
 ```
 cell num add_squares(trail t, num n) {
     repeat i in 1->n {
-        push(t, i * i)
+        push(t, i * i);
     }
-    return len(t)
+    return len(t);
 }
 
 cell num main() {
-    trail sq = []
-    add_squares(sq, 4)
-    print(sq)
+    trail sq = [];
+    add_squares(sq, 4);
+    print(sq);
 }
 ```
 
@@ -569,16 +570,16 @@ A cell can also make a collection and return it. The caller gets it to keep:
 
 ```
 cell trail evens(num n) {
-    trail out = []
+    trail out = [];
     repeat i in 0->n by 2 {
-        push(out, i)
+        push(out, i);
     }
-    return out
+    return out;
 }
 
 cell num main() {
-    trail e = evens(10)
-    print(e)
+    trail e = evens(10);
+    print(e);
 }
 ```
 
@@ -594,16 +595,16 @@ see [Memory](../reference/language.md#memory) and
 
 ```
 cell num main() {
-    trail parts = split("Celeron|Ryzen|Xeon", "|")
-    push(parts, "Pentium")
-    print(parts)
+    trail parts = split("Celeron|Ryzen|Xeon", "|");
+    push(parts, "Pentium");
+    print(parts);
     repeat p in parts {
-        print("${p} has ${len(p)} letters")
+        print("${p} has ${len(p)} letters");
     }
-    atlas(text: num) price = ["Celeron": 800, "Ryzen": 2500]
-    price["Xeon"] = 6000
-    print("A Ryzen costs ${price["Ryzen"]} Cr")
-    print(join(parts, ", "))
+    atlas(text: num) price = ["Celeron": 800, "Ryzen": 2500];
+    price["Xeon"] = 6000;
+    print("A Ryzen costs ${price["Ryzen"]} Cr");
+    print(join(parts, ", "));
 }
 ```
 
@@ -629,28 +630,28 @@ cells, one field per line, with a start value if it needs one:
 
 ```
 shape Enemy {
-    num x
-    num y
-    num hp = 3
-    text name = "drone"
+    num x;
+    num y;
+    num hp = 3;
+    text name = "drone";
 }
 
 cell num hit(Enemy e, num damage) {
-    e.hp += -damage
-    return e.hp
+    e.hp -= damage;
+    return e.hp;
 }
 
 cell num main() {
-    Enemy boss = Enemy(x: 70, y: 4, name: "boss")
-    hit(boss, 1)
-    print("${boss.name} has ${boss.hp} hp")
+    Enemy boss = Enemy(x: 70, y: 4, name: "boss");
+    hit(boss, 1);
+    print("${boss.name} has ${boss.hp} hp");
 
-    trail(Enemy) wave = [Enemy(x: 10, y: 1), Enemy(x: 20, y: 2)]
+    trail(Enemy) wave = [Enemy(x: 10, y: 1), Enemy(x: 20, y: 2)];
     repeat e in wave {
-        e.x += -5
+        e.x -= 5;
     }
-    wave[1].hp = 9
-    print(wave)
+    wave[1].hp = 9;
+    print(wave);
 }
 ```
 
@@ -669,19 +670,19 @@ themselves. See [Shapes](../reference/language.md#shapes).
 
 ```
 cell num main() {
-    trail options = ["Status", "Reboot", "Exit"]
-    num running = 1
+    trail options = ["Status", "Reboot", "Exit"];
+    num running = 1;
     chase running {
         route menu(options) {
             0 {
-                print("All good")
+                print("All good");
             }
             1 {
-                print("Rebooting...")
+                print("Rebooting...");
             }
             else {
-                print("Bye!")
-                running = 0
+                print("Bye!");
+                running = 0;
             }
         }
     }
@@ -726,13 +727,13 @@ compare character by character.
 
 ```
 cell num main() {
-    text name = "Monorax"
-    text line = "=" * len(name)
-    print(name)
-    print(line)
-    print("${name[:4]} + ${name[4:]}")
-    print(rev[name])
-    print(has(name, "rax"))
+    text name = "Monorax";
+    text line = "=" * len(name);
+    print(name);
+    print(line);
+    print("${name[:4]} + ${name[4:]}");
+    print(rev[name]);
+    print(has(name, "rax"));
 }
 ```
 
@@ -750,17 +751,17 @@ changes: to change one, give the variable a new text, like
 
 ```
 cell num count_letter(text t, text letter) {
-    num n = 0
+    num n = 0;
     repeat c in t {
         if c == letter {
-            n = n + 1
+            n = n + 1;
         }
     }
-    return n
+    return n;
 }
 
 cell num main() {
-    print(count_letter("banana", "a"))
+    print(count_letter("banana", "a"));
 }
 ```
 
@@ -778,29 +779,29 @@ Python's string methods are functions in Monorax: `upper(t)`, `strip(t)`,
 
 ```
 cell text title_case(text t) {
-    text out = ""
-    text before = " "
+    text out = "";
+    text before = " ";
     repeat c in t {
         if before == " " {
-            out = out + upper(c)
+            out = out + upper(c);
         } else {
-            out = out + c
+            out = out + c;
         }
-        before = c
+        before = c;
     }
-    return out
+    return out;
 }
 
 cell num main() {
-    print(title_case("the monorax manual"))
-    text answer = "  Yes "
+    print(title_case("the monorax manual"));
+    text answer = "  Yes ";
     if lower(strip(answer)) == "yes" {
-        print("You said yes")
+        print("You said yes");
     }
-    text date = "2026-12-05"
-    num year = num(date[:4])
-    print("Next year is ${year + 1}")
-    print("${replace(date, "-", "/")} has ${count(date, "-")} dashes")
+    text date = "2026-12-05";
+    num year = num(date[:4]);
+    print("Next year is ${year + 1}");
+    print("${replace(date, "-", "/")} has ${count(date, "-")} dashes");
 }
 ```
 
@@ -824,13 +825,13 @@ With a prompt, the question and the answer share a line:
 
 ```
 cell num main() {
-    text name
-    scan("Name: ", name)
-    num age
+    text name;
+    scan("Name: ", name);
+    num age;
     chase !scan("Age: ", age) {
-        print("Please type a whole number.")
+        print("Please type a whole number.");
     }
-    print("Hello ${name}, next year you'll be ${age + 1}.")
+    print("Hello ${name}, next year you'll be ${age + 1}.");
 }
 ```
 
@@ -851,14 +852,14 @@ empty: `""` and `0`, so they need no value.) At the end of the input it gives
 
 ```
 cell num main() {
-    num n
-    num total
-    num count
+    num n;
+    num total;
+    num count;
     chase scan(n) {
-        total = total + n
-        count = count + 1
+        total = total + n;
+        count = count + 1;
     }
-    print("${count} numbers, total ${total}")
+    print("${count} numbers, total ${total}");
 }
 ```
 
@@ -886,11 +887,11 @@ trail:
 
 ```
 cell num main() {
-    scroll diary = scroll("diary.txt")
-    push(diary, "Monday: started Monorax")
-    push(diary, "Tuesday: wrote a file")
+    scroll diary = scroll("diary.txt");
+    push(diary, "Monday: started Monorax");
+    push(diary, "Tuesday: wrote a file");
     repeat line in diary {
-        print(line)
+        print(line);
     }
 }
 ```
@@ -914,15 +915,15 @@ with an error or Ctrl-C, so no line is lost on the way. See
 `import`. The standard library comes with Monorax; `math` is in it:
 
 ```
-fetch math
+fetch math;
 
 cell num main() {
     repeat n in 1->30 {
         if math.is_prime(n) {
-            print("${n|2} is prime")
+            print("${n|2} is prime");
         }
     }
-    print("gcd(84, 36) = ${math.gcd(84, 36)}")
+    print("gcd(84, 36) = ${math.gcd(84, 36)}");
 }
 ```
 
@@ -951,25 +952,25 @@ A file keeps its global variables in an `Orbit` block, and a `latch`
 is a value that can never change:
 
 ```
-fetch math
+fetch math;
 
 Orbit {
-    num games = 0
-    trail(text) winners
-    latch num POINTS = 3
+    num games = 0;
+    trail(text) winners;
+    latch num POINTS = 3;
 }
 
 cell num record(text winner) {
-    games = games + 1
-    push(winners, winner)
-    return games * POINTS
+    games = games + 1;
+    push(winners, winner);
+    return games * POINTS;
 }
 
 cell num main() {
-    record("Ada")
-    record("Linus")
-    print("${games} games, ${winners}, ${games * POINTS} points")
-    print("pi is about ${math.PI|.2}")
+    record("Ada");
+    record("Linus");
+    print("${games} games, ${winners}, ${games * POINTS} points");
+    print("pi is about ${math.PI|.2}");
 }
 ```
 
@@ -996,19 +997,19 @@ cheat sheet made from the block:
 
 ```
 Args "count: counts to a number" {
-    num  upto    "-u, --upto"   "Where to stop"     = 3
-    flag quiet   "-q, --quiet"  "Only print the total"
+    num  upto    "-u, --upto"   "Where to stop"     = 3;
+    flag quiet   "-q, --quiet"  "Only print the total";
 }
 
 cell num main() {
-    num total = 0
+    num total = 0;
     repeat i in 1->upto {
-        total += i
+        total += i;
         if !quiet {
-            print(i)
+            print(i);
         }
     }
-    print("total ${total}")
+    print("total ${total}");
 }
 ```
 
@@ -1033,7 +1034,7 @@ other languages get a hint:
 cell num main() {
     repeat i in 1->10 {
         if i == 3 {
-            break
+            break;
         }
     }
 }
@@ -1048,8 +1049,8 @@ code `1`, after everything printed so far:
 
 ```
 cell num main() {
-    trail t = [1, 2, 3]
-    print(t[5])
+    trail t = [1, 2, 3];
+    print(t[5]);
 }
 ```
 

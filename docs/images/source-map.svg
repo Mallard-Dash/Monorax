@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 920" width="1250" height="920" role="img" aria-label="Source map of Monorax: the compiler's files grouped by stage, the runtime's files, and the tools around them.">
+<title>Source map of Monorax: the compiler's files grouped by stage, the runtime's files, and the tools around them.</title>
+<defs></defs>
+<rect x="0" y="0" width="1250" height="920" rx="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="32" y="44" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#1f2937" text-anchor="start">4 · Source map: which file does what</text>
+<text x="32" y="70" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start">Every file starts with a comment saying what it holds. Colors match the stages in diagram 2.</text>
+<rect x="26" y="100" width="882" height="640" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="42" y="126" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start">src/compiler/</text>
+<text x="892" y="126" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="end">→ build/parser</text>
+<text x="44" y="162" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#92400e" text-anchor="start">Lexer  (stage 1)</text>
+<rect x="44" y="174" width="270" height="40" rx="7" fill="#ffffff" stroke="#d97706" stroke-width="1.3"/>
+<rect x="44" y="174" width="6" height="40" rx="3" fill="#d97706" stroke="#d97706" stroke-width="0"/>
+<text x="58" y="191" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#92400e" text-anchor="start">token.h</text>
+<text x="58" y="207" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">Token, lex(), read_file()</text>
+<rect x="44" y="220" width="270" height="40" rx="7" fill="#ffffff" stroke="#d97706" stroke-width="1.3"/>
+<rect x="44" y="220" width="6" height="40" rx="3" fill="#d97706" stroke="#d97706" stroke-width="0"/>
+<text x="58" y="237" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#92400e" text-anchor="start">lexer.c</text>
+<text x="58" y="253" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">keywords, symbols, line ends</text>
+<text x="44" y="296" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#115e59" text-anchor="start">Shared by every stage</text>
+<rect x="44" y="308" width="270" height="40" rx="7" fill="#ffffff" stroke="#0d9488" stroke-width="1.3"/>
+<rect x="44" y="308" width="6" height="40" rx="3" fill="#0d9488" stroke="#0d9488" stroke-width="0"/>
+<text x="58" y="325" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#115e59" text-anchor="start">monorax.h</text>
+<text x="58" y="341" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">all types, tables, prototypes</text>
+<rect x="44" y="354" width="270" height="40" rx="7" fill="#ffffff" stroke="#0d9488" stroke-width="1.3"/>
+<rect x="44" y="354" width="6" height="40" rx="3" fill="#0d9488" stroke="#0d9488" stroke-width="0"/>
+<text x="58" y="371" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#115e59" text-anchor="start">tables.c</text>
+<text x="58" y="387" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">tables, peek/advance, fail()</text>
+<rect x="44" y="400" width="270" height="40" rx="7" fill="#ffffff" stroke="#0d9488" stroke-width="1.3"/>
+<rect x="44" y="400" width="6" height="40" rx="3" fill="#0d9488" stroke="#0d9488" stroke-width="0"/>
+<text x="58" y="417" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#115e59" text-anchor="start">types.c</text>
+<text x="58" y="433" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">types, type checks, variables</text>
+<text x="44" y="476" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f172a" text-anchor="start">Debugging</text>
+<rect x="44" y="488" width="270" height="40" rx="7" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+<rect x="44" y="488" width="6" height="40" rx="3" fill="#475569" stroke="#475569" stroke-width="0"/>
+<text x="58" y="505" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">tree.c</text>
+<text x="58" y="521" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">prints the tree: build/parser f.mx</text>
+<rect x="44" y="550" width="270" height="166" rx="10" fill="#fff7ed" stroke="#fdba74" stroke-width="1.3"/>
+<text x="58" y="576" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#7c2d12" text-anchor="start">Start reading here</text>
+<text x="58" y="602" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="start">1  lexer.c</text>
+<text x="58" y="622" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="start">2  monorax.h</text>
+<text x="58" y="642" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="start">3  program.c</text>
+<text x="58" y="662" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="start">4  parse_stmt.c, parse_expr.c</text>
+<text x="58" y="682" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="start">5  gen_program.c, gen_stmt.c</text>
+<text x="58" y="702" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="start">6  runtime.h</text>
+<text x="332" y="162" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1e3a8a" text-anchor="start">Parser + type checker  (stage 2)</text>
+<rect x="332" y="174" width="270" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+<rect x="332" y="174" width="6" height="40" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="346" y="191" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">program.c</text>
+<text x="346" y="207" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">main(), fetch, the two passes</text>
+<rect x="332" y="220" width="270" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+<rect x="332" y="220" width="6" height="40" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="346" y="237" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">parse_stmt.c</text>
+<text x="346" y="253" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">statements, if, repeat, decl.</text>
+<rect x="332" y="266" width="270" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+<rect x="332" y="266" width="6" height="40" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="346" y="283" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">parse_expr.c</text>
+<text x="346" y="299" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">operators, precedence, fold</text>
+<rect x="332" y="312" width="270" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+<rect x="332" y="312" width="6" height="40" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="346" y="329" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">parse_call.c</text>
+<text x="346" y="345" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">calls, built-ins, scan, [...]</text>
+<rect x="332" y="358" width="270" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+<rect x="332" y="358" width="6" height="40" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="346" y="375" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">parse_text.c</text>
+<text x="346" y="391" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">"..." and ${...} options</text>
+<rect x="332" y="404" width="270" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+<rect x="332" y="404" width="6" height="40" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="346" y="421" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">parse_orbit.c</text>
+<text x="346" y="437" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">Orbit and Args blocks</text>
+<rect x="332" y="450" width="270" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+<rect x="332" y="450" width="6" height="40" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="346" y="467" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">parse_route.c</text>
+<text x="346" y="483" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">route: arms, overlap checks</text>
+<rect x="332" y="496" width="270" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+<rect x="332" y="496" width="6" height="40" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="346" y="513" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">parse_shape.c</text>
+<text x="346" y="529" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">shapes, P(x: 1), fields</text>
+<rect x="332" y="542" width="270" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+<rect x="332" y="542" width="6" height="40" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="346" y="559" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">parse_scroll.c</text>
+<text x="346" y="575" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">scrolls (files), warnings</text>
+<rect x="332" y="588" width="270" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
+<rect x="332" y="588" width="6" height="40" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
+<text x="346" y="605" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">parse_cellvalue.c</text>
+<text x="346" y="621" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">cells as values</text>
+<text x="620" y="162" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#4c1d95" text-anchor="start">Code generator  (stage 3)</text>
+<rect x="620" y="174" width="270" height="40" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
+<rect x="620" y="174" width="6" height="40" rx="3" fill="#7c3aed" stroke="#7c3aed" stroke-width="0"/>
+<text x="634" y="191" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="start">gen_program.c</text>
+<text x="634" y="207" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">the whole .s file, data</text>
+<rect x="620" y="220" width="270" height="40" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
+<rect x="620" y="220" width="6" height="40" rx="3" fill="#7c3aed" stroke="#7c3aed" stroke-width="0"/>
+<text x="634" y="237" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="start">gen_stmt.c</text>
+<text x="634" y="253" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">statements, cell start/end</text>
+<rect x="620" y="266" width="270" height="40" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
+<rect x="620" y="266" width="6" height="40" rx="3" fill="#7c3aed" stroke="#7c3aed" stroke-width="0"/>
+<text x="634" y="283" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="start">gen_expr.c</text>
+<text x="634" y="299" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">expressions, texts</text>
+<rect x="620" y="312" width="270" height="40" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
+<rect x="620" y="312" width="6" height="40" rx="3" fill="#7c3aed" stroke="#7c3aed" stroke-width="0"/>
+<text x="634" y="329" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="start">gen_math.c</text>
+<text x="634" y="345" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">conditions, /, bits, dec</text>
+<rect x="620" y="358" width="270" height="40" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
+<rect x="620" y="358" width="6" height="40" rx="3" fill="#7c3aed" stroke="#7c3aed" stroke-width="0"/>
+<text x="634" y="375" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="start">gen_util.c</text>
+<text x="634" y="391" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">slots, registers, conversions</text>
+<rect x="620" y="404" width="270" height="40" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
+<rect x="620" y="404" width="6" height="40" rx="3" fill="#7c3aed" stroke="#7c3aed" stroke-width="0"/>
+<text x="634" y="421" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="start">gen_call.c</text>
+<text x="634" y="437" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">calls, C calls, built-ins</text>
+<rect x="620" y="450" width="270" height="40" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
+<rect x="620" y="450" width="6" height="40" rx="3" fill="#7c3aed" stroke="#7c3aed" stroke-width="0"/>
+<text x="634" y="467" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="start">gen_loops.c</text>
+<text x="634" y="483" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">repeat loops</text>
+<rect x="620" y="496" width="270" height="40" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
+<rect x="620" y="496" width="6" height="40" rx="3" fill="#7c3aed" stroke="#7c3aed" stroke-width="0"/>
+<text x="634" y="513" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="start">gen_route.c</text>
+<text x="634" y="529" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">jump tables, compare chains</text>
+<rect x="620" y="542" width="270" height="40" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
+<rect x="620" y="542" width="6" height="40" rx="3" fill="#7c3aed" stroke="#7c3aed" stroke-width="0"/>
+<text x="634" y="559" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="start">gen_shape.c</text>
+<text x="634" y="575" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">shape fields and data</text>
+<rect x="620" y="588" width="270" height="40" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
+<rect x="620" y="588" width="6" height="40" rx="3" fill="#7c3aed" stroke="#7c3aed" stroke-width="0"/>
+<text x="634" y="605" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#4c1d95" text-anchor="start">expr_info.c</text>
+<text x="634" y="621" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">what an expression uses</text>
+<rect x="928" y="100" width="296" height="640" rx="14" fill="#dcfce7" stroke="#16a34a" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="944" y="126" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#14532d" text-anchor="start">src/runtime/</text>
+<text x="1208" y="126" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="end">→ build/runtime.o</text>
+<rect x="946" y="152" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="152" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="169" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">runtime.h</text>
+<text x="960" y="185" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">MxColl, every mx_* function</text>
+<rect x="946" y="196.5" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="196.5" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="213.5" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">errors.c</text>
+<text x="960" y="229.5" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">runtime errors, crash handler</text>
+<rect x="946" y="241" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="241" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="258" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">collections.c</text>
+<text x="960" y="274" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">array, trail, atlas, hashing</text>
+<rect x="946" y="285.5" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="285.5" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="302.5" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">colltext.c</text>
+<text x="960" y="318.5" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">text collections, split, join</text>
+<rect x="946" y="330" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="330" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="347" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">text.c</text>
+<text x="960" y="363" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">texts, ${...}, slices</text>
+<rect x="946" y="374.5" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="374.5" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="391.5" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">textfn.c</text>
+<text x="960" y="407.5" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">upper, find, replace, num(t)</text>
+<rect x="946" y="419" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="419" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="436" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">io.c</text>
+<text x="960" y="452" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">print, scan, showing decs</text>
+<rect x="946" y="463.5" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="463.5" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="480.5" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">shape.c</text>
+<text x="960" y="496.5" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">shapes: copy, compare, print</text>
+<rect x="946" y="508" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="508" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="525" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">scroll.c</text>
+<text x="960" y="541" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">files: read and write lines</text>
+<rect x="946" y="552.5" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="552.5" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="569.5" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">menu.c</text>
+<text x="960" y="585.5" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">the built-in menu</text>
+<rect x="946" y="597" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="597" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="614" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">keys.c</text>
+<text x="960" y="630" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">key presses for lib/keys.mx</text>
+<rect x="946" y="641.5" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="641.5" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="658.5" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">args.c</text>
+<text x="960" y="674.5" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">command-line options, --help</text>
+<rect x="946" y="686" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
+<rect x="946" y="686" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
+<text x="960" y="703" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">stats.c</text>
+<text x="960" y="719" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">counters for --stats</text>
+<rect x="26" y="764" width="1198" height="140" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="42" y="790" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start">Around the compiler</text>
+<rect x="44" y="816" width="183.667" height="58" rx="7" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+<rect x="44" y="816" width="6" height="58" rx="3" fill="#475569" stroke="#475569" stroke-width="0"/>
+<text x="58" y="833" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">bin/monorax</text>
+<text x="58" y="849" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">builds + compiles + links</text>
+<rect x="239.667" y="816" width="183.667" height="58" rx="7" fill="#ffffff" stroke="#db2777" stroke-width="1.3"/>
+<rect x="239.667" y="816" width="6" height="58" rx="3" fill="#db2777" stroke="#db2777" stroke-width="0"/>
+<text x="253.667" y="833" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#9d174d" text-anchor="start">lib/*.mx</text>
+<text x="253.667" y="849" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">standard library (Monorax)</text>
+<rect x="435.333" y="816" width="183.667" height="58" rx="7" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+<rect x="435.333" y="816" width="6" height="58" rx="3" fill="#475569" stroke="#475569" stroke-width="0"/>
+<text x="449.333" y="833" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">README.md</text>
+<text x="449.333" y="849" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">features, install, docs</text>
+<rect x="631" y="816" width="183.667" height="58" rx="7" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+<rect x="631" y="816" width="6" height="58" rx="3" fill="#475569" stroke="#475569" stroke-width="0"/>
+<text x="645" y="833" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">editors/vscode/</text>
+<text x="645" y="849" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">colors + live errors</text>
+<rect x="826.667" y="816" width="183.667" height="58" rx="7" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+<rect x="826.667" y="816" width="6" height="58" rx="3" fill="#475569" stroke="#475569" stroke-width="0"/>
+<text x="840.667" y="833" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">docs/</text>
+<text x="840.667" y="849" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">these pages</text>
+<rect x="1022.33" y="816" width="183.667" height="58" rx="7" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+<rect x="1022.33" y="816" width="6" height="58" rx="3" fill="#475569" stroke="#475569" stroke-width="0"/>
+<text x="1036.33" y="833" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">src/tools/measure.c</text>
+<text x="1036.33" y="849" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">time + memory for -v</text>
+<text x="44" y="896" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#4b5563" text-anchor="start">A file past ~700 lines is split by topic: header comment, prototypes in monorax.h or runtime.h, static for local helpers.</text>
+</svg>
