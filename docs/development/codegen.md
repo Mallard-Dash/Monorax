@@ -39,7 +39,8 @@ second), with the `.s` extension that the GNU assembler and `gcc` expect:
    `.rodata` and `.data.rel.ro` (`.pushsection` ... `.popsection`), so the
    cell's code goes on in `.text` (see [Route](#route)).
 2. Small helpers that some programs need, such as `.Lmx_div_zero` (only
-   when the program divides by a variable). With an `Orbit`, also
+   when the program divides by a variable), and the overflow stubs
+   `.Lmx_overflow_ln<N>` with `.Lmx_overflow` (see below). With an `Orbit`, also
    `mx_orbits_start` (the hidden cell that gives every orbit variable its
    start value), `mx_orbits_end` (frees their texts and collections) and
    `main`, which runs start, the program's own `main` (then called
@@ -153,11 +154,32 @@ The operators live in [`gen_math.c`](../../src/compiler/gen_math.c):
 - **Division** checks the divisor first: on `0` it calls
   `.Lmx_div_zero`, which flushes the output, prints the runtime error and
   exits; on `-1` it negates instead, because `idiv` crashes on the
-  smallest number divided by `-1`.
+  smallest number divided by `-1` (and the negation is checked like any
+  other).
 - **Shifts** (`gen_bitwise()`) handle counts of 32 (or 64) and more
   themselves, because the CPU only looks at the lowest 5 or 6 bits of the
   count; a negative count calls `.Lmx_shift_negative`.
-- **`**`** is a small square-and-multiply loop.
+- **`**`** is a small square-and-multiply loop. It squares the base only
+  while bits of the exponent are left, so a square that overflows means
+  the answer does too.
+- **Overflow.** After every `addl`, `subl`, `imull` and `negl` (and the
+  `q` forms) on whole numbers, `gen_overflow_check()` writes one
+  `jo .Lmx_overflow_ln<N>`: the processor sets the overflow flag when the
+  signed result didn't fit, and the jump is almost never taken. Each line
+  with a check gets one stub at the end of the file, `movl $N, %edi` and
+  `jmp .Lmx_overflow`, an error helper like `.Lmx_div_zero`. Storing into
+  a smaller num is checked by `gen_fits()`: the value is sign-extended
+  from its width (`movsbl`, `movswl`, `movslq`) into `%r10` and compared
+  with itself, so a value that changes didn't fit. It covers `num(8)` and
+  `num(16)` variables, fields, parameters and results
+  (`gen_fits_small()`), a `num(64)` turned into a `num` (`convert()` in
+  `gen_util.c`) or put into a collection (`gen_num32()`), and `num(d)`
+  (`cvttsd2si` gives the smallest num(64) for a `dec` too big, which
+  `cmpq $1` catches as an overflow). Inside `wrap(...)` the global
+  `wrapping` is above 0 and none of this is written; `may_wrap()` also
+  lets a `wrap(...)` value be stored in a smaller num. The results of C
+  functions are only narrowed (`gen_narrow()`), not checked: C gives
+  them back that way.
 
 ## Conditions
 

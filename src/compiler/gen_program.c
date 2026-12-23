@@ -160,15 +160,22 @@ void generate(FILE *out) {
     if (uses_shift_check) {
         gen_error_helper("mx_shift_negative", out);
     }
+    gen_overflow_helpers(out);          /* results that don't fit */
+    int overflow = uses_overflow_helper();
 
     /* The plain pieces of every "...", in the read-only data section. */
     if (uses_print || uses_print64 || part_count > 0 || uses_div_check ||
-        uses_shift_check) {
+        uses_shift_check || overflow) {
         fprintf(out, "    .section .rodata\n");
     }
     if (uses_div_check) {
         fprintf(out, ".Lmx_div_zero_message:\n");
         fprintf(out, "    .string \"[RUNTIME ERROR - division by zero on ln %%d]\\n\"\n");
+    }
+    if (overflow) {
+        fprintf(out, ".Lmx_overflow_message:\n");
+        fprintf(out, "    .string \"[RUNTIME ERROR - a whole number doesn't fit its num "
+                "(it would wrap around; write wrap(...) if it should) on ln %%d]\\n\"\n");
     }
     if (uses_shift_check) {
         fprintf(out, ".Lmx_shift_negative_message:\n");
@@ -176,11 +183,11 @@ void generate(FILE *out) {
     }
     if (uses_print) {
         fprintf(out, ".Lprint_format:\n");
-        fprintf(out, "    .string \"%%d\\n\"\n");
+        fprintf(out, "    .string \"%%d\"\n");
     }
     if (uses_print64) {
         fprintf(out, ".Lprint_format64:\n");
-        fprintf(out, "    .string \"%%lld\\n\"\n");
+        fprintf(out, "    .string \"%%lld\"\n");
     }
     for (int i = 0; i < part_count; i++) {
         if (parts[i].kind == PART_TEXT) {

@@ -256,10 +256,26 @@ path's place is worked out at each use.
 
 `new_binary()` builds an operator node, and when both sides are numbers
 written in the code it works the result out at once (`fold()`), with the
-same rules the program would use: 32 or 64 bits that wrap around,
-division toward zero. `60 * 60` becomes the number `3600`, and
-`num(8) x = 100 + 100` is caught as `ERROR 4`. A division by zero, and
-anything with a `dec`, is left for the program.
+same rules the program would use: 32 or 64 bits, division toward zero.
+`60 * 60` becomes the number `3600`, and `num(8) x = 100 + 100` is caught
+as `ERROR 4`. A division by zero, and anything with a `dec`, is left for
+the program.
+
+Folding lives in [`fold.c`](../../src/compiler/fold.c). Before folding,
+`need_no_overflow()` works out the exact result of
+`+ - * / **` (with the compiler's overflow builtins, and
+`power_overflows()` for `**`) and stops with `ERROR 4` when it doesn't
+fit 32 bits (two nums) or 64 bits (a `num(64)` taking part). Unary `-`
+is checked the same way, as `0 - v`. So a constant never wraps around
+silently: `10 ** 12` is an error instead of `-727379968`. Shifts and
+`& | ^ ~` are about bits and keep wrapping. The running program checks
+the same at run time (see the code generator's overflow checks).
+
+`wrap(e)` (`parse_wrap()` in `fold.c`) raises `wrap_depth` while `e` is
+parsed, so `need_no_overflow()` lets constants wrap there, and makes an
+`EXPR_WRAP` node around `e` for the code generator, also when `e` folded
+to a number, so `num(8) b = wrap(-129)` stores `127` instead of being
+`ERROR 4`.
 
 ## Text and `${...}`
 

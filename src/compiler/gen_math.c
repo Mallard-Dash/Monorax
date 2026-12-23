@@ -14,8 +14,9 @@
  * idivl crashes the program in two cases, so those are checked first:
  * - dividing by 0: stop with a runtime error that names the line;
  * - -2147483648 / -1: the answer, 2147483648, doesn't fit in 32 bits.
- *   Dividing by -1 is the same as negating, and negl wraps around like all
- *   other overflows, so use that instead (and the remainder is 0). */
+ *   Dividing by -1 is the same as negating, so use negl instead (and the
+ *   remainder is 0); like any result that doesn't fit, 2147483648 is a
+ *   runtime error (gen_overflow_check). */
 void gen_division(Expr e, FILE *out) {
     int id = label_count++;
     int is_div = is_text(e.op, "/");
@@ -29,6 +30,7 @@ void gen_division(Expr e, FILE *out) {
     fprintf(out, "    jne .Ldiv_do_%d\n", id);
     if (is_div) {
         fprintf(out, "    negl %%eax\n");
+        gen_overflow_check(e.op.line, out);
     } else {
         fprintf(out, "    movl $0, %%eax\n");
     }
@@ -150,6 +152,108 @@ void gen_error_helper(const char *name, FILE *out) {
         "    call dprintf@PLT\n"
         "    movl $1, %%edi\n"
         "    call exit@PLT\n", name, name);
+}
+
+/* ---------- overflow ----------
+ *
+ * A whole-number result that doesn't fit its num stops the program with a
+ * runtime error, instead of wrapping around without a word. After addl,
+ * subl, imull and negl (and their q forms) the processor sets the
+ * overflow flag when the signed result didn't fit; `jo` then jumps to a
+ * stub for the line, .Lmx_overflow_ln<N>, which calls .Lmx_overflow. The
+ * jump is almost never taken, so it costs about nothing. Storing into a
+ * smaller num is checked the same way (gen_fits). Inside wrap(...)
+ * (wrapping > 0) nothing is checked. */
+
+int wrapping = 0;                       /* inside wrap(...)             */
+static unsigned char *overflow_lines;   /* lines that have a stub       */
+static int overflow_line_cap = 0;
+
+/* A jump (jo, jne) to the overflow stub of `line`. */
+static void jump_to_overflow(const char *jump, int line, FILE *out) {
+    if (line >= overflow_line_cap) {
+        int cap = line * 2 + 64;
+        overflow_lines = realloc(overflow_lines, cap);
+        if (overflow_lines == NULL) {
+            perror("monorax");
+            exit(1);
+        }
+        memset(overflow_lines + overflow_line_cap, 0, cap - overflow_line_cap);
+        overflow_line_cap = cap;
+    }
+    overflow_lines[line] = 1;
+    fprintf(out, "    %s .Lmx_overflow_ln%d\n", jump, line);
+}
+
+/* May node n's value wrap around? Inside wrap(...), or wrap(...) itself
+ * where it is stored in a smaller num. */
+int may_wrap(int n) {
+    return wrapping > 0 || (n >= 0 && nodes[n].kind == EXPR_WRAP);
+}
+
+/* After an add, sub, imul or neg: stop if the result didn't fit. */
+void gen_overflow_check(int line, FILE *out) {
+    if (wrapping == 0) {
+        jump_to_overflow("jo", line, out);
+    }
+}
+
+/* The value of node n, just computed, must fit in `bits` bits: a num in
+ * %eax for 8 or 16, a num(64) in %rax for 32 (and a whole number from a
+ * dec, which cvttsd2si makes the smallest num(64) when it doesn't fit). */
+void gen_fits(int bits, int n, FILE *out) {
+    if (may_wrap(n) || (bits != 8 && bits != 16 && bits != 32 && bits != 64)) {
+        return;
+    }
+    int line = nodes[n].op.line;
+    if (bits == 64) {                   /* from a dec: cvttsd2si gave  */
+        fprintf(out, "    cmpq $1, %%rax\n");   /* 1 << 63 if too big;  */
+        jump_to_overflow("jo", line, out);      /* only it overflows -1 */
+        return;
+    }
+    if (bits == 32) {
+        fprintf(out, "    movslq %%eax, %%r10\n");
+        fprintf(out, "    cmpq %%rax, %%r10\n");
+    } else {
+        fprintf(out, "    movs%cl %%%s, %%r10d\n", bits == 8 ? 'b' : 'w',
+                bits == 8 ? "al" : "ax");
+        fprintf(out, "    cmpl %%eax, %%r10d\n");
+    }
+    jump_to_overflow("jne", line, out);
+}
+
+/* Storing the num just computed (node n, in %eax) into a num of `bits`
+ * bits: a num(8) or num(16) must fit; a num or flag is checked already. */
+void gen_fits_small(int bits, int n, FILE *out) {
+    if (bits == 8 || bits == 16) {
+        gen_fits(bits, n, out);
+    }
+}
+
+/* The stubs, one per line with a check, and .Lmx_overflow itself. */
+void gen_overflow_helpers(FILE *out) {
+    int any = 0;
+    for (int line = 0; line < overflow_line_cap; line++) {
+        if (overflow_lines[line]) {
+            fprintf(out, ".Lmx_overflow_ln%d:\n", line);
+            fprintf(out, "    movl $%d, %%edi\n", line);
+            fprintf(out, "    jmp .Lmx_overflow\n");
+            any = 1;
+        }
+    }
+    if (any) {
+        gen_error_helper("mx_overflow", out);
+    }
+}
+
+/* Is the overflow helper (and its message) in the program? */
+int uses_overflow_helper(void) {
+    for (int line = 0; line < overflow_line_cap; line++) {
+        if (overflow_lines[line]) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* & | ^ << >> on two nums (wide = 0: the left one in %eax, the right one
@@ -346,10 +450,13 @@ void gen_binary64(Expr e, FILE *out) {
 
     if (is_text(e.op, "+")) {
         fprintf(out, "    addq %%rcx, %%rax\n");
+        gen_overflow_check(e.op.line, out);
     } else if (is_text(e.op, "-")) {
         fprintf(out, "    subq %%rcx, %%rax\n");
+        gen_overflow_check(e.op.line, out);
     } else if (is_text(e.op, "*")) {
         fprintf(out, "    imulq %%rcx, %%rax\n");
+        gen_overflow_check(e.op.line, out);
     } else if (is_text(e.op, "/") || is_text(e.op, "%")) {
         /* As gen_division: 0 is a runtime error, and -1 negates instead
          * of letting idivq crash on the smallest num(64). */
@@ -363,7 +470,12 @@ void gen_binary64(Expr e, FILE *out) {
         fprintf(out, ".Ldiv_ok_%d:\n", id);
         fprintf(out, "    cmpq $-1, %%rcx\n");
         fprintf(out, "    jne .Ldiv_do_%d\n", id);
-        fprintf(out, is_div ? "    negq %%rax\n" : "    movl $0, %%eax\n");
+        if (is_div) {
+            fprintf(out, "    negq %%rax\n");
+            gen_overflow_check(e.op.line, out);
+        } else {
+            fprintf(out, "    movl $0, %%eax\n");
+        }
         fprintf(out, "    jmp .Ldiv_done_%d\n", id);
         fprintf(out, ".Ldiv_do_%d:\n", id);
         fprintf(out, "    cqto\n");
@@ -395,13 +507,17 @@ void gen_binary64(Expr e, FILE *out) {
         fprintf(out, ".Lpow_loop_%d:\n", id);
         fprintf(out, "    testq %%rcx, %%rcx\n");
         fprintf(out, "    jle .Lpow_done_%d\n", id);
+        fprintf(out, ".Lpow_step_%d:\n", id);
         fprintf(out, "    testq $1, %%rcx\n");
         fprintf(out, "    jz .Lpow_even_%d\n", id);
         fprintf(out, "    imulq %%rdx, %%rax\n");
+        gen_overflow_check(e.op.line, out);
         fprintf(out, ".Lpow_even_%d:\n", id);
-        fprintf(out, "    imulq %%rdx, %%rdx\n");
         fprintf(out, "    shrq $1, %%rcx\n");
-        fprintf(out, "    jmp .Lpow_loop_%d\n", id);
+        fprintf(out, "    jz .Lpow_done_%d\n", id);
+        fprintf(out, "    imulq %%rdx, %%rdx\n");
+        gen_overflow_check(e.op.line, out);
+        fprintf(out, "    jmp .Lpow_step_%d\n", id);
         fprintf(out, ".Lpow_done_%d:\n", id);
     } else {
         const char *set = "sete";

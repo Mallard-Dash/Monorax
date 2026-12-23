@@ -134,6 +134,7 @@ void gen_new_shape(Expr e, FILE *out) {
         } else {
             gen_as(value, f.type, out);
             if (f.type == T_NUM) {
+                gen_fits_small(f.bits, value, out);
                 gen_narrow(f.bits, out);
                 fprintf(out, "    movslq %%eax, %%rax\n");
             }

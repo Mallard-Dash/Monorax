@@ -74,8 +74,27 @@ clock() {
 }
 clock started
 
+# Can this computer build Monorax programs? Say what to do instead of
+# failing later with "gcc: command not found".
+system="$(uname -s) $(uname -m)"
+if [ "$system" != "Linux x86_64" ]; then
+    echo "monorax: Monorax makes programs for Linux on x86-64, and this computer is $system." >&2
+    echo "  On Windows, use WSL (Ubuntu); Macs and ARM computers aren't supported yet." >&2
+    exit 1
+fi
+for tool in gcc ld; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "monorax: $tool isn't installed; Monorax needs it to build programs. Install it with:" >&2
+        echo "  Fedora:                 sudo dnf install gcc" >&2
+        echo "  Debian, Ubuntu, WSL:    sudo apt install build-essential" >&2
+        echo "  Arch:                   sudo pacman -S gcc" >&2
+        echo "  openSUSE:               sudo zypper install gcc" >&2
+        exit 1
+    fi
+done
+
 if [ ! -f "$input" ]; then
-    echo "monorax: can't find $input" >&2
+    echo "monorax: can't find $input (run monorax in the folder that holds it, or give its path)" >&2
     exit 1
 fi
 if [ "$(realpath -m -- "$input")" = "$(realpath -m -- "$output")" ]; then

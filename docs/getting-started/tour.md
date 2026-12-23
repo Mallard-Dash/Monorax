@@ -28,8 +28,9 @@ Every program needs a [`cell`](../reference/language.md#keywords) called `main`.
 no parameters and returns a `num`. A cell that ends without `return` returns
 `0`, so this program exits with `0`.
 
-`print` always takes parentheses. Text goes in double quotes; see
-[Text](../reference/language.md#text).
+`print` always takes parentheses and ends the line; its twin
+[`emit`](../reference/builtins.md#emit) doesn't end the line. Text goes
+in double quotes; see [Text](../reference/language.md#text).
 
 ## Variables and arithmetic
 
@@ -77,7 +78,7 @@ cell num main() {
     print("whole: ${num(total)}");
 
     num(8) small = 127;
-    small = small + 1;
+    small = wrap(small + 1);
     print("small: ${small}");
 
     num empty;
@@ -95,8 +96,11 @@ empty: 0
 ```
 
 - `num` comes in four sizes: `num(8)`, `num(16)`, `num(32)` (the same as
-  `num`) and `num(64)`. A num that gets too big for its size wraps around,
-  as `small` does.
+  `num`) and `num(64)`. A result that gets too big for its num stops the
+  program with a runtime error (and numbers written in the code that don't
+  fit are a compile error), so a mistake never goes unnoticed. When going
+  around is what you want, as for `small` here, say so with `wrap(...)`:
+  127 + 1 then becomes -128.
 - `dec` is a number with decimals. A `num` mixed with a `dec` gives a
   `dec`, so `10 / 3.0` is `3.333...`, while `10 / 3` is still `3`.
   `${...|.2}` shows two decimals, and `num(d)` drops the decimals.

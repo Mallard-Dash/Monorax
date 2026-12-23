@@ -343,6 +343,9 @@ void gen_call(Expr e, FILE *out) {
             any_temp = 1;
         } else if (is_number(want)) {
             gen_as(arg, want, out);
+            if (want == T_NUM) {            /* a num(8) or num(16) param */
+                gen_fits_small(funcs[e.value].param_bits[i], arg, out);
+            }
             number_to_rax(want, out);
         } else {
             gen_expr(arg, out);
@@ -471,7 +474,7 @@ void gen_builtin(Expr e, FILE *out) {
 
     int target = nodes[args[e.left]].value;    /* the collection's slot */
     if (e.right == 2) {
-        gen_expr(args[e.left + 1], out);
+        gen_num32(args[e.left + 1], out);
         fprintf(out, "    movl %%eax, %%esi\n");
     }
     gen_load_collection(target, "rdi", out);

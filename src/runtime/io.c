@@ -41,11 +41,11 @@ int format_dec(char *buf, size_t size, double d) {
     return n;
 }
 
-/* print(d) */
+/* print(d) and emit(d), without the line break (the compiler adds it). */
 void mx_print_dec(double value) {
     char digits[400];
     format_dec(digits, sizeof digits, value);
-    puts(digits);
+    fputs(digits, stdout);
 }
 
 /* d % e and d ** e. */
@@ -59,11 +59,24 @@ double mx_dec_pow(double a, double b) {
 
 /* ---------- printing ---------- */
 
-/* print(t) for a text: the text, then a line break. */
+/* print(t) and emit(t) for a text, without the line break (the compiler
+ * adds it for print). */
 void mx_text_print(MxColl *t, int free_t) {
     fwrite(t->chars, 1, (size_t)t->len, stdout);
-    putchar('\n');
     drop(t, free_t);
+}
+
+/* The end of an emit: no line break, so on a terminal (where C waits for
+ * one) send what was written now. To a file or a pipe C's buffer stays:
+ * many small emits then cost no system call each. */
+void mx_emit_end(void) {
+    static int terminal = -1;
+    if (terminal < 0) {
+        terminal = isatty(1);
+    }
+    if (terminal) {
+        fflush(stdout);
+    }
 }
 
 /* Print a collection: [1, 2, 3], or [1: 30, 2: 41] for an atlas. The

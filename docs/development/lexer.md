@@ -156,7 +156,7 @@ A line break (or a `;`) ends a statement, but only when the statement looks
 finished. The lexer keeps two pieces of state:
 
 - `can_end`: could the last token end a statement? This is true after a
-  name, a number, one of `ENDING_KEYWORDS` (`return`, `print`, `stop`, `skip`, `none`)
+  name, a number, one of `ENDING_KEYWORDS` (`return`, `print`, `emit`, `stop`, `skip`, `none`)
   or one of `ENDING_SYMBOLS` (`)`, `]`, `}`). It is false after anything
   else, such as `{`, `=`, `+` or `,`.
 - `depth`: how many `(` and `[` are open.

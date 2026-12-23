@@ -59,7 +59,7 @@
 <rect x="466" y="238" width="168" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.3"/>
 <rect x="466" y="238" width="6" height="40" rx="3" fill="#2563eb" stroke="#2563eb" stroke-width="0"/>
 <text x="480" y="255" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="start">parse_expr.c</text>
-<text x="480" y="271" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">precedence, fold</text>
+<text x="480" y="271" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">precedence (fold.c)</text>
 <polyline points="636,258 670,258" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
 <rect x="674" y="238" width="168" height="40" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.3"/>
 <rect x="674" y="238" width="6" height="40" rx="3" fill="#7c3aed" stroke="#7c3aed" stroke-width="0"/>

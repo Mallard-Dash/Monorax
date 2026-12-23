@@ -254,6 +254,7 @@ void mx_print_dec(double value);
 double mx_dec_mod(double a, double b);
 double mx_dec_pow(double a, double b);
 void mx_text_print(MxColl *t, int free_t);
+void mx_emit_end(void);
 void mx_print(MxColl *c, int reversed, int base, int width, int zero_pad, int free_after);
 int mx_scan_text(MxColl *dst, MxColl *prompt, int free_prompt);
 int mx_scan_int(void *dst, MxColl *prompt, int free_prompt, int bits);

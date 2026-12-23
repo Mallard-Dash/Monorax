@@ -224,7 +224,7 @@ static int at_compound(void) {
 
 /* x += e is x = x + e: a + node with x (or t[k]) on its left, made the way
  * x + e would be, so the type checks and the code are the same. 
- -= works the same way with a - node.*/
+ * -= works the same way with a - node.*/
 static int compound(int left) {
     Token plus = advance();
     plus.len = 1;                       /* the + of += , the - of the -=*/
@@ -469,7 +469,7 @@ static void hint_other_language(Token start) {
  *               | "chase" expr block
  *               | repeat
  *               | "stop" | "skip"
- *               | "print" "(" [ expr | STRING ] ")"
+ *               | ( "print" | "emit" ) "(" [ expr | STRING ] ")"
  *               | call ) NEWLINE NEWLINE*
  * Returns the index of the new statement in stmts[]. */
 static int parse_statement(void) {
@@ -532,25 +532,30 @@ static int parse_statement(void) {
         }
         s = new_stmt(is_text(start, "stop") ? STMT_STOP : STMT_SKIP);
         advance();
-    } else if (is_keyword(start, "print")) {
-        /* print("text ${value}") or print(value): always in ( ). */
-        s = new_stmt(STMT_PRINT);
+    } else if (is_keyword(start, "print") || is_keyword(start, "emit")) {
+        /* print("text ${value}") or print(value): always in ( ). emit is
+         * the same without the line break at the end. */
+        int emit = is_text(start, "emit");
+        s = new_stmt(emit ? STMT_EMIT : STMT_PRINT);
         advance();
         if (peek().type != TOK_SYMBOL || !is_text(peek(), "(")) {
-            fail(1, peek().type == TOK_STRING
-                 ? "( after print (write print(\"text\") with parentheses)"
-                 : "( after print (write print(value) with parentheses)",
-                 peek());
+            char expected[96];
+            snprintf(expected, sizeof expected,
+                     "( after %s (write %s(%s) with parentheses)",
+                     emit ? "emit" : "print", emit ? "emit" : "print",
+                     peek().type == TOK_STRING ? "\"text\"" : "value");
+            fail(1, expected, peek());
         }
         advance();
-        /* print() alone is an empty line, as in Python (value stays -1). */
+        /* print() alone is an empty line, as in Python (value stays -1);
+         * emit() writes nothing. */
         if (!(peek().type == TOK_SYMBOL && is_text(peek(), ")"))) {
             stmts[s].value = parse_expr();
             need_printable(stmts[s].value);
         }
         expect_symbol(")");
     } else {
-        fail(1, "a statement (return, num, dec, text, if, route, chase, repeat, print, scan or a name)", start);
+        fail(1, "a statement (return, num, dec, text, if, route, chase, repeat, print, emit, scan or a name)", start);
         return -1;  /* not reached: fail() exits */
     }
 

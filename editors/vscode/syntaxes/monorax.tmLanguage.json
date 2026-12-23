@@ -131,7 +131,7 @@
         },
         {
           "name": "support.function.builtin.monorax",
-          "match": "\\b(print|scan|push|pull|len|has|upper|lower|strip|lstrip|rstrip|find|count|startswith|endswith|replace|ord|chr|isdigit|isalpha|isalnum|isspace|isupper|islower|isnum|split|join|menu|save|wipe|found)\\b"
+          "match": "\\b(print|emit|scan|push|pull|len|has|upper|lower|strip|lstrip|rstrip|find|count|startswith|endswith|replace|ord|chr|isdigit|isalpha|isalnum|isspace|isupper|islower|isnum|split|join|menu|save|wipe|found|wrap)\\b"
         }
       ]
     },

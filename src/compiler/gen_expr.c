@@ -395,7 +395,7 @@ void gen_expr(int n, FILE *out) {
 
     if (e.kind == EXPR_INDEX) {
         /* t[i]: mx_get(t, i, line) checks the index (or finds the key). */
-        gen_expr(e.right, out);
+        gen_num32(e.right, out);
         fprintf(out, "    movl %%eax, %%esi\n");
         gen_load_collection(e.left, "rdi", out);
         fprintf(out, "    movl $%d, %%edx\n", e.op.line);
@@ -460,6 +460,7 @@ void gen_expr(int n, FILE *out) {
             fprintf(out, "    movq %%rax, %%xmm0\n");
         } else if (is_text(e.op, "-")) {
             fprintf(out, t == T_NUM64 ? "    negq %%rax\n" : "    negl %%eax\n");
+            gen_overflow_check(e.op.line, out);     /* -(-2147483648) */
         } else if (is_text(e.op, "~")) {         /* flip every bit */
             fprintf(out, t == T_NUM64 ? "    notq %%rax\n" : "    notl %%eax\n");
         } else {                                  /* "!": 1 if zero, else 0 */
@@ -467,6 +468,13 @@ void gen_expr(int n, FILE *out) {
             fprintf(out, "    sete %%al\n");
             fprintf(out, "    movzbl %%al, %%eax\n");
         }
+        return;
+    }
+
+    if (e.kind == EXPR_WRAP) {                   /* wrap(e): no checks */
+        wrapping++;
+        gen_expr(e.left, out);
+        wrapping--;
         return;
     }
 
@@ -512,10 +520,13 @@ void gen_expr(int n, FILE *out) {
 
     if (is_text(e.op, "+")) {
         fprintf(out, "    addl %s, %%eax\n", right);
+        gen_overflow_check(e.op.line, out);
     } else if (is_text(e.op, "-")) {
         fprintf(out, "    subl %s, %%eax\n", right);
+        gen_overflow_check(e.op.line, out);
     } else if (is_text(e.op, "*")) {
         fprintf(out, "    imull %s, %%eax\n", right);
+        gen_overflow_check(e.op.line, out);
     } else if (is_text(e.op, "/") || is_text(e.op, "%")) {
         int divisor = nodes[e.right].value;
         int by_number = nodes[e.right].kind == EXPR_NUMBER;
@@ -547,7 +558,9 @@ void gen_expr(int n, FILE *out) {
          *       base *= base; exponent /= 2
          * A negative exponent means 1 / base**n, rounded toward zero like
          * integer division: 1 for base 1, 1 or -1 for base -1 (even or odd
-         * exponent), and 0 for every other base, including 0. */
+         * exponent), and 0 for every other base, including 0. The base is
+         * only squared while bits of the exponent are left, so a square
+         * that overflows means the answer does too. */
         int id = label_count++;
         fprintf(out, "    movl %%eax, %%edx\n");      /* %edx = base   */
         fprintf(out, "    movl $1, %%eax\n");         /* %eax = result */
@@ -567,13 +580,17 @@ void gen_expr(int n, FILE *out) {
         fprintf(out, ".Lpow_loop_%d:\n", id);
         fprintf(out, "    testl %%ecx, %%ecx\n");
         fprintf(out, "    jle .Lpow_done_%d\n", id);
+        fprintf(out, ".Lpow_step_%d:\n", id);
         fprintf(out, "    testl $1, %%ecx\n");
         fprintf(out, "    jz .Lpow_even_%d\n", id);
         fprintf(out, "    imull %%edx, %%eax\n");
+        gen_overflow_check(e.op.line, out);
         fprintf(out, ".Lpow_even_%d:\n", id);
-        fprintf(out, "    imull %%edx, %%edx\n");
         fprintf(out, "    shrl $1, %%ecx\n");
-        fprintf(out, "    jmp .Lpow_loop_%d\n", id);
+        fprintf(out, "    jz .Lpow_done_%d\n", id);
+        fprintf(out, "    imull %%edx, %%edx\n");
+        gen_overflow_check(e.op.line, out);
+        fprintf(out, "    jmp .Lpow_step_%d\n", id);
         fprintf(out, ".Lpow_done_%d:\n", id);
     } else {
         /* A comparison: set %eax to 1 if it holds, 0 if not. */

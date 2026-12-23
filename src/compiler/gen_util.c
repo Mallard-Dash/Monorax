@@ -160,13 +160,17 @@ int simple_operand(int n, char *buf) {
  * gen_expr leaves a value where its type says: a num in %eax, a num(64)
  * in %rax, a dec in %xmm0 (a text or collection's address in %rax). */
 
-/* Turn the value just computed from type `from` into type `to`. A num(64)
- * becomes a num by keeping its lowest 32 bits, which %eax already is. */
-static void convert(Type from, Type to, FILE *out) {
+/* Turn the value of node n, just computed as type `from`, into type `to`.
+ * A num(64) becomes a num by keeping its lowest 32 bits, which %eax
+ * already is, after checking that it fits (gen_fits); so does a dec, whose
+ * decimals are dropped. */
+static void convert(Type from, Type to, int n, FILE *out) {
     if (from == to) {
         return;
     }
-    if (to == T_NUM64 && from == T_NUM) {
+    if (to == T_NUM && from == T_NUM64) {
+        gen_fits(32, n, out);
+    } else if (to == T_NUM64 && from == T_NUM) {
         fprintf(out, "    movslq %%eax, %%rax\n");
     } else if (to == T_DEC && from == T_NUM) {
         fprintf(out, "    cvtsi2sdl %%eax, %%xmm0\n");
@@ -175,13 +179,17 @@ static void convert(Type from, Type to, FILE *out) {
     } else if (is_int(to) && from == T_DEC) {
         /* num(d): drop the decimals, rounding toward zero */
         fprintf(out, "    cvttsd2si %%xmm0, %%rax\n");
+        gen_fits(64, n, out);
+        if (to == T_NUM) {
+            gen_fits(32, n, out);
+        }
     }
 }
 
 /* Compute node n as a value of type `to`. */
 void gen_as(int n, Type to, FILE *out) {
     gen_expr(n, out);
-    convert(nodes[n].type, to, out);
+    convert(nodes[n].type, to, n, out);
 }
 
 /* The number just computed as `type`, put in %rax to be pushed or passed
@@ -202,13 +210,15 @@ void gen_narrow(int bits, FILE *out) {
     }
 }
 
-/* Store the value just computed (as `type`) in number variable v. */
-void store_number(int v, Type type, int bits, FILE *out) {
+/* Store the value of node `value`, just computed (as `type`), in number
+ * variable v. A num(8) or num(16) must fit (gen_fits). */
+void store_number(int v, Type type, int bits, int value, FILE *out) {
     if (type == T_DEC) {
         fprintf(out, "    movsd %%xmm0, %s\n", where(v));
     } else if (type == T_NUM64) {
         fprintf(out, "    movq %%rax, %s\n", where(v));
     } else {
+        gen_fits_small(bits, value, out);
         gen_narrow(bits, out);
         char where[40];
         loc(v, where);
@@ -258,8 +268,17 @@ int gen_any(int n, Type kind, FILE *out) {
     if (IS_SHAPE(kind)) {
         return gen_shape(n, out);
     }
-    gen_expr(n, out);
+    gen_num32(n, out);
     return 0;
+}
+
+/* Node n, a num or num(64), as a num in %eax for a collection, which holds
+ * num(32)s (an element, a key or an index): a num(64) must fit. */
+void gen_num32(int n, FILE *out) {
+    gen_expr(n, out);
+    if (nodes[n].type == T_NUM64) {
+        gen_fits(32, n, out);
+    }
 }
 
 void gen_new_collection(int n, Type kind, FILE *out) {
@@ -309,10 +328,10 @@ void gen_new_collection(int n, Type kind, FILE *out) {
             gen_load_collection(hidden, "rdi", out);
             gen_runtime_call("mx_push_any", out);
         } else if (BASE(kind) == T_ATLAS) {
-            gen_expr(args[e.left + 2 * i], out);              /* key   */
+            gen_num32(args[e.left + 2 * i], out);             /* key   */
             fprintf(out, "    pushq %%rax\n");
             push_depth++;
-            gen_expr(args[e.left + 2 * i + 1], out);          /* value */
+            gen_num32(args[e.left + 2 * i + 1], out);         /* value */
             fprintf(out, "    movl %%eax, %%edx\n");
             fprintf(out, "    popq %%rsi\n");
             push_depth--;
@@ -320,7 +339,7 @@ void gen_new_collection(int n, Type kind, FILE *out) {
             gen_load_collection(hidden, "rdi", out);
             gen_runtime_call("mx_set", out);
         } else {
-            gen_expr(args[e.left + i], out);
+            gen_num32(args[e.left + i], out);
             fprintf(out, "    movl %%eax, %%esi\n");
             gen_load_collection(hidden, "rdi", out);
             gen_runtime_call("mx_push", out);

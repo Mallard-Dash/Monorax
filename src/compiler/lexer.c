@@ -11,7 +11,7 @@
  
 static const char *KEYWORDS[] = {
     "if", "else", "chase", "repeat", "num", "sym", "stop", "skip", "none",
-    "print", "flag", "mass", "fetch", "route", "shape", "cell",
+    "print", "emit", "flag", "mass", "fetch", "route", "shape", "cell",
     "array", "trail", "atlas", "rev", "text", "scan", "dec",
     "return", "extern", "latch", "Orbit", "Args", "scroll", NULL
 };
@@ -42,7 +42,7 @@ static int is_name_part(int c) {
  *    statement simply continues on the next line. Names and numbers can
  *    always end a statement. A ';' ends a statement where a line break
  *    would; anywhere else it does nothing (an error inside ( ) and [ ]). */
-static const char *ENDING_KEYWORDS[] = { "return", "print", "stop", "skip", "none", NULL };
+static const char *ENDING_KEYWORDS[] = { "return", "print", "emit", "stop", "skip", "none", NULL };
 static const char *ENDING_SYMBOLS = ")]}";
 
 /* 7. Inside these brackets line breaks are ignored, so a long call or

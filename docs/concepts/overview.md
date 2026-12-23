@@ -26,7 +26,9 @@ all the steps at once. How the compiler is built is the subject of
 The language borrows from two families:
 
 - **From C:** the shape of the code (braces, parentheses), whole numbers
-  of fixed sizes that wrap around, and compiling to machine code. Monorax
+  of fixed sizes, and compiling to machine code. Unlike C, a whole number
+  that overflows stops the program instead of wrapping around silently
+  (`wrap(...)` asks for wrapping). Monorax
   can also [call C functions](../tasks/c-functions.md) directly.
 - **From Python:** how text and collections behave (`t[1:3]`, `upper(t)`,
   lists and dictionaries that grow), and that a line break ends a

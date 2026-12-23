@@ -80,7 +80,7 @@ without semicolons is fine too. Both follow the same rule.
 
 A line break ends a statement, but only when the line could be a finished statement: when its
 last token is a name, a number, a text, `)`, `]`, `}`, or one of the
-keywords `return`, `print`, `stop`, `skip` and `none`. After anything else,
+keywords `return`, `print`, `emit`, `stop`, `skip` and `none`. After anything else,
 such as an operator or a comma, the statement continues on the next line.
 Inside `( )` and `[ ]` line breaks are ignored.
 
@@ -151,7 +151,7 @@ These words are reserved and can't be used as names:
 | `chase` | a loop while a condition holds | `while` |
 | `repeat` | a loop over a range or a collection | `for` |
 | `stop`, `skip` | leave a loop, go to its next round | `break`, `continue` |
-| `print`, `scan` | show a value, read a line | `print`, `input` |
+| `print`, `emit`, `scan` | show a value and end the line, show it without ending the line, read a line | `print`, `print(end="")`, `input` |
 | `rev` | back to front: `rev[t]` | `reversed` |
 | `fetch` | use another file | `import` |
 | `Orbit` | the block of a file's global variables | global variables |
@@ -254,10 +254,13 @@ reported with what the value is instead.
 | `num(64)` | -9223372036854775808 to 9223372036854775807 | `long long` |
 
 Any other size is `ERROR 3`. All sizes are one kind of value: a `num(8)`
-can be used wherever a `num` can, and any num can be stored in any other.
-Storing keeps the bits that fit, so a value that is too big **wraps
-around** (see [Arithmetic](#arithmetic)). A number written in the code, by
-contrast, must fit where it is stored: `num(8) x = 300` is `ERROR 4`.
+can be used wherever a `num` can, and any num can be stored in any other,
+**as long as the value fits**: storing 300 in a `num(8)`, or a `num(64)`
+past 2147483647 in a `num` (or in a collection, which holds `num(32)`s),
+stops the program with a runtime error (see [Overflow](#overflow)). A
+number written in the code must fit where it is stored too: `num(8) x =
+300` is `ERROR 4`, and so is arithmetic on such numbers whose result
+doesn't fit (`2147483647 + 1`).
 
 ### Decimals
 
@@ -382,7 +385,8 @@ cell num main() {
 `x -= e` is short for `x = x - e`, and `t[k] -= e` for one element, with
 the same rules as `-`: it works for numbers and decs, but not for texts
 (`ERROR 28`). The whole right side is worked out first, so `x -= a - b`
-is `x = x - (a - b)`. A `num(8)` or `num(16)` wraps as with `-`.
+is `x = x - (a - b)`. A result that doesn't fit is a runtime error, as with
+`-` (see [Overflow](#overflow)).
 
 ```
 cell num main() {
@@ -939,21 +943,82 @@ unlike C: `x & 1 == 0` is `(x & 1) == 0`.
 - **Width.** Two nums are worked out in 32 bits, also when one is a
   `num(8)` or `num(16)`; with a `num(64)` on either side, in 64 bits. With
   a `dec` on either side, the result is a `dec`.
-- **Wrapping.** A whole-number result that doesn't fit wraps around:
-  `2147483647 + 1` is `-2147483648`, and `2 ** 40` is `0` (two nums), while
-  `num(64) b = 2` makes `b ** 40` `1099511627776`.
+- **Overflow.** A whole-number result that doesn't fit its num stops the
+  program with a runtime error: with `num top = 2147483647`, `top + 1` is
+  an error, and so is `two ** 40` with `num two = 2` (two nums), while
+  `num(64) b = 2` makes `b ** 40` `1099511627776`. `wrap(...)` makes it
+  wrap around instead; see [Overflow](#overflow).
+- **Constants must fit.** The compiler works out operators on numbers
+  written in the code (see below), and a result that doesn't fit is
+  `ERROR 4` instead of a wrapped number: `2147483647 + 1` and
+  `num(64) big = 10 ** 12` are errors, because two nums are worked out in
+  32 bits even when the result goes into a `num(64)`. Write the number
+  itself (`1000000000000`, which is a `num(64)`), or use a `num(64)`
+  variable. Shifts and the bitwise operators work on bits and are not
+  checked: `1 << 31` is `-2147483648`.
 - **Division** of two nums rounds toward zero, as in C: `7 / 2` is `3`,
   `-7 / 2` is `-3`. `7 / 2.0` is `3.5`.
 - **Remainder** `%` has the sign of the left side: `-7 % 3` is `-1`. On a
   `dec` it is C's `fmod`.
 - **Dividing by zero**, with `/` or `%`, for nums or decs, is a runtime
-  error. `-2147483648 / -1` wraps to `-2147483648`.
+  error. `-2147483648 / -1` doesn't fit either (a runtime error, or
+  `ERROR 4` written as constants); inside `wrap(...)` it is
+  `-2147483648`.
 - **Power** with a negative exponent gives `1 / base ** n` rounded toward
   zero: `0` for most bases, `1` for base `1`, `1` or `-1` for base `-1`.
   `0 ** 0` is `1`. On a `dec` it is C's `pow`.
 
 Expressions on numbers written in the code are worked out by the compiler
-with the same rules, so `60 * 60` costs nothing at run time.
+with the same rules, so `60 * 60` costs nothing at run time; a result that
+doesn't fit is `ERROR 4` there, before the program ever runs.
+
+### Overflow
+
+A whole number has a fixed size, so a result can be too big (or too
+small) for it. Monorax never lets that pass silently: the program stops
+with
+
+```text
+[RUNTIME ERROR - a whole number doesn't fit its num (it would wrap around; write wrap(...) if it should) on ln 12]
+```
+
+This covers `+ - *`, `**`, `-x`, `+=` and `-=`, the smallest num divided
+by `-1`, and storing a value where it doesn't fit: a `num(8)` or
+`num(16)` (a variable, field, parameter or a cell's result), a `num(64)`
+into a `num` or into a collection (also as an index), and `num(d)` of a
+`dec` too big for a `num(64)`. The check is one instruction after each
+operation, so it costs very little.
+
+`wrap(e)` asks for wrapping around instead, for code that needs it:
+hashes, random numbers, checksums, emulated hardware. Everything written
+inside the parentheses keeps the lowest bits that fit, as C and Go do,
+and the value of `wrap(...)` may be stored in a smaller num, keeping its
+bits. Cells called from inside it still check their own math.
+
+```
+cell num main() {
+    num top = 2147483647;
+    print(wrap(top + 1));
+    num hash = 5381;
+    text word = "hello";
+    repeat c in word {
+        hash = wrap(hash * 33 + ord(c));
+    }
+    print(hash);
+    num(8) byte = wrap(top);
+    print(byte);
+}
+```
+
+```output
+-2147483648
+261238937
+-1
+```
+
+`wrap` takes whole numbers only (`ERROR 28` for a `dec`, which doesn't
+wrap). The shift and bitwise operators work on bits and are never
+checked: `1 << 31` is `-2147483648`.
 
 ### Comparisons
 
@@ -981,8 +1046,9 @@ never happens when `b` is `0`. Python's `and`, `or` and `not` get a hint
 | `>>` | shift right, keeping the sign | `12 >> 1` is `6`, `-8 >> 1` is `-4` |
 | `~` (in front) | flip every bit: `~x` is `-x - 1` | `~12` is `-13` |
 
-They take whole numbers only (`ERROR 28` for a `dec` or text). Shifts wrap
-like other operators: shifting by the width (32, or 64 for a `num(64)`) or
+They take whole numbers only (`ERROR 28` for a `dec` or text). Shifts are
+about bits, so they are not checked for overflow (see
+[Overflow](#overflow)): shifting by the width (32, or 64 for a `num(64)`) or
 more gives `0` for `<<`, and `0` or `-1` for `>>`. Shifting by a negative
 number is a runtime error, or `ERROR 4` when the number is written in the
 code.
@@ -1250,15 +1316,18 @@ same cell (`ERROR 20`).
 type. A cell that ends without `return` returns its type's default value
 (`0`, `""`, `[]` ...).
 
-### print
+### print and emit
 
 ```text
-print = "print" "(" [ expr ] ")"
+print = ( "print" | "emit" ) "(" [ expr ] ")"
 ```
 
-`print(x)` shows a value followed by a line break: a number, a text, or a
-collection (`[1, 2]`, `["a", "b"]`, `[1: 30]`). `print()` prints an empty
-line. The parentheses are required (`print x` is `ERROR 1` with a hint).
+`print(x)` shows a value followed by a line break: a number, a text, a
+collection (`[1, 2]`, `["a", "b"]`, `[1: 30]`) or a shape. `print()`
+prints an empty line. `emit(x)` shows the value the same way but doesn't
+end the line, so the next output goes on after it; `emit()` shows
+nothing. The parentheses are required (`print x` is `ERROR 1` with a
+hint).
 [`scan`](builtins.md#scan) and [`menu`](builtins.md#menu) are the other
 built-ins that talk to the user.
 
@@ -1457,8 +1526,7 @@ sharing](../concepts/overview.md#values-copies-and-sharing).
 - Shapes in C functions (`extern shape`), and making a shape without
   naming its fields.
 - Exponent number literals (`1e9`).
-- Shortcuts other than `+=` and `-=` (like `x *= 2`), and printing
-  without a line break.
+- Shortcuts other than `+=` and `-=` (like `x *= 2`).
 - Block comments.
 - Binary files, and changing a file in the middle (a scroll reads lines
   and adds them at the end).

@@ -67,7 +67,7 @@ statement  = ( "return" expr
              | repeat
              | "stop"
              | "skip"
-             | "print" "(" [ expr ] ")"
+             | ( "print" | "emit" ) "(" [ expr ] ")"
              | scan
              | call
              ) NEWLINE NEWLINE*

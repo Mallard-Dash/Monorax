@@ -10,7 +10,7 @@ In this order, with `x += 1` first:
 | # | Change | Effort | What you gain |
 |---|---|---|---|
 | 1 | **`x += 1`** *(done, and `-=`)* | Small | Less typing everywhere |
-| 2 | **Print without a line break, and a left-aligned width** | Small | Easier tables and drawings |
+| 2 | **Print without a line break** *(done: `emit`)*, **and a left-aligned width** | Small | Easier tables and drawings |
 | 3 | **Let `repeat` run zero times** when there's nothing to count | Small to medium | Fewer surprising bugs |
 | 4 | **Global variables and constants** *(done: `Orbit` and `latch`)* | Medium | No more constants disguised as cells, and `random` becomes possible |
 | 5 | **Read and write files** *(done: `scroll`)* | Medium | Programs that keep their data between runs, and real tools |
@@ -20,10 +20,11 @@ In this order, with `x += 1` first:
 1. **`x += 1`** *(done)*: `x += e`, `x -= e`, `t[k] += e` and
    `t[k] -= e` (see [Assignment](../reference/language.md#assignment)).
    `*=`, `/=` and `%=` still get a hint to write `x = x * e`.
-2. **Print without a line break, and a left-aligned width.** `print`
-   always ends the line, so a table row or a line of a drawing has to be
-   built as one text first. The width option (`${t|10}`) only pads on the
-   left, so a left-aligned column needs padding written by hand.
+2. **Print without a line break** *(done)*, **and a left-aligned
+   width.** [`emit(x)`](../reference/builtins.md#emit) shows a value
+   without ending the line. Still to do: the width option (`${t|10}`)
+   only pads on the left, so a left-aligned column needs padding written
+   by hand.
 3. **`repeat` that can run zero times.** Today `repeat i in a->b` always
    runs at least once, so `repeat i in 0->len(t) - 1` runs for an empty
    `t` too (for `0` and `-1`), and such loops need `chase` instead. See
@@ -125,7 +126,7 @@ the syntax is worth fixing.
   variable: `f([1, 2])` or `len(split(t, ","))` is an error. Store it in a
   variable first.
 - At most 32 parameters per cell.
-- No shortcuts other than `+=`, and `print` always ends the line.
+- No shortcuts other than `+=` and `-=`.
 - No exponent literals (`1e9`), though `dec(t)` and
   `scan` read exponents.
 - A runtime error in a fetched file gives the line, but not the file's
@@ -146,17 +147,25 @@ Not designed yet:
 - **Digit separators** in number literals, like `1_000_000` or
   `0xFF_FF_FF` (hex `0x` and binary `0b` literals exist).
 
-### To decide: signed and unsigned nums, and overflow
+### To decide: signed and unsigned nums (overflow: decided)
 
-**Today** every num is signed (`num(8)` is -128 to 127), and a result
-that doesn't fit wraps around silently: `2147483647 + 1` is
-`-2147483648`. `>>` keeps the sign, and `${n|x}` shows a negative num's
-bits at its width. A number written in the code that doesn't fit is
-`ERROR 4`, and `num(t)` of a text that doesn't fit is a runtime error. See
+**Today** every num is signed (`num(8)` is -128 to 127). `>>` keeps the
+sign, and `${n|x}` shows a negative num's bits at its width.
+
+**Overflow is decided and done: a runtime error**, with `wrap(...)` for
+code that wants wrapping around (hashes, random numbers, checksums). A
+result that doesn't fit its num, or a value stored where it doesn't fit,
+stops the program on its line; numbers written in the code that don't fit
+are `ERROR 4`. The reasons: integer overflow is one of the most common
+serious bugs (CWE-190), it stays silent in tests with small numbers, and
+for a language people learn with, a mistake should stop with a line
+number rather than give a wrong answer. Code that wraps on purpose is
+rare and says so where it happens. See
+[Overflow](../reference/language.md#overflow),
 [Whole numbers](../reference/language.md#whole-numbers) and
 [Arithmetic](../reference/language.md#arithmetic).
 
-There are two separate questions.
+There were two separate questions; the first is still open.
 
 **1. Signed, unsigned, or both?**
 
@@ -166,12 +175,13 @@ There are two separate questions.
 | Unsigned sizes beside the signed ones (name not decided) | exact for bytes, hashes, bit masks and C's `unsigned` / `size_t` | needs rules for mixing the two kinds; C's rules are a well-known source of bugs (`-1 < 0u` is false) |
 | Signed nums, plus unsigned operations only where they matter | small: for example a shift that fills with zeros, like Java's `>>>` | signed values that are really unsigned show as negative numbers |
 
-**2. What happens when a result doesn't fit?**
+**2. What happens when a result doesn't fit?** *(decided: a runtime
+error, with `wrap(...)`; the options that were weighed:)*
 
 | Option | Like | For | Against |
 |---|---|---|---|
-| Wrap around (today) | C (unsigned), Go, Java | fast; hashes and random numbers rely on it | mistakes stay silent: `math.factorial(13)` is just wrong |
-| A runtime error | Swift; Rust in debug builds | catches the mistake with a line number, like an index outside a trail | a check after every operation; code that wants wrapping (hashes, random) needs a way to ask for it |
+| Wrap around (until 2026-12) | C (unsigned), Go, Java | fast; hashes and random numbers rely on it | mistakes stay silent: `math.factorial(13)` is just wrong |
+| **A runtime error (chosen)** | Swift; Rust in debug builds | catches the mistake with a line number, like an index outside a trail | a check after every operation; code that wants wrapping (hashes, random) needs a way to ask for it |
 | Stop at the largest/smallest value (saturate) | DSP, graphics | right for colors and sound levels | surprising for ordinary arithmetic |
 | Grow into a bigger number | Python | no overflow at all | the sizes `num(8)` ... `num(64)` stop meaning anything; slower, and needs memory for big numbers |
 

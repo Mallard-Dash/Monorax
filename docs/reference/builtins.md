@@ -39,6 +39,38 @@ ff 007
 To show values with options, put them in a text:
 [Format options](language.md#format-options).
 
+### emit
+
+`emit(x)` shows a value like `print` does, but doesn't end the line: the
+next `emit` or `print` goes on where it stopped. Use it to build a line
+from pieces, such as a row of a table or a picture, or for a prompt.
+`emit()` shows nothing.
+
+```
+cell num main() {
+    repeat row in 1->3 {
+        repeat col in 1->4 {
+            emit("${row * col|4}");
+        }
+        print();
+    }
+    emit("Done: ");
+    print(3 * 4);
+}
+```
+
+```output
+   1   2   3   4
+   2   4   6   8
+   3   6   9  12
+Done: 12
+```
+
+On a terminal the output is shown right away, so `emit("Loading...")`
+appears before a slow step, not after it. (C normally holds output back
+until a line ends.) Written to a file or a pipe, the output is collected
+and written in bigger pieces, which keeps many small `emit`s fast.
+
 ### scan
 
 `scan(x)` reads one line that the user types (or that comes from a file
@@ -423,13 +455,14 @@ A type name used like a function converts a value:
 
 | Function | Gives |
 |---|---|
-| `num(d)` | a `dec` without its decimals, rounded toward zero, as a `num(64)` |
+| `num(d)` | a `dec` without its decimals, rounded toward zero, as a `num(64)`; a runtime error if it doesn't fit one |
 | `num(t)` | the whole number in the text `t` (spaces around it are fine); a runtime error if there is none or it doesn't fit in 32 bits |
 | `dec(n)` | a num as a `dec` |
 | `dec(t)` | the number in the text `t`, like `"2.5"`, `"-3"` or `"1e3"`; a runtime error if there is none |
 | `flag(x)` | `1` unless `x` is `0` |
 | `text(x)` | any value as text, the same as `"${x}"` |
 | `isnum(t)` | `1` if `num(t)` would work, else `0` |
+| `wrap(e)` | `e` worked out with whole numbers that wrap around instead of stopping the program, for hashes, random numbers and the like; its value may be stored in a smaller num, keeping the bits that fit (see [Overflow](language.md#overflow)) |
 
 ## Text functions
 

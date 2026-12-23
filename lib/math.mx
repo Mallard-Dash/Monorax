@@ -8,8 +8,8 @@
 ##     }
 ##
 ## Whole numbers: abs, min, max, clamp, sign, gcd, lcm, sqrt, is_prime and
-## factorial take and give nums (32-bit whole numbers); results that don't
-## fit in 32 bits wrap around, as everywhere in Monorax.
+## factorial take and give nums (32-bit whole numbers); a result that
+## doesn't fit in 32 bits stops the program, as everywhere in Monorax.
 ##
 ## Decimals: the C math library's functions (sin, cos, exp, log, pow ...),
 ## declared below as extern cells, and root, absd, mind, maxd, clampd, rad
@@ -167,8 +167,10 @@ cell Point vertex(dec a, dec b, dec c) {
     return Point(x: x, y: a * x * x + b * x + c)
 }
 
-## The distance of n from 0: abs(-5) is 5. (abs(-2147483648) stays
-## -2147483648, because 2147483648 doesn't fit in a num.)
+## ---------- whole numbers ----------
+
+## The distance of n from 0: abs(-5) is 5. (abs(-2147483648) is a runtime
+## error, because 2147483648 doesn't fit in a num.)
 cell num abs(num n) {
     if n < 0 {
         return -n
@@ -274,7 +276,8 @@ cell num is_prime(num n) {
 }
 
 ## 1 * 2 * ... * n: factorial(5) is 120, and factorial(0) is 1. 0 for a
-## negative n. From factorial(13) on, the result doesn't fit in a num.
+## negative n. From factorial(13) on, the result doesn't fit in a num (a
+## runtime error).
 cell num factorial(num n) {
     if n < 0 {
         return 0

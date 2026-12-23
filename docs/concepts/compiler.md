@@ -160,7 +160,8 @@ The compiler's files share their types and functions through
 | `compiler/monorax.h` | all | the types (`Type`, `Expr`, `Stmt`, `Var`, `Function` ...), the shared tables, every function used by more than one file |
 | `compiler/tables.c` | parser | the tables, token helpers (`peek`, `advance`, `expect_*`), errors (`fail`), warnings (`warn`, `print_warnings`), type names |
 | `compiler/types.c` | parser | reading types (`parse_type`), type checks (`need_num`, `need_fit`, `need_flag` ...), variables and register counts |
-| `compiler/parse_expr.c` | parser | expressions by precedence, operator nodes, constant folding (`fold`), numbers |
+| `compiler/parse_expr.c` | parser | expressions by precedence, operator nodes, numbers |
+| `compiler/fold.c` | parser | constant folding (`fold`), the `ERROR 4` check for constants that don't fit (`need_no_overflow`), `wrap(...)` |
 | `compiler/parse_call.c` | parser | calls, built-ins, text functions, conversions, `scan`, `[...]`, `rev`, indexes |
 | `compiler/parse_text.c` | parser | `"..."` and `${...}` with its options |
 | `compiler/parse_stmt.c` | parser | statements, blocks, `if`, declarations, assignments, `repeat` |
@@ -171,7 +172,7 @@ The compiler's files share their types and functions through
 | `compiler/parse_scroll.c` | parser | scrolls (files): `scroll(path)`, `push`/`pull`/`has`/`save`/`wipe` on one, `found`, where a scroll can't go (ERROR 35), the warnings about writes that never reach the file |
 | `compiler/parse_shape.c` | parser | shapes: finding and reading them, shape names in types, `Point(x: 1)` (`parse_new`), fields as paths (`parse_postfix`) |
 | `compiler/gen_util.c` | code generator | stack slots and registers, number conversions, runtime calls, building collections |
-| `compiler/gen_math.c` | code generator | operands, conditions (`gen_branch`), division, bitwise operators, `num(64)` and `dec` operators, runtime-error helpers |
+| `compiler/gen_math.c` | code generator | operands, conditions (`gen_branch`), division, bitwise operators, `num(64)` and `dec` operators, runtime-error helpers, overflow checks (`gen_overflow_check`, `gen_fits`) |
 | `compiler/gen_expr.c` | code generator | `gen_expr`, texts (`gen_text`), text functions |
 | `compiler/expr_info.c` | code generator | questions about an expression: what it uses (`mentions`, `scans_into`), whether it reads an orbit variable or calls something (`left_first`) |
 | `compiler/gen_shape.c` | code generator | shapes: where a field is (`path_where`), making one, comparing, the shape tables for the runtime |

@@ -87,9 +87,10 @@ Three [latches](../reference/language.md#orbits-and-latches) (constants), all `d
 | `math.TAU` | `6.283185307179586` (`2 * PI`, a full turn) |
 | `math.E` | `2.718281828459045` |
 
-The cells above take and give `num`s, so results wrap around when they
-don't fit in 32 bits: `math.factorial(13)` and higher are wrong, and
-`math.abs` of `-2147483648` stays negative.
+The cells above take and give `num`s, so a result that doesn't fit in 32
+bits stops the program with a runtime error: `math.factorial(13)` and
+higher, and `math.abs` of `-2147483648` (see
+[Overflow](../reference/language.md#overflow)).
 
 ### Decimals and trigonometry
 

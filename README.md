@@ -33,6 +33,31 @@ cell num main() {
 A comment starts with `##`. A statement ends with `;`, as in C; the `;`
 is optional, since a line break ends a statement too.
 
+## Install
+
+Monorax runs on Linux on x86-64 (on Windows, inside WSL). There is no
+installer: you download the folder and run `bin/monorax` from it.
+
+1. Install gcc and git. Ubuntu, Debian, WSL:
+   `sudo apt install build-essential git`; Fedora: `sudo dnf install gcc git`.
+2. Download Monorax: copy the address from the green **Code** button on
+   this page, then `git clone <address> monorax` and `cd monorax`. Or
+   use **Download ZIP** from the same button.
+3. Save the example at the top of this page as `fib.mx` in the
+   `monorax` folder, then compile and run it:
+
+   ```sh
+   bin/monorax fib.mx      # the first run builds the compiler (a few seconds)
+   ./fib
+   ```
+
+4. Optional: `mkdir -p ~/.local/bin && ln -sf "$PWD/bin/monorax" ~/.local/bin/monorax`
+   lets you type `monorax` in any folder.
+
+[Install Monorax](docs/getting-started/install.md) has every step in
+detail, the commands for other Linux systems, and a troubleshooting
+table.
+
 ## Features
 
 - Functions (`cell`) with parameters, recursion and return values
@@ -41,6 +66,8 @@ is optional, since a line break ends a statement too.
   (`dec`) and yes/no values (`flag`, 0 or 1)
 - Arithmetic, comparison, logical and bitwise operators (`& | ^ << >> ~`),
   and `x += e` / `x -= e`
+- Overflow checks: a result that doesn't fit its number is a runtime
+  error instead of a silent wrap-around; `wrap(...)` asks for one
 - `if` / `else`, `chase` (while) and `repeat` (counting) loops, with `stop`
   and `skip` (break and continue)
 - `route` (switch) on a number or text, with ranges (`90->100`) and
@@ -55,7 +82,7 @@ is optional, since a line break ends a statement too.
   `Point(x: 1, y: 2)` makes one, fields go as deep as needed
   (`game.enemies[i].hp`), `=` copies and passing to a cell shares
 - A built-in arrow-key menu: `num pick = menu(["Status", "Exit"])`
-- Console input and output with `scan` and `print`
+- Console input and output with `scan`, `print` and `emit` (print without a line break)
 - Files (`scroll`), read and written line by line:
   `scroll log = scroll("log.txt")`, `push(log, "started")`,
   `repeat line in log { ... }`; pushed lines are written even when the
@@ -79,11 +106,6 @@ is optional, since a line break ends a statement too.
 - Calls to C functions from libc with `extern cell`
 - Compile-time type checking with numbered error messages, and warnings
   for code that compiles but probably does not do what was meant
-
-## Requirements
-
-- Linux on x86-64
-- `gcc` (or a compatible C compiler and the GNU assembler)
 
 ## Building and running
 

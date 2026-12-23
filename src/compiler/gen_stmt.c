@@ -7,6 +7,7 @@
 #include "monorax.h"
 
 static int gen_update_in_place(Stmt s, FILE *out);
+static void gen_print(Stmt s, FILE *out);
 
 /* A variable just declared: its text or collection is freed at the end of
  * its block. An orbit variable's lives as long as the program (it is
@@ -153,10 +154,10 @@ static void gen_stmt(Stmt s, FILE *out) {
 
     if (s.kind == STMT_SET) {
         /* t[i] = value: mx_set(t, i, value, line). */
-        gen_expr(s.end, out);
+        gen_num32(s.end, out);
         fprintf(out, "    pushq %%rax\n");
         push_depth++;
-        gen_expr(s.value, out);
+        gen_num32(s.value, out);
         fprintf(out, "    movl %%eax, %%edx\n");
         fprintf(out, "    popq %%rsi\n");
         push_depth--;
@@ -309,6 +310,7 @@ static void gen_stmt(Stmt s, FILE *out) {
         } else {
             gen_as(s.value, type, out);
             if (type == T_NUM) {
+                gen_fits_small(funcs[current_func].bits, s.value, out);
                 gen_narrow(funcs[current_func].bits, out);
             }
             number_to_rax(type, out);       /* a dec goes back in %rax */
@@ -335,28 +337,8 @@ static void gen_stmt(Stmt s, FILE *out) {
         return;
     }
 
-    if (s.kind == STMT_PRINT && s.value >= 0 && is_collection(nodes[s.value].type)) {
-        gen_print_collection(s.value, 10, 0, 0, out);
-        fprintf(out, "    movl $10, %%edi\n");      /* '\n' */
-        fprintf(out, "    call putchar@PLT\n");
-        return;
-    }
-
-    if (s.kind == STMT_PRINT && s.value >= 0 && IS_SHAPE(nodes[s.value].type)) {
-        int free_it = gen_shape(s.value, out);
-        fprintf(out, "    movq %%rax, %%rdi\n");
-        fprintf(out, "    movl $%d, %%esi\n", free_it);
-        gen_runtime_call("mx_print_shape", out);
-        fprintf(out, "    movl $10, %%edi\n");      /* '\n' */
-        fprintf(out, "    call putchar@PLT\n");
-        return;
-    }
-
-    if (s.kind == STMT_PRINT && s.value >= 0 && nodes[s.value].type == T_TEXT) {
-        int free_it = gen_text(s.value, out);
-        fprintf(out, "    movq %%rax, %%rdi\n");
-        fprintf(out, "    movl $%d, %%esi\n", free_it);
-        gen_runtime_call("mx_text_print", out);
+    if (s.kind == STMT_PRINT || s.kind == STMT_EMIT) {
+        gen_print(s, out);
         return;
     }
 
@@ -368,46 +350,71 @@ static void gen_stmt(Stmt s, FILE *out) {
         return;
     }
 
-    if (s.kind == STMT_PRINT && s.value < 0) {
-        /* print(): an empty line. */
-        fprintf(out, "    movl $10, %%edi\n");      /* '\n' */
-        fprintf(out, "    call putchar@PLT\n");
-        return;
-    }
-
     if (gen_update_in_place(s, out)) {
         return;
     }
     if (s.kind == STMT_DECLARE || s.kind == STMT_ASSIGN) {
         /* A number variable: its value, as its type, then store it. */
         gen_as(s.value, var_type, out);
-        store_number(s.var, var_type, s.bits, out);
+        store_number(s.var, var_type, s.bits, s.value, out);
         return;
     }
     gen_expr(s.value, out);
-    if (s.kind == STMT_PRINT && nodes[s.value].type == T_DEC) {
+    /* A call statement: the call has run; its result isn't used. */
+}
+
+/* print(x) and emit(x): write x as print shows it, then the line break
+ * (print) or nothing (emit). Output to a terminal waits in C's buffer
+ * until a line ends, so emit sends it on right away: a game's score line
+ * or a "Loading..." shows before the program goes on. mx_emit_end only
+ * does that for a terminal; to a file or a pipe the buffer stays, which
+ * keeps many small emits fast. */
+static void gen_print(Stmt s, FILE *out) {
+    int n = s.value;
+    if (n < 0) {
+        /* print(): an empty line; emit(): nothing. */
+    } else if (is_collection(nodes[n].type)) {
+        gen_print_collection(n, 10, 0, 0, out);
+    } else if (IS_SHAPE(nodes[n].type)) {
+        int free_it = gen_shape(n, out);
+        fprintf(out, "    movq %%rax, %%rdi\n");
+        fprintf(out, "    movl $%d, %%esi\n", free_it);
+        gen_runtime_call("mx_print_shape", out);
+    } else if (nodes[n].type == T_TEXT) {
+        int free_it = gen_text(n, out);
+        fprintf(out, "    movq %%rax, %%rdi\n");
+        fprintf(out, "    movl $%d, %%esi\n", free_it);
+        gen_runtime_call("mx_text_print", out);
+    } else if (nodes[n].type == T_DEC) {
+        gen_expr(n, out);
         gen_runtime_call("mx_print_dec", out);     /* the value is in %xmm0 */
-    } else if (s.kind == STMT_PRINT && nodes[s.value].type == T_NUM64) {
-        uses_print64 = 1;
-        fprintf(out, "    movq %%rax, %%rsi\n");
-        fprintf(out, "    leaq .Lprint_format64(%%rip), %%rdi\n");
-        fprintf(out, "    movl $0, %%eax\n");
-        fprintf(out, "    call printf@PLT\n");
-    } else if (s.kind == STMT_PRINT) {
-        /* print(<expr>): call C's printf("%d\n", value). The x86-64 calling convention
-         * puts the 1st argument in %rdi and the 2nd in %esi, and %eax = 0
-         * says no floating-point arguments are passed. printf may change
-         * %eax, %ecx and %edx, but every variable lives on the stack, so
-         * nothing is lost. %rsp is a multiple of 16 here, as a call needs:
-         * the frame is rounded to 16 and every push in gen_expr has been
-         * popped again. */
-        uses_print = 1;
-        fprintf(out, "    movl %%eax, %%esi\n");
-        fprintf(out, "    leaq .Lprint_format(%%rip), %%rdi\n");
+    } else {
+        /* A num: C's printf("%d", value) (num(64): "%lld"). The x86-64
+         * calling convention puts the 1st argument in %rdi and the 2nd in
+         * %esi, and %eax = 0 says no floating-point arguments are passed.
+         * printf may change %eax, %ecx and %edx, but every variable lives
+         * on the stack or in a saved register, so nothing is lost. %rsp is
+         * a multiple of 16 here, as a call needs: the frame is rounded to
+         * 16 and every push in gen_expr has been popped again. */
+        gen_expr(n, out);
+        if (nodes[n].type == T_NUM64) {
+            uses_print64 = 1;
+            fprintf(out, "    movq %%rax, %%rsi\n");
+            fprintf(out, "    leaq .Lprint_format64(%%rip), %%rdi\n");
+        } else {
+            uses_print = 1;
+            fprintf(out, "    movl %%eax, %%esi\n");
+            fprintf(out, "    leaq .Lprint_format(%%rip), %%rdi\n");
+        }
         fprintf(out, "    movl $0, %%eax\n");
         fprintf(out, "    call printf@PLT\n");
     }
-    /* A call statement: the call has run; its result isn't used. */
+    if (s.kind == STMT_PRINT) {
+        fprintf(out, "    movl $10, %%edi\n");      /* '\n' */
+        fprintf(out, "    call putchar@PLT\n");
+    } else {
+        gen_runtime_call("mx_emit_end", out);
+    }
 }
 
 /* x = x + e and x = x - e (counters, totals): add e to x where x is, in
@@ -416,7 +423,7 @@ static void gen_stmt(Stmt s, FILE *out) {
  * same x either way. Gives 1 when it wrote the code. */
 static int gen_update_in_place(Stmt s, FILE *out) {
     if (s.kind != STMT_ASSIGN || s.type != T_NUM || s.bits != 32 || is_path(s.var)) {
-        return 0;               /* a num(8) or num(16) must wrap first; a
+        return 0;               /* a num(8) or num(16) must be checked; a
                                  * field's place is found right before use */
     }
     Expr e = nodes[s.value];
@@ -437,6 +444,7 @@ static int gen_update_in_place(Stmt s, FILE *out) {
         gen_expr(e.right, out);
         fprintf(out, "    %s %%eax, %s\n", op, where);
     }
+    gen_overflow_check(e.op.line, out);     /* x += 1 past the top */
     return 1;
 }
 

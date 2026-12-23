@@ -69,7 +69,7 @@ int new_node(Expr e) {
     case EXPR_BINARY:
         depth = deeper(deeper(0, e.left), e.right);
         break;
-    case EXPR_UNARY: case EXPR_CONVERT:
+    case EXPR_UNARY: case EXPR_CONVERT: case EXPR_WRAP:
         depth = deeper(0, e.left);
         break;
     case EXPR_INDEX:
@@ -131,82 +131,6 @@ static int new_text_binary(Token op, int left, int right) {
     }
     Expr e = { EXPR_BINARY, 0, op, left, right, type, 0 };
     return new_node(e);
-}
-
-/* ---------- working out constants while parsing ----------
- *
- * An operator on numbers written in the code (60 * 60) is worked out now,
- * so the program just has 3600. The rules are the same as when the
- * program runs: 32 or 64 bits that wrap around, division rounding toward
- * zero. A division by 0 is left for the program, which stops with a
- * runtime error on the right line. Decimals are left for the program too. */
-
-/* Keep the lowest `bits` bits (32 or 64) of v, as a signed number. */
-static long long wrap(unsigned long long v, int bits) {
-    return bits == 32 ? (long long)(int)(unsigned)v : (long long)v;
-}
-
-/* base ** exponent, as the code for ** computes it (see gen_expr).
- * Multiplying in 64 bits and keeping the lowest 32 at the end gives the
- * same as wrapping after every step. */
-static long long power(long long base, long long exponent, int bits) {
-    if (exponent < 0) {
-        if (base == 1) return 1;
-        if (base == -1) return (exponent & 1) ? -1 : 1;
-        return 0;
-    }
-    unsigned long long result = 1, b = (unsigned long long)base;
-    unsigned long long e = (unsigned long long)exponent;
-    while (e > 0) {
-        if (e & 1) result *= b;
-        b *= b;
-        e >>= 1;
-    }
-    return wrap(result, bits);
-}
-
-/* Gives 1 and the value in *out when op can be worked out now, with
- * numbers of `bits` bits (32 or 64). */
-static int fold(Token op, long long a, long long b, int bits, long long *out) {
-    unsigned long long ua = (unsigned long long)a, ub = (unsigned long long)b;
-    if (is_text(op, "+"))  { *out = wrap(ua + ub, bits); return 1; }
-    if (is_text(op, "-"))  { *out = wrap(ua - ub, bits); return 1; }
-    if (is_text(op, "*"))  { *out = wrap(ua * ub, bits); return 1; }
-    if (is_text(op, "/") || is_text(op, "%")) {
-        if (b == 0) {
-            return 0;                       /* a runtime error */
-        }
-        if (b == -1) {
-            *out = is_text(op, "/") ? wrap(0 - ua, bits) : 0;
-        } else {
-            *out = is_text(op, "/") ? a / b : a % b;
-        }
-        return 1;
-    }
-    if (is_text(op, "**")) { *out = power(a, b, bits); return 1; }
-    if (is_text(op, "&"))  { *out = a & b; return 1; }
-    if (is_text(op, "|"))  { *out = a | b; return 1; }
-    if (is_text(op, "^"))  { *out = a ^ b; return 1; }
-    if (is_text(op, "<<") || is_text(op, ">>")) {
-        /* b is 0 or more (new_binary checks). Shifting by the width or
-         * more shifts every bit out: << gives 0, >> keeps only the sign. */
-        int left = is_text(op, "<<");
-        if (b >= bits) {
-            *out = left ? 0 : (a < 0 ? -1 : 0);
-        } else {
-            *out = left ? wrap(ua << b, bits) : a >> b;
-        }
-        return 1;
-    }
-    if (is_text(op, "==")) { *out = a == b; return 1; }
-    if (is_text(op, "!=")) { *out = a != b; return 1; }
-    if (is_text(op, "<"))  { *out = a < b; return 1; }
-    if (is_text(op, ">"))  { *out = a > b; return 1; }
-    if (is_text(op, "<=")) { *out = a <= b; return 1; }
-    if (is_text(op, ">=")) { *out = a >= b; return 1; }
-    if (is_text(op, "&&")) { *out = a != 0 && b != 0; return 1; }
-    if (is_text(op, "||")) { *out = a != 0 || b != 0; return 1; }
-    return 0;
 }
 
 /* & | ^ << >>: the operators on the bits of whole numbers. */
@@ -273,13 +197,15 @@ int new_binary(Token op, int left, int right) {
         nodes[right].kind == EXPR_NUMBER && nodes[right].value < 0) {
         fail(4, "a shift count of 0 or more", nodes[right].op);
     }
-    long long value;
     if (nodes[left].kind == EXPR_NUMBER && nodes[right].kind == EXPR_NUMBER &&
-        math != T_DEC &&
-        fold(op, nodes[left].value, nodes[right].value,
-             math == T_NUM64 ? 64 : 32, &value)) {
-        Expr e = { EXPR_NUMBER, value, op, 0, 0, type, 0 };
-        return new_node(e);
+        math != T_DEC) {
+        int bits = math == T_NUM64 ? 64 : 32;
+        long long a = nodes[left].value, b = nodes[right].value, value;
+        need_no_overflow(op, a, b, bits);
+        if (fold(op, a, b, bits, &value)) {
+            Expr e = { EXPR_NUMBER, value, op, 0, 0, type, 0 };
+            return new_node(e);
+        }
     }
     Expr e = { EXPR_BINARY, 0, op, left, right, type, 0 };
     return new_node(e);
@@ -592,7 +518,9 @@ static int parse_unary(void) {
             } else if (type == T_DEC) {
                 folded = dec_bits(-bits_dec(v));
             } else {
-                folded = wrap(0 - (unsigned long long)v, type == T_NUM64 ? 64 : 32);
+                /* -(-2147483647 - 1) doesn't fit: 0 - v checks it */
+                need_no_overflow(op, 0, v, type == T_NUM64 ? 64 : 32);
+                folded = wrap_bits(0 - (unsigned long long)v, type == T_NUM64 ? 64 : 32);
             }
             Expr e = { EXPR_NUMBER, folded, op, 0, 0, type, 0 };
             result = new_node(e);

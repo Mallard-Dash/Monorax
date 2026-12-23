@@ -11,7 +11,7 @@ static int text_function_node(Token name, int start, int count);
 
 /* The names of the built-in cells (see parse_builtin). */
 static const char *BUILTINS[] = { "push", "pull", "len", "has", "menu", "save",
-                                  "wipe", "found", NULL };
+                                  "wipe", "found", "wrap", NULL };
 
 const TextFunction TEXT_FUNCTIONS[] = {
     { "upper",      "mx_text_upper",      1, { T_TEXT },                 T_TEXT },
@@ -515,6 +515,8 @@ int parse_call(void) {
         name = expect_type(TOK_NAME, "the name of a cell after the dot");
     } else if (text_function(name) >= 0) {
         return parse_text_function(name);
+    } else if (is_text(name, "wrap")) {
+        return parse_wrap(name);            /* see fold.c */
     } else if (is_builtin(name)) {
         return parse_builtin(name);
     }

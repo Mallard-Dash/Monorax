@@ -18,6 +18,9 @@ static void print_expr(int n, int depth) {
     } else if (e.kind == EXPR_CONVERT) {
         printf("Convert to %s\n", type_name(e.type));
         print_expr(e.left, depth + 1);
+    } else if (e.kind == EXPR_WRAP) {
+        printf("Wrap\n");
+        print_expr(e.left, depth + 1);
     } else if (e.kind == EXPR_VARIABLE && is_path((int)e.value)) {
         printf("Field %.*s\n", e.op.len, e.op.start);
     } else if (e.kind == EXPR_VARIABLE) {
@@ -116,6 +119,7 @@ static void print_stmt(Stmt s, int depth) {
     case STMT_IF:      printf("If\n");     break;
     case STMT_CHASE:   printf("Chase\n");  break;
     case STMT_PRINT:   printf("Print\n");  break;
+    case STMT_EMIT:    printf("Emit\n");   break;
     case STMT_CALL:    printf("Call statement\n"); break;
     case STMT_REPEAT:  printf("Repeat %.*s\n", s.name.len, s.name.start); break;
     case STMT_STOP:    printf("Stop\n");   break;

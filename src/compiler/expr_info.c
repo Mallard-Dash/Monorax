@@ -62,7 +62,7 @@ static int uses(int n, int var, int only_scans) {
                uses(args[e.left + 1], var, only_scans);
     case EXPR_SCAN:
         return same_place((int)e.value, var) || uses(e.left, var, only_scans);
-    case EXPR_UNARY: case EXPR_CONVERT:
+    case EXPR_UNARY: case EXPR_CONVERT: case EXPR_WRAP:
         return uses(e.left, var, only_scans);
     case EXPR_BINARY:
         return uses(e.left, var, only_scans) || uses(e.right, var, only_scans);
@@ -119,7 +119,7 @@ static int any_part(int n, int (*test)(Expr e)) {
         return any_part(e.right, test);
     case EXPR_SLICE:
         return any_part(args[e.left], test) || any_part(args[e.left + 1], test);
-    case EXPR_SCAN: case EXPR_UNARY: case EXPR_CONVERT:
+    case EXPR_SCAN: case EXPR_UNARY: case EXPR_CONVERT: case EXPR_WRAP:
         return any_part(e.left, test);
     case EXPR_BINARY:
         return any_part(e.left, test) || any_part(e.right, test);

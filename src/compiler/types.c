@@ -259,7 +259,7 @@ int is_fixed(int n) {
         return 1;
     case EXPR_VARIABLE:
         return vars[e.value].latch;
-    case EXPR_UNARY: case EXPR_CONVERT:
+    case EXPR_UNARY: case EXPR_CONVERT: case EXPR_WRAP:
         return is_fixed(e.left);
     case EXPR_BINARY:
         return is_fixed(e.left) && is_fixed(e.right);
@@ -355,7 +355,7 @@ int unfixed_part(int n) {
             }
         }
         return n;
-    case EXPR_UNARY: case EXPR_CONVERT:
+    case EXPR_UNARY: case EXPR_CONVERT: case EXPR_WRAP:
         return is_fixed(e.left) ? n : unfixed_part(e.left);
     case EXPR_BINARY:
         return !is_fixed(e.left) ? unfixed_part(e.left)

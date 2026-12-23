@@ -150,7 +150,7 @@ static int find_push(int n, int var) {
             }
         }
         return found;
-    case EXPR_UNARY: case EXPR_CONVERT:
+    case EXPR_UNARY: case EXPR_CONVERT: case EXPR_WRAP:
         return find_push(e.left, var);
     case EXPR_BINARY:
         found = find_push(e.left, var);

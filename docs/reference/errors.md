@@ -24,7 +24,7 @@ found instead. The codes are stable: tools like the
 | 1 | A specific keyword or symbol is missing | `Expected }, Got end of file` |
 | 2 | A token of the wrong kind (a name, a number, a line break) | `Expected a name, Got 5` |
 | 3 | A size in `num(...)` that isn't 8, 16, 32 or 64, or a size for `dec` or `flag` | `Expected 8, 16, 32 or 64 bits, Got 12` |
-| 4 | A number written in the code doesn't fit where it goes: too big for its num, not `0` or `1` for a flag, or a negative shift | `Expected a number that fits in num(8) (-128 to 127), Got 300` |
+| 4 | A number written in the code doesn't fit where it goes: too big for its num, not `0` or `1` for a flag, or a negative shift; or arithmetic on such numbers whose result doesn't fit its num (`2147483647 + 1`, `10 ** 12`) | `Expected a number that fits in num(8) (-128 to 127), Got 300` |
 | 5 | Something other than a `cell`, `extern cell`, `shape`, `Orbit` or `Args` at the top level | `Expected cell, shape, Orbit, Args or end of file, Got num` |
 | 6 | No `cell` called `main` | `Expected a cell called main, Got end of file` |
 | 8 | A character Monorax doesn't know (the lexer), or a `.` where it can't go (a method call, a field of a cell's result) | `Expected a valid character, Got $` |
@@ -111,6 +111,7 @@ out first, even to a file or pipe, and then the error goes to stderr:
 |---|---|
 | `division by zero` | `/` or `%` by `0` or `0.0` |
 | `shift by a negative number` | `x << n` or `x >> n` with a negative `n` |
+| `a whole number doesn't fit its num (it would wrap around; write wrap(...) if it should)` | a result too big or too small for its num (`+ - * ** -x`, `+=`, `-=`), or a value stored where it doesn't fit (`num(8)`, a `num(64)` into a `num` or a collection, `num(d)` of a huge `dec`); see [Overflow](language.md#overflow) |
 | `index 5 is outside the trail (indexes 0 to 2)` | `t[i]` or `t[i] = v` outside an array or trail (or `(it is empty)`) |
 | `index 9 is outside the text (indexes 0 to 2, or -3 to -1 from the end)` | `t[i]` outside a text |
 | `can't pull from an empty trail` | `pull(t)` on an empty trail |

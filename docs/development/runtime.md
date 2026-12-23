@@ -18,7 +18,7 @@ library; all their names start with `mx_`.
 | [`shape.c`](../../src/runtime/shape.c) | shapes: making, copying, assigning, freeing, comparing, showing; collections of shapes |
 | [`text.c`](../../src/runtime/text.c) | texts: making, joining, comparing, indexing, slicing; building `"${...}"` |
 | [`textfn.c`](../../src/runtime/textfn.c) | the text functions (`upper`, `find`, `replace`, `num(t)` ...) |
-| [`io.c`](../../src/runtime/io.c) | `print` of texts and collections, `scan`, showing decimals |
+| [`io.c`](../../src/runtime/io.c) | `print` and `emit` of texts and collections, `scan`, showing decimals |
 | [`scroll.c`](../../src/runtime/scroll.c) | scrolls (files): open, push, pull, has, save, wipe, found; writing what waits at exit and on signals |
 | [`menu.c`](../../src/runtime/menu.c) | the built-in `menu` |
 | [`keys.c`](../../src/runtime/keys.c) | single key presses for [`lib/keys.mx`](../../lib/keys.mx) |
@@ -201,7 +201,11 @@ the loop's shape.
 
 The generated code prints a plain number with `printf` directly; the
 runtime and `printf` share C's output buffer, so everything appears in
-order.
+order. The runtime's print functions (`mx_text_print`, `mx_print_dec`,
+`mx_print` ...) never end the line themselves: for `print` the generated
+code adds the `'\n'` with `putchar`, and for `emit` it calls
+`mx_emit_end()`, which flushes the buffer when the output is a terminal
+(`isatty(1)`, checked once).
 
 ## The menu
 

@@ -100,8 +100,10 @@ typedef enum { EXPR_NUMBER, EXPR_VARIABLE, EXPR_UNARY, EXPR_BINARY,
                                  * slot that holds it while it is made,
                                  * left = its first (field, value) pair
                                  * in args[], right = how many pairs    */
-               EXPR_CELL        /* a cell used as a value (square,
+               EXPR_CELL,       /* a cell used as a value (square,
                                  * math.sin): value = the cell in funcs[] */
+               EXPR_WRAP        /* wrap(e): left = e, worked out without
+                                 * overflow checks (see fold.c)         */
              } ExprKind;
 
 /*   EXPR_TEXTFN   upper(t), find(t, part), num(t) ...: value = which one
@@ -175,7 +177,10 @@ typedef struct {
  * by index, and -1 marks the end. Like expressions, statements live in a
  * fixed array, stmts[]. */
 typedef enum { STMT_RETURN, STMT_DECLARE, STMT_ASSIGN,
-               STMT_IF, STMT_CHASE, STMT_PRINT, STMT_CALL,
+               STMT_IF, STMT_CHASE,
+               STMT_PRINT,      /* print(x): value = x, or -1 for print() */
+               STMT_EMIT,       /* emit(x): print without the line break */
+               STMT_CALL,
                STMT_REPEAT, STMT_STOP, STMT_SKIP,
                STMT_SET,        /* t[i] = value: var = t, end = i       */
                STMT_EACH,       /* repeat x in t: value = t or rev[t],
@@ -451,6 +456,9 @@ extern char *slot_banned;
 /* types.c */
 extern int loop_depth;
 
+/* fold.c */
+extern int wrap_depth;
+
 /* parse_expr.c */
 extern const char *SUM_OPS[];
 extern const char *PRODUCT_OPS[];
@@ -469,6 +477,9 @@ extern const char *ARG_REGS32[ARG_REG_COUNT];
 extern int uses_div_check;
 extern int uses_shift_check;
 extern const char *VAR_REGS64[MAX_REGS];
+
+/* gen_math.c */
+extern int wrapping;
 
 /* ---------- functions, by the file they are in ---------- */
 
@@ -520,6 +531,12 @@ void need_flag(int n);
 void need_collection_var(int n, const char *what);
 void need_printable(int n);
 int new_hidden_var(void);
+
+/* fold.c */
+long long wrap_bits(unsigned long long v, int bits);
+void need_no_overflow(Token op, long long a, long long b, int bits);
+int fold(Token op, long long a, long long b, int bits, long long *out);
+int parse_wrap(Token name);
 
 /* parse_expr.c */
 void enter(Token at);
@@ -622,8 +639,9 @@ void gen_as(int n, Type to, FILE *out);
 void number_to_rax(Type type, FILE *out);
 void gen_narrow(int bits, FILE *out);
 int gen_any(int n, Type kind, FILE *out);
+void gen_num32(int n, FILE *out);
 void gen_fresh(int n, FILE *out);
-void store_number(int v, Type type, int bits, FILE *out);
+void store_number(int v, Type type, int bits, int value, FILE *out);
 void test_zero(Type type, FILE *out);
 void gen_runtime_call(const char *name, FILE *out);
 void gen_load_collection(int v, const char *reg, FILE *out);
@@ -635,6 +653,12 @@ void gen_free_owned(int height, int except, FILE *out);
 void gen_division(Expr e, FILE *out);
 void gen_divide_by_constant(int d, int remainder, FILE *out);
 void gen_error_helper(const char *name, FILE *out);
+int may_wrap(int n);
+void gen_overflow_check(int line, FILE *out);
+void gen_fits(int bits, int n, FILE *out);
+void gen_fits_small(int bits, int n, FILE *out);
+void gen_overflow_helpers(FILE *out);
+int uses_overflow_helper(void);
 void gen_bitwise(Expr e, const char *right, int wide, FILE *out);
 void gen_operands(Expr e, char *right, FILE *out);
 int is_compare(Token op);
