@@ -13,7 +13,7 @@
  *
  * The first pass notes where a file's orbit is and skips it, like a
  * cell's body. Once every cell's header is known, parse_orbits reads each
- * orbit, the files a file fetches first (so latch num A = math.B works),
+ * orbit, the files a file fetches first (so latch i32 A = math.B works),
  * before any cell's body, so cells can use its variables. The
  * declarations become the body of a hidden cell, the start cell, which the
  * program runs before main (see generate). */
@@ -50,7 +50,7 @@ void skip_orbit(void) {
 }
 
 static int is_declare_start(Token t) {
-    static const char *WORDS[] = { "latch", "num", "dec", "flag", "text",
+    static const char *WORDS[] = { "latch", "i8", "i16", "i32", "i64", "f64", "flag", "text",
                                    "array", "trail", "atlas", "scroll", "cell", NULL };
     for (int i = 0; WORDS[i] != NULL; i++) {
         if (is_keyword(t, WORDS[i])) {
@@ -92,7 +92,7 @@ static void parse_orbit(int m) {
         while (!is_text(peek(), "}") && peek().type != TOK_EOF) {
             if (!is_declare_start(peek())) {
                 fail(31, "a declaration (an Orbit holds only variables and "
-                     "latches, like num score = 0)", peek());
+                     "latches, like i32 score = 0)", peek());
             }
             int s = parse_declare();
             Token name = stmts[s].name;
@@ -125,7 +125,7 @@ static void parse_orbit(int m) {
 /* ---------- Args: the program's command-line options ----------
  *
  *   args   = "Args" [ STRING ] "{" NEWLINE* { option NEWLINE NEWLINE* } "}"
- *   option = ( "flag" | num | "dec" | "text" ) NAME STRING STRING [ "=" expr ]
+ *   option = ( "flag" | int | "float" | "text" ) NAME STRING STRING [ "=" expr ]
  *          | "trail" "(" "text" ")" NAME [ STRING ]          (the rest)
  *
  * Only the program's own file has one. Each option is an orbit variable of
@@ -245,8 +245,8 @@ static void parse_args(void) {
         Token at = peek();
         int bits;
         Type type = parse_type(&bits);
-        need_no_scroll(type, at, "flag, num, dec or text for an option");
-        need_no_cell(type, at, "flag, num, dec or text for an option");
+        need_no_scroll(type, at, "flag, i32, f64 or text for an option");
+        need_no_cell(type, at, "flag, i32, f64 or text for an option");
         Token name = expect_type(TOK_NAME, "a name");
         if (find_var(name) >= 0) {
             fail(13, "a new variable name", name);
@@ -267,7 +267,7 @@ static void parse_args(void) {
             stmts[s].var = add_var(name, type, 0);
             args_rest = stmts[s].var;
         } else if (is_collection(type)) {
-            fail(32, "flag, num, dec or text for an option (or trail(text) for "
+            fail(32, "flag, i32, f64 or text for an option (or trail(text) for "
                  "the other arguments)", at);
         } else {
             Option *o = &options[option_count];

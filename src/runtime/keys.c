@@ -1,7 +1,7 @@
 /* keys.c: reading single key presses, for lib/keys.mx (games, live
  * programs).
  *
- *     extern cell text mx_key_read(num wait)
+ *     extern cell text mx_key_read(i32 wait)
  *
  * gives the next key as a name: "a", "A", "7", "?", "space", "enter",
  * "esc", "tab", "backspace", "up", "down", "left", "right", "home", "end",

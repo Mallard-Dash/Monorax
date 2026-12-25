@@ -60,13 +60,12 @@
       "match": "##.*$"
     },
     "cell-definition": {
-      "comment": "cell num(32) main(  -> highlight the function name",
-      "match": "\\b(cell)\\s+(num|dec|flag|sym|none|array|trail|atlas|text|scroll|[A-Z][A-Za-z0-9_]*)(?:\\s*\\(\\s*(\\d+)\\s*\\))?\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "comment": "cell i32 main(  -> highlight the function name",
+      "match": "\\b(cell)\\s+(i8|i16|i32|i64|f64|flag|sym|none|array|trail|atlas|text|scroll|[A-Z][A-Za-z0-9_]*)\\s+([A-Za-z_][A-Za-z0-9_]*)",
       "captures": {
         "1": { "name": "keyword.other.cell.monorax" },
         "2": { "name": "storage.type.monorax" },
-        "3": { "name": "constant.numeric.monorax" },
-        "4": { "name": "entity.name.function.monorax" }
+        "3": { "name": "entity.name.function.monorax" }
       }
     },
     "shape-definition": {
@@ -119,7 +118,7 @@
         },
         {
           "name": "storage.type.monorax",
-          "match": "\\b(num|dec|flag|sym|array|trail|atlas|text|scroll)\\b"
+          "match": "\\b(i8|i16|i32|i64|f64|flag|sym|array|trail|atlas|text|scroll)\\b"
         },
         {
           "name": "keyword.other.monorax",

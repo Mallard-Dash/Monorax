@@ -2,7 +2,7 @@
 ##
 ##     fetch color
 ##
-##     cell num main() {
+##     cell i32 main() {
 ##         print(color.red("Wrong password!"))
 ##         print("DATABASE [${color.green("OK")}]")
 ##     }
@@ -93,17 +93,17 @@ cell text invert(text t) {
 ## 232-255 grays from dark to light.
 
 ## The text in color n (0-255).
-cell text fg(num n, text t) {
+cell text fg(i32 n, text t) {
     return paint("38;5;${n}", t)
 }
 
 ## The text on a background of color n (0-255).
-cell text bg(num n, text t) {
+cell text bg(i32 n, text t) {
     return paint("48;5;${n}", t)
 }
 
 ## A color of the cube from red, green and blue, each 0-5, for fg and bg:
 ## color.fg(color.rgb(5, 2, 0), "orange").
-cell num rgb(num red, num green, num blue) {
+cell i32 rgb(i32 red, i32 green, i32 blue) {
     return 16 + 36 * red + 6 * green + blue
 }

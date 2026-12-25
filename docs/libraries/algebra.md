@@ -3,7 +3,7 @@
 Polynomials worked on exactly, and any function worked on numerically.
 Write a polynomial as text (`algebra.poly("3x^2 - 1")`), then derive,
 integrate, add, multiply or solve it; or pass any cell that takes and
-gives a `dec` to find its slope, zeros and area. It fetches
+gives an `f64` to find its slope, zeros and area. It fetches
 [math](math.md).
 
 Source: [`lib/algebra.mx`](../../lib/algebra.mx).
@@ -18,26 +18,26 @@ fetch algebra;                              ## then algebra.<name>
 
 ## polynomials (algebra.Poly): exact
 Poly   algebra.poly(text formula);          ## poly("3x^3 - 2x + 1")
-Poly   algebra.term(dec k, num power);      ## term(3.0, 2) is 3x^2
+Poly   algebra.term(f64 k, i32 power);      ## term(3.0, 2) is 3x^2
 text   algebra.show(Poly p);                ## "3x^3 - 2x + 1"
-dec    algebra.eval(Poly p, dec x);         ## the value at x
-num    algebra.degree(Poly p);
-dec    algebra.coef(Poly p, num power);
+f64    algebra.eval(Poly p, f64 x);         ## the value at x
+i32    algebra.degree(Poly p);
+f64    algebra.coef(Poly p, i32 power);
 Poly   algebra.add(p, q);  algebra.sub(p, q);  algebra.mul(p, q);
-Poly   algebra.scale(Poly p, dec k);
+Poly   algebra.scale(Poly p, f64 k);
 Poly   algebra.derive(Poly p);              ## 9x^2 - 2
 Poly   algebra.integrate(Poly p);           ## constant 0
-dec    algebra.area_of(Poly p, dec a, dec b);
+f64    algebra.area_of(Poly p, f64 a, f64 b);
 math.Roots  algebra.zeros(Poly p);          ## degree 2 or less
-math.Roots  algebra.zero_in(Poly p, dec a, dec b);
+math.Roots  algebra.zero_in(Poly p, f64 a, f64 b);
 
-## functions: f is any cell dec(dec), passed by name (math.sin, square)
-dec    algebra.slope(f, dec x);             ## f'(x)
-dec    algebra.bend(f, dec x);              ## f''(x)
-math.Roots  algebra.solve(f, dec a, dec b); ## a zero between a and b
-math.Roots  algebra.newton(f, dec guess);   ## a zero near the guess
-dec    algebra.area(f, dec a, dec b);       ## the integral
-num    algebra.table(f, dec a, dec b, dec step); ## prints x and f(x)
+## functions: f is any cell f64(f64), passed by name (math.sin, square)
+f64    algebra.slope(f, f64 x);             ## f'(x)
+f64    algebra.bend(f, f64 x);              ## f''(x)
+math.Roots  algebra.solve(f, f64 a, f64 b); ## a zero between a and b
+math.Roots  algebra.newton(f, f64 guess);   ## a zero near the guess
+f64    algebra.area(f, f64 a, f64 b);       ## the integral
+i32    algebra.table(f, f64 a, f64 b, f64 step); ## prints x and f(x)
 ```
 
 ## Reference
@@ -45,7 +45,7 @@ num    algebra.table(f, dec a, dec b, dec step); ## prints x and f(x)
 ```
 fetch algebra;
 
-cell num main() {
+cell i32 main() {
     algebra.Poly p = algebra.poly("3x^3 - 2x + 1");
     print(algebra.show(algebra.derive(p)));
     print(algebra.show(algebra.integrate(p)));
@@ -84,19 +84,19 @@ with a runtime error that shows that part.
 
 ### Functions
 
-Any cell that takes a `dec` and gives a `dec` (a
-[cell value](../reference/language.md#cells-as-values) of type `cell dec(dec)`) can be
+Any cell that takes an `f64` and gives an `f64` (a
+[cell value](../reference/language.md#cells-as-values) of type `cell f64(f64)`) can be
 worked on numerically:
 
 ```
 fetch math;
 fetch algebra;
 
-cell dec f(dec x) {
+cell f64 f(f64 x) {
     return x * x - 2.0;
 }
 
-cell num main() {
+cell i32 main() {
     print("${algebra.slope(f, 3.0)|.4}");
     math.Roots r = algebra.solve(f, 0.0, 2.0);
     print(r.x1);

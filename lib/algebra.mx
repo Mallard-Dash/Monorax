@@ -2,18 +2,18 @@
 ##
 ##     fetch algebra
 ##
-##     cell num main() {
+##     cell i32 main() {
 ##         algebra.Poly p = algebra.poly("3x^3 - 2x + 1")
 ##         print(algebra.show(algebra.derive(p)))      ## 9x^2 - 2
 ##         print(algebra.eval(p, 2.0))                 ## 21.0
 ##     }
 ##
 ## Polynomials (Poly) are exact: derive, integrate, add, sub, mul and
-## scale work on the coefficients. Functions are cells that take a dec and
-## give a dec (cell dec(dec)), passed by name: slope, bend, solve, newton,
+## scale work on the coefficients. Functions are cells that take a float and
+## give a float (cell f64(f64)), passed by name: slope, bend, solve, newton,
 ## area and table work them out numerically.
 ##
-##     cell dec f(dec x) {
+##     cell f64 f(f64 x) {
 ##         return x * x - 2.0
 ##     }
 ##     math.Roots r = algebra.solve(f, 0.0, 2.0)      ## r.x1 is root(2)
@@ -22,8 +22,8 @@ fetch math
 
 ## One term of a polynomial: k * x^power.
 shape Term {
-    dec k
-    num power
+    f64 k
+    i32 power
 }
 
 ## A polynomial: its terms, the highest power first, each power once, and
@@ -45,18 +45,18 @@ cell Poly normal(trail(Term) raw) {
     }
     Poly p
     chase len(powers) > 0 {
-        num best = 0
-        num i = 1
+        i32 best = 0
+        i32 i = 1
         chase i < len(powers) {
             if powers[i] > powers[best] {
                 best = i
             }
             i += 1
         }
-        num top = powers[best]
+        i32 top = powers[best]
         powers[best] = powers[len(powers) - 1]
         pull(powers)
-        dec k = 0.0
+        f64 k = 0.0
         repeat t in raw {
             if t.power == top {
                 k += t.k
@@ -70,7 +70,7 @@ cell Poly normal(trail(Term) raw) {
 }
 
 ## The polynomial k * x^power: term(3.0, 2) is 3x^2.
-cell Poly term(dec k, num power) {
+cell Poly term(f64 k, i32 power) {
     trail(Term) raw = [Term(k: k, power: power)]
     return normal(raw)
 }
@@ -81,8 +81,8 @@ cell Poly term(dec k, num power) {
 cell Poly poly(text formula) {
     text s = lower(replace(replace(formula, " ", ""), "*", ""))
     trail(Term) raw
-    num start = 0
-    num i = 1
+    i32 start = 0
+    i32 i = 1
     chase i <= len(s) {
         flag at_end = i == len(s)
         flag cut = at_end
@@ -102,29 +102,29 @@ cell Poly poly(text formula) {
 
 ## One term of a formula, with its sign: "-3x^2", "+x", "7".
 cell Term read_term(text piece) {
-    dec sign = 1.0
+    f64 sign = 1.0
     if startswith(piece, "-") {
         sign = -1.0
         piece = piece[1:]
     } else if startswith(piece, "+") {
         piece = piece[1:]
     }
-    num at = find(piece, "x")
+    i32 at = find(piece, "x")
     if at < 0 {
-        return Term(k: sign * dec(piece), power: 0)
+        return Term(k: sign * f64(piece), power: 0)
     }
     text coefficient = piece[:at]
     text rest = piece[at + 1:]
-    dec k = 1.0
+    f64 k = 1.0
     if coefficient != "" {
-        k = dec(coefficient)
+        k = f64(coefficient)
     }
-    num power = 1
+    i32 power = 1
     if rest != "" {
         if !startswith(rest, "^") {
-            power = num("x" + rest)     ## not readable: a runtime error
+            power = i32("x" + rest)     ## not readable: a runtime error
         }
-        power = num(rest[1:])
+        power = i32(rest[1:])
     }
     return Term(k: sign * k, power: power)
 }
@@ -132,16 +132,16 @@ cell Term read_term(text piece) {
 ## ---------- reading polynomials ----------
 
 ## The value at x: eval(poly("x^2 + 1"), 3.0) is 10.0.
-cell dec eval(Poly p, dec x) {
-    dec sum = 0.0
+cell f64 eval(Poly p, f64 x) {
+    f64 sum = 0.0
     repeat t in p.terms {
-        sum += t.k * x ** dec(t.power)
+        sum += t.k * x ** f64(t.power)
     }
     return sum
 }
 
 ## The highest power (0 for a number, and for the polynomial 0).
-cell num degree(Poly p) {
+cell i32 degree(Poly p) {
     if len(p.terms) == 0 {
         return 0
     }
@@ -149,7 +149,7 @@ cell num degree(Poly p) {
 }
 
 ## The coefficient of x^power: coef(poly("3x^2 + 1"), 2) is 3.0.
-cell dec coef(Poly p, num power) {
+cell f64 coef(Poly p, i32 power) {
     repeat t in p.terms {
         if t.power == power {
             return t.k
@@ -159,9 +159,9 @@ cell dec coef(Poly p, num power) {
 }
 
 ## A coefficient as text: 3.0 as "3", 0.5 as "0.5".
-cell text number(dec k) {
-    if k == dec(num(k)) && math.absd(k) < 1000000000000000.0 {
-        return "${num(k)}"
+cell text number(f64 k) {
+    if k == f64(i64(k)) && math.absd(k) < 1000000000000000.0 {
+        return "${i64(k)}"
     }
     return "${k}"
 }
@@ -173,7 +173,7 @@ cell text show(Poly p) {
     }
     text out = ""
     repeat t in p.terms {
-        dec k = t.k
+        f64 k = t.k
         if out == "" && k < 0.0 {
             out = "-"
         } else if out != "" && k < 0.0 {
@@ -209,7 +209,7 @@ cell Poly sub(Poly p, Poly q) {
 }
 
 ## Every coefficient times k.
-cell Poly scale(Poly p, dec k) {
+cell Poly scale(Poly p, f64 k) {
     trail(Term) raw
     repeat t in p.terms {
         push(raw, Term(k: t.k * k, power: t.power))
@@ -232,7 +232,7 @@ cell Poly derive(Poly p) {
     trail(Term) raw
     repeat t in p.terms {
         if t.power > 0 {
-            push(raw, Term(k: t.k * dec(t.power), power: t.power - 1))
+            push(raw, Term(k: t.k * f64(t.power), power: t.power - 1))
         }
     }
     return normal(raw)
@@ -242,13 +242,13 @@ cell Poly derive(Poly p) {
 cell Poly integrate(Poly p) {
     trail(Term) raw
     repeat t in p.terms {
-        push(raw, Term(k: t.k / dec(t.power + 1), power: t.power + 1))
+        push(raw, Term(k: t.k / f64(t.power + 1), power: t.power + 1))
     }
     return normal(raw)
 }
 
 ## The area under p from a to b (the integral), exactly.
-cell dec area_of(Poly p, dec a, dec b) {
+cell f64 area_of(Poly p, f64 a, f64 b) {
     Poly big = integrate(p)
     return eval(big, b) - eval(big, a)
 }
@@ -264,9 +264,9 @@ cell math.Roots zeros(Poly p) {
 
 ## A zero of p between a and b, where p(a) and p(b) have different signs
 ## (bisection, to the last bit). count is 0 when they don't.
-cell math.Roots zero_in(Poly p, dec a, dec b) {
-    dec fa = eval(p, a)
-    dec fb = eval(p, b)
+cell math.Roots zero_in(Poly p, f64 a, f64 b) {
+    f64 fa = eval(p, a)
+    f64 fb = eval(p, b)
     if fa == 0.0 {
         return math.Roots(count: 1, x1: a, x2: a)
     }
@@ -277,11 +277,11 @@ cell math.Roots zero_in(Poly p, dec a, dec b) {
         return math.Roots(count: 0)
     }
     repeat i in 1->200 {
-        dec middle = (a + b) / 2.0
+        f64 middle = (a + b) / 2.0
         if middle == a || middle == b {
             stop
         }
-        dec fm = eval(p, middle)
+        f64 fm = eval(p, middle)
         if fm == 0.0 {
             return math.Roots(count: 1, x1: middle, x2: middle)
         }
@@ -292,30 +292,30 @@ cell math.Roots zero_in(Poly p, dec a, dec b) {
             b = middle
         }
     }
-    dec x = (a + b) / 2.0
+    f64 x = (a + b) / 2.0
     return math.Roots(count: 1, x1: x, x2: x)
 }
 
-## ---------- functions: cell dec(dec) ----------
+## ---------- functions: cell f64(f64) ----------
 
 ## The derivative of f at x, f'(x), numerically (a central difference):
 ## slope(math.sin, 0.0) is about 1.0.
-cell dec slope(cell dec(dec) f, dec x) {
-    dec h = 0.000001 * math.maxd(1.0, math.absd(x))
+cell f64 slope(cell f64(f64) f, f64 x) {
+    f64 h = 0.000001 * math.maxd(1.0, math.absd(x))
     return (f(x + h) - f(x - h)) / (2.0 * h)
 }
 
 ## The second derivative f''(x): how the curve bends (above 0: upwards).
-cell dec bend(cell dec(dec) f, dec x) {
-    dec h = 0.0001 * math.maxd(1.0, math.absd(x))
+cell f64 bend(cell f64(f64) f, f64 x) {
+    f64 h = 0.0001 * math.maxd(1.0, math.absd(x))
     return (f(x + h) - 2.0 * f(x) + f(x - h)) / (h * h)
 }
 
 ## A zero of f between a and b, where f(a) and f(b) have different signs
 ## (bisection: slow but sure). count is 0 when they don't.
-cell math.Roots solve(cell dec(dec) f, dec a, dec b) {
-    dec fa = f(a)
-    dec fb = f(b)
+cell math.Roots solve(cell f64(f64) f, f64 a, f64 b) {
+    f64 fa = f(a)
+    f64 fb = f(b)
     if fa == 0.0 {
         return math.Roots(count: 1, x1: a, x2: a)
     }
@@ -326,11 +326,11 @@ cell math.Roots solve(cell dec(dec) f, dec a, dec b) {
         return math.Roots(count: 0)
     }
     repeat i in 1->200 {
-        dec middle = (a + b) / 2.0
+        f64 middle = (a + b) / 2.0
         if middle == a || middle == b {
             stop
         }
-        dec fm = f(middle)
+        f64 fm = f(middle)
         if fm == 0.0 {
             return math.Roots(count: 1, x1: middle, x2: middle)
         }
@@ -341,19 +341,19 @@ cell math.Roots solve(cell dec(dec) f, dec a, dec b) {
             b = middle
         }
     }
-    dec x = (a + b) / 2.0
+    f64 x = (a + b) / 2.0
     return math.Roots(count: 1, x1: x, x2: x)
 }
 
 ## A zero of f near the guess x, with Newton's method: fast, but it may
 ## miss (count 0) when the slope is flat or the guess is far away.
-cell math.Roots newton(cell dec(dec) f, dec x) {
+cell math.Roots newton(cell f64(f64) f, f64 x) {
     repeat i in 1->100 {
-        dec y = f(x)
+        f64 y = f(x)
         if math.absd(y) < 0.000000000001 {
             return math.Roots(count: 1, x1: x, x2: x)
         }
-        dec d = slope(f, x)
+        f64 d = slope(f, x)
         if d == 0.0 {
             return math.Roots(count: 0)
         }
@@ -364,12 +364,12 @@ cell math.Roots newton(cell dec(dec) f, dec x) {
 
 ## The area under f from a to b (the integral), with Simpson's rule on
 ## 1000 strips: exact for polynomials up to x^3.
-cell dec area(cell dec(dec) f, dec a, dec b) {
-    num n = 1000
-    dec h = (b - a) / dec(n)
-    dec sum = f(a) + f(b)
+cell f64 area(cell f64(f64) f, f64 a, f64 b) {
+    i32 n = 1000
+    f64 h = (b - a) / f64(n)
+    f64 sum = f(a) + f(b)
     repeat i in 1->n - 1 {
-        dec x = a + dec(i) * h
+        f64 x = a + f64(i) * h
         if i % 2 == 1 {
             sum += 4.0 * f(x)
         } else {
@@ -381,16 +381,16 @@ cell dec area(cell dec(dec) f, dec a, dec b) {
 
 ## Print f(x) for x from a to b in steps of step: a table of values, one
 ## row each (x with 3 decimals, f(x) with 6). Gives how many rows.
-cell num table(cell dec(dec) f, dec a, dec b, dec step) {
+cell i32 table(cell f64(f64) f, f64 a, f64 b, f64 step) {
     if step <= 0.0 {
         return 0
     }
-    num rows = 0
-    dec x = a
+    i32 rows = 0
+    f64 x = a
     chase x <= b + step / 1000.0 {
         print("${x|10|.3}  ${f(x)|16|.6}")
         rows += 1
-        x = a + dec(rows) * step
+        x = a + f64(rows) * step
     }
     return rows
 }

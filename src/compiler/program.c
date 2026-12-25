@@ -61,10 +61,10 @@ static void read_header(void) {
     int is_main = is_text(f.name, "main") && current_module == 0;
     need_no_scroll(f.type, type_at, "a type a cell can give back");
     if (f.external) {
-        need_no_cell(f.type, type_at, "num, flag, dec or text for an extern cell");
+        need_no_cell(f.type, type_at, "i32, flag, f64 or text for an extern cell");
     }
     if (f.external && (is_collection(f.type) || IS_SHAPE(f.type))) {
-        fail(28, "num, flag, dec or text for an extern cell (C has no "
+        fail(28, "i32, flag, f64 or text for an extern cell (C has no "
              "collections or shapes)", type_at);
     }
     if (find_shape(current_module, f.name) >= 0) {
@@ -74,7 +74,7 @@ static void read_header(void) {
         fail(17, "a new cell name (main is where the program starts)", f.name);
     }
     if (is_main && f.type != T_NUM) {
-        fail(28, "num as the type of main (its result is the exit code)",
+        fail(28, "i32 as the type of main (its result is the exit code)",
              f.name);
     }
 
@@ -91,13 +91,13 @@ static void read_header(void) {
             Token param_at = peek();
             Type type = parse_type(&bits);
             if (f.external) {
-                need_no_scroll(type, param_at, "num, flag, dec or text for an "
+                need_no_scroll(type, param_at, "i32, flag, f64 or text for an "
                                "extern cell's parameter");
-                need_no_cell(type, param_at, "num, flag, dec or text for an "
+                need_no_cell(type, param_at, "i32, flag, f64 or text for an "
                              "extern cell's parameter");
             }
             if (f.external && (is_collection(type) || IS_SHAPE(type))) {
-                fail(28, "num, flag, dec or text for an extern cell's "
+                fail(28, "i32, flag, f64 or text for an extern cell's "
                      "parameter (C has no collections or shapes)", param_at);
             }
             Token name = expect_type(TOK_NAME, "a name");
@@ -145,7 +145,7 @@ static void read_header(void) {
     funcs[func_count++] = f;
 }
 
-/* Give the most used num slots of the cell just parsed a register each,
+/* Give the most used int slots of the cell just parsed a register each,
  * then clear the counts for the next cell. */
 static void choose_registers(Function *f) {
     f->reg_count = 0;

@@ -12,13 +12,13 @@
 /* T_ARRAY ... T_TEXT have the numbers of the runtime's MX_ARRAY ... MX_TEXT,
  * so a Type can be passed to mx_new as it is.
  *
- * Numbers. A num variable has a width: num(8), num(16), num(32) (a bare
- * num) or num(64). Math is done in 32 bits (T_NUM), or in 64 bits (T_NUM64)
- * when a num(64) takes part; storing into a smaller num keeps its lowest
+ * Numbers. An int variable has a width: i8, i16, i32 (a bare
+ * int) or i64. Math is done in 32 bits (T_NUM), or in 64 bits (T_NUM64)
+ * when an i64 takes part; storing into a smaller int keeps its lowest
  * bits, so it wraps around like every overflow. Var.bits keeps the width,
- * and a num(8) or num(16) variable is stored sign-extended to 32 bits, so
- * reading one is the same as reading a num(32). T_DEC is a decimal number
- * (a C double, like Python's float); a num mixed with a dec gives a dec. */
+ * and an i8 or i16 variable is stored sign-extended to 32 bits, so
+ * reading one is the same as reading an i32. T_DEC is a decimal number
+ * (a C double, like Python's float); an int mixed with a float gives a float. */
 
 const char *type_name(Type t) {
     /* A few names at a time, so two can go into one message. */
@@ -29,10 +29,10 @@ const char *type_name(Type t) {
     if (id >= 0) {
         snprintf(value, sizeof value, "%.*s", shapes[id].name.len, shapes[id].name.start);
     } else {
-        snprintf(value, sizeof value, "%s", t & TEXT_VALUES ? "text" : "num");
+        snprintf(value, sizeof value, "%s", t & TEXT_VALUES ? "text" : "i32");
     }
     if (BASE(t) == T_CELL && CELL_ID(t) >= 0) {
-        /* cell dec(dec, num(8)): written into one buffer piece by piece */
+        /* cell f64(f64, i8): written into one buffer piece by piece */
         Signature *s = &sigs[CELL_ID(t)];
         char *name = names[next++ % 4];
         char built[sizeof names[0]];
@@ -58,7 +58,7 @@ const char *type_name(Type t) {
     if (BASE(t) == T_ATLAS && (t & ANY_FLAGS)) {
         char *name = names[next++ % 4];
         snprintf(name, sizeof names[0], "atlas(%s: %s)",
-                 t & TEXT_KEYS ? "text" : "num", value);
+                 t & TEXT_KEYS ? "text" : "i32", value);
         return name;
     }
     if ((BASE(t) == T_ARRAY || BASE(t) == T_TRAIL) && (t & VALUE_FLAGS)) {
@@ -76,9 +76,9 @@ const char *type_name(Type t) {
         return "[...] of texts";
     }
     switch (BASE(t)) {
-    case T_NUM:   return "num";
-    case T_NUM64: return "num(64)";
-    case T_DEC:   return "dec";
+    case T_NUM:   return "i32";
+    case T_NUM64: return "i64";
+    case T_DEC:   return "f64";
     case T_ARRAY: return "array";
     case T_TRAIL: return "trail";
     case T_ATLAS: return "atlas";
@@ -86,6 +86,11 @@ const char *type_name(Type t) {
     case T_SCROLL: return "scroll";
     default:      return "[...]";
     }
+}
+
+/* "n" when a type's name takes "an" (an array, an i32, an f64), else "". */
+const char *article(Type t) {
+    return BASE(t) == T_ARRAY || BASE(t) == T_ATLAS || is_number(BASE(t)) ? "n" : "";
 }
 
 /* A whole number of any width. */
@@ -98,8 +103,8 @@ int is_number(Type t) {
     return is_int(t) || t == T_DEC;
 }
 
-/* The type two numbers are worked out in: a dec if either is one, else 64
- * bits if either is a num(64), else 32 bits. */
+/* The type two numbers are worked out in: a float if either is one, else 64
+ * bits if either is an i64, else 32 bits. */
 Type common_type(Type a, Type b) {
     if (a == T_DEC || b == T_DEC) {
         return T_DEC;
@@ -112,7 +117,7 @@ int is_collection(Type t) {
     return t == T_ARRAY || t == T_TRAIL || t == T_ATLAS;
 }
 
-/* What one element of a collection (or [...]) is: a text or a num. For
+/* What one element of a collection (or [...]) is: a text or an int. For
  * an atlas, its values. */
 Type elem_type(Type t) {
     if (SHAPE_ID(t) >= 0) {
@@ -121,8 +126,8 @@ Type elem_type(Type t) {
     return t & TEXT_VALUES ? T_TEXT : T_NUM;
 }
 
-/* What indexes a collection: an atlas's keys (text or num); a position
- * (a num) for the others. */
+/* What indexes a collection: an atlas's keys (text or int); a position
+ * (an int) for the others. */
 Type key_type(Type t) {
     return t & TEXT_KEYS ? T_TEXT : T_NUM;
 }

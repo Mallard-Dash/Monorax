@@ -1,7 +1,7 @@
 /* collections.c: array, trail and atlas.
  *
  * Making, growing, copying and freeing collections, the atlas hash table,
- * reading and changing elements of collections of nums (t[i], push, pull,
+ * reading and changing elements of collections of ints (t[i], push, pull,
  * has), and walking through one in repeat x in t. Collections with texts
  * in them use the same table; their own functions are in colltext.c. */
 

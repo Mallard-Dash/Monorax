@@ -3,7 +3,7 @@
 ##
 ##     fetch keys
 ##
-##     cell num main() {
+##     cell i32 main() {
 ##         print("Press keys, q to quit")
 ##         text k = keys.wait()
 ##         chase k != "q" {
@@ -24,8 +24,8 @@
 ## scan; keys.off() does it at once.
 
 ## The C side is part of the runtime linked into every program (keys.c).
-extern cell text mx_key_read(num wait)
-extern cell num mx_keys_stop()
+extern cell text mx_key_read(i32 wait)
+extern cell i32 mx_keys_stop()
 
 ## Wait for a key and give it. Gives "" only at the end of the input.
 cell text wait() {
@@ -40,7 +40,7 @@ cell text get() {
 
 ## Wait at most ms milliseconds for a key: the key, or "" when none came.
 ## In a game loop, keys.within(100) both reads a key and sets the pace.
-cell text within(num ms) {
+cell text within(i32 ms) {
     if ms < 0 {
         ms = 0
     }
@@ -49,6 +49,6 @@ cell text within(num ms) {
 
 ## Leave key mode: keys are shown again and need Enter. (The next key
 ## read turns it on again.)
-cell num off() {
+cell i32 off() {
     return mx_keys_stop()
 }

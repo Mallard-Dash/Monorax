@@ -38,18 +38,18 @@ shape      = "shape" NAME "{" NEWLINE* { field NEWLINE NEWLINE* } "}"
 field      = type NAME [ "=" expr ]             (a number or text written out)
 orbit      = "Orbit" "{" NEWLINE* { declare NEWLINE NEWLINE* } "}"
 args       = "Args" [ STRING ] "{" NEWLINE* { option NEWLINE NEWLINE* } "}"
-option     = ( "flag" | "num" [ "(" NUMBER ")" ] | "dec" | "text" )
+option     = ( "flag" | int | "f64" | "text" )
              NAME STRING STRING [ "=" expr ]
            | "trail" "(" "text" ")" NAME [ STRING ]
 declare    = [ "latch" ] type NAME [ "=" expr ]
            | ( "array" | "trail" ) [ "(" element ")" ] NAME "[" expr "]"
-type       = "num" [ "(" NUMBER ")" ]           (8, 16, 32 or 64)
-           | "flag" | "dec" | "text" | "scroll"
+int        = "i8" | "i16" | "i32" | "i64"
+type       = int | "f64" | "flag" | "text" | "scroll"
            | "cell" type "(" [ type { "," type } ] ")"   (a cell value)
            | ( "array" | "trail" ) [ "(" element ")" ]
            | "atlas" [ "(" element ":" element ")" ]
            | shape_name
-element    = "num" | "text" | shape_name
+element    = "i32" | "text" | shape_name
 shape_name = NAME | NAME "." NAME               (Point, or geom.Point of a fetched file)
 ```
 
@@ -75,7 +75,7 @@ if         = "if" expr block [ "else" ( if | block ) ]
 route      = "route" expr "{" NEWLINE* { arm NEWLINE* }
              [ "else" block NEWLINE* ] "}"   (else also as } else {)
 arm        = value { "," value } block
-value      = expr [ "->" expr ]             (fixed values; ranges for nums)
+value      = expr [ "->" expr ]             (fixed values; ranges for ints)
 repeat     = "repeat" NAME "in" expr "->" expr [ "by" expr ] block
            | "repeat" NAME "in" ( place | rev ) block
 place      = NAME { "." NAME | "[" expr "]" }   (fields, and elements of
@@ -113,7 +113,7 @@ list       = "[" [ expr { "," expr } | expr ":" expr { "," expr ":" expr } ] "]"
 - A `NAME` (or `NAME "." NAME`) that is a cell, without `( )`, is the cell
   as a value; `NAME "(" ... ")"` with `NAME` a cell variable calls it.
 - `call` also covers the built-in functions (`push`, `len`, `upper`,
-  `menu` ...) and conversions (`num(x)`, `dec(x)`, `flag(x)`, `text(x)`),
+  `menu` ...) and conversions (`i32(x)`, `f64(x)`, `flag(x)`, `text(x)`),
   whose names are keywords. `NAME "."` in front is a fetched file:
   `math.abs(x)`.
 - `"scroll" "(" expr ")"` opens a file, and is only the value of a

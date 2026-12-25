@@ -240,7 +240,7 @@ void gen_each(Stmt s, FILE *out) {
         return;
     }
 
-    /* repeat x in t of nums, or of shapes: x is then the element itself
+    /* repeat x in t of ints, or of shapes: x is then the element itself
      * (mx_walk_shape gives its address), shared with t. */
     gen_load_collection(t, "rdi", out);
     gen_runtime_call("mx_walk_start", out);

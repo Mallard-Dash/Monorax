@@ -1,5 +1,7 @@
 # First design notes
 
+`num` and `dec` on this page are the old names of `i32` and `f64`.
+
 These are the notes Monorax started from: the first keyword table, the
 decisions for version 1 and the pseudocode the first parser was written
 from. They are kept as history. Some details have changed since (the parser

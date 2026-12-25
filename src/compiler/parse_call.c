@@ -1,7 +1,7 @@
 /* parse_call.c: calls and the built-in cells.
  *
  * Calls to cells (also in fetched files: math.abs(x)), push / pull / len /
- * has, the text functions (upper, find, replace ...), num(x), dec(x) and
+ * has, the text functions (upper, find, replace ...), i32(x), f64(x) and
  * text(x), scan, [...] lists, rev[t], t[i] and t[a:b] on a text, and the
  * hints for cells from other languages. */
 
@@ -33,19 +33,22 @@ const TextFunction TEXT_FUNCTIONS[] = {
     { "isupper",    "mx_text_isupper",    1, { T_TEXT },                 T_NUM },
     { "islower",    "mx_text_islower",    1, { T_TEXT },                 T_NUM },
     { "isnum",      "mx_text_isnum",      1, { T_TEXT },                 T_NUM },
-    { "num",        "mx_text_num",        1, { T_TEXT },                 T_NUM },
-    { "dec",        "mx_text_dec",        1, { T_TEXT },                 T_DEC },
+    { "i8",         "mx_text_i8",         1, { T_TEXT },                 T_NUM },
+    { "i16",        "mx_text_i16",        1, { T_TEXT },                 T_NUM },
+    { "i32",        "mx_text_i32",        1, { T_TEXT },                 T_NUM },
+    { "i64",        "mx_text_i64",        1, { T_TEXT },                 T_NUM64 },
+    { "f64",        "mx_text_f64",        1, { T_TEXT },                 T_DEC },
     { "split",      "mx_text_split",      2, { T_TEXT, T_TEXT },         T_TRAIL | TEXT_VALUES },
     { "join",       "mx_text_joined",     2, { T_TRAIL | TEXT_VALUES, T_TEXT }, T_TEXT },
     { NULL, NULL, 0, { T_NUM }, T_NUM }
 };
 
-/* Which text function is called name, or -1. (num and dec are keywords,
+/* Which text function is called name, or -1. (i32, f64 ... are keywords,
  * so they only count when the token is one.) */
 static int text_function(Token name) {
     for (int i = 0; TEXT_FUNCTIONS[i].name != NULL; i++) {
         if (is_text(name, TEXT_FUNCTIONS[i].name) &&
-            (name.type == TOK_KEYWORD) == (is_text(name, "num") || is_text(name, "dec"))) {
+            (name.type == TOK_KEYWORD) == is_number_word(name)) {
             return i;
         }
     }
@@ -63,7 +66,7 @@ int is_builtin(Token name) {
 
 /* ---------- collections ---------- */
 
-/* An entry of a [...]: a num or a text, the same kind as the first entry
+/* An entry of a [...]: an int or a text, the same kind as the first entry
  * of its column (first is -1 for the first entry itself). */
 static void need_element(int n, int first) {
     if (first < 0) {
@@ -82,11 +85,11 @@ static void need_element(int n, int first) {
         return;
     }
     if (nodes[first].type == T_TEXT && nodes[n].type != T_TEXT) {
-        fail(28, "a text, like the first one (a [...] holds texts or nums, "
+        fail(28, "a text, like the first one (a [...] holds texts or ints, "
              "not both)", nodes[n].op);
     }
     if (nodes[first].type != T_TEXT && nodes[n].type == T_TEXT) {
-        fail(28, "a num, like the first one (a [...] holds texts or nums, "
+        fail(28, "an int, like the first one (a [...] holds texts or ints, "
              "not both)", nodes[n].op);
     }
     if (nodes[n].type != T_TEXT) {
@@ -95,7 +98,7 @@ static void need_element(int n, int first) {
 }
 
 /* What goes into a collection, or is looked up in one, must be of the
- * kind it holds there: a text or a num. */
+ * kind it holds there: a text or an int. */
 static void need_kind(Type kind, int n) {
     if (kind == T_NUM) {
         need_num(n);
@@ -144,11 +147,11 @@ int parse_list(void) {
 
     int list_slot = new_hidden_var();
     ban_slot(list_slot);                /* holds the list while it's built */
-    /* What it holds: texts or nums, decided by the first entry. */
+    /* What it holds: texts or ints, decided by the first entry. */
     Type type = pairs < 0 ? T_LITERAL_EMPTY : pairs ? T_LITERAL_PAIRS : T_LITERAL_LIST;
     if (pairs == 1) {
         if (IS_SHAPE(nodes[list[0]].type)) {
-            fail(28, "num or text as a key (a shape can be a value: [\"a\": p])",
+            fail(28, "i32 or text as a key (a shape can be a value: [\"a\": p])",
                  nodes[list[0]].op);
         }
         type |= (nodes[list[0]].type == T_TEXT ? TEXT_KEYS : 0) |
@@ -369,12 +372,13 @@ static void hint_unknown_cell(Token name) {
         { "size", "len" }, { "contains", "has" }, { "reversed", "rev[...]" },
         { "reverse", "rev[...]" }, { "printf", "print" }, { "input", "scan" },
         { "read", "scan" }, { "scanf", "scan" }, { "str", "text" },
-        { "int", "num" }, { "atoi", "num" }, { "toupper", "upper" },
+        { "int", "i32" }, { "atoi", "i32" }, { "toupper", "upper" },
         { "toUpperCase", "upper" }, { "tolower", "lower" },
         { "toLowerCase", "lower" }, { "trim", "strip" }, { "indexOf", "find" },
         { "index", "find" }, { "strlen", "len" }, { "substr", "t[a:b]" },
-        { "substring", "t[a:b]" }, { "isnumeric", "isnum" }, { "float", "dec" },
-        { "atof", "dec" }, { "open", "scroll" }, { "write", "push" },
+        { "substring", "t[a:b]" }, { "isnumeric", "isnum" }, { "float", "f64" },
+        { "atof", "f64" }, { "num", "i32" }, { "dec", "f64" },
+        { "f32", "f64" }, { "f16", "f64" }, { "open", "scroll" }, { "write", "push" },
         { "readline", "pull" }, { "exists", "found" }, { "flush", "save" },
         { "truncate", "wipe" }, { NULL, NULL }
     };
@@ -410,10 +414,10 @@ static int text_function_node(Token name, int start, int count) {
     return new_node(e);
 }
 
-/* num(x) and dec(x). From a text they read the number in it (see
- * TEXT_FUNCTIONS). num(d) of a dec drops the decimals (rounding toward
- * zero, like int() in Python) and gives a num(64), so nothing is lost
- * before it is stored; dec(n) of a num makes it a dec. */
+/* i8(x) ... i64(x) and f64(x). From a text they read the number in it (see
+ * TEXT_FUNCTIONS). An int must fit the new width, or the program stops
+ * (gen_fits); a float's decimals are dropped, rounding toward zero like
+ * int() in Python. f64(n) of an int makes it a float. */
 int parse_conversion(Token name) {
     int count;
     int start = parse_arguments(&count);
@@ -433,17 +437,20 @@ int parse_conversion(Token name) {
     if (nodes[value].type == T_TEXT) {
         return text_function_node(name, start, count);
     }
-    int to_dec = is_text(name, "dec");
-    if (to_dec) {
+    int bits = int_word(name);          /* 0 for f64 */
+    Type to = bits == 0 ? T_DEC : bits == 64 ? T_NUM64 : T_NUM;
+    if (to == T_DEC) {
         need_number(value);
     } else if (!is_number(nodes[value].type)) {
         need_fit(T_TEXT, value);        /* says what it wants */
+    } else if (is_int(nodes[value].type)) {
+        need_fit_bits(to, bits, value); /* i8(300) is an error right away */
     }
     Type from = nodes[value].type;
-    if ((to_dec && from == T_DEC) || (!to_dec && is_int(from))) {
+    if (from == to && (to != T_NUM || value_bits(value) <= bits)) {
         return value;                   /* already that */
     }
-    Expr e = { EXPR_CONVERT, 0, name, value, 0, to_dec ? T_DEC : T_NUM64, 0 };
+    Expr e = { EXPR_CONVERT, 0, name, value, 0, to, bits };
     return new_node(e);
 }
 
@@ -535,7 +542,7 @@ int parse_call(void) {
     if (count != funcs[f].param_count) {
         wrong_count(name, funcs[f].param_count, count);
     }
-    /* A num parameter takes any num. A collection parameter shares the
+    /* An int parameter takes any int. A collection parameter shares the
      * caller's collection, so it must be a variable of exactly that type. */
     for (int i = 0; i < count; i++) {
         Type want = funcs[f].param_types[i];
@@ -573,7 +580,7 @@ int need_shared_arg(Type want, int arg) {
         char expected[200];
         snprintf(expected, sizeof expected,
                  "a%s %s variable (the cell shares it with you)",
-                 BASE(want) == T_ARRAY || BASE(want) == T_ATLAS ? "n" : "",
+                 article(want),
                  type_name(want));
         fail(28, expected, nodes[arg].op);
     }
@@ -593,7 +600,7 @@ int is_call_start(void) {
 }
 
 /*   scan = "scan" "(" [ expr "," ] NAME ")"
- * Read one line into a num or text variable, after showing the prompt. */
+ * Read one line into an int or text variable, after showing the prompt. */
 int parse_scan(void) {
     Token scan = advance();
     int count;
@@ -604,11 +611,11 @@ int parse_scan(void) {
     int target = args[start + count - 1];
     if (nodes[target].kind != EXPR_VARIABLE ||
         (!is_number(nodes[target].type) && nodes[target].type != T_TEXT)) {
-        fail(28, "a num, dec or text variable to scan into, like scan(name)",
+        fail(28, "an int, float or text variable to scan into, like scan(name)",
              nodes[target].op);
     }
     if (nodes[target].type == T_NUM && vars[nodes[target].value].bits == 1) {
-        fail(28, "a num, dec or text variable to scan into (scan into a num, "
+        fail(28, "an int, float or text variable to scan into (scan into an int, "
              "then set the flag from it)", nodes[target].op);
     }
     int prompt = -1;

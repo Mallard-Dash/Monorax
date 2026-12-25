@@ -53,8 +53,8 @@ static int power_overflows(long long base, long long exponent, long long *out) {
 /* How many wrap(...) the parser is inside: there, constants wrap around. */
 int wrap_depth = 0;
 
-/* A constant result that doesn't fit its num would wrap around without a
- * word (10 ** 12 in a num is -727379968), so it is ERROR 4 instead; the
+/* A constant result that doesn't fit its int would wrap around without a
+ * word (10 ** 12 in an int is -727379968), so it is ERROR 4 instead; the
  * running program checks the same (gen_overflow_check). Shifts and the bit
  * operators are about bits: they wrap. */
 void need_no_overflow(Token op, long long a, long long b, int bits) {
@@ -79,15 +79,15 @@ void need_no_overflow(Token op, long long a, long long b, int bits) {
     }
     char expected[200];
     if (!over && bits == 32 && (exact < INT_MIN || exact > INT_MAX)) {
-        /* Written out, a number past 32 bits is a num(64). */
-        snprintf(expected, sizeof expected, "a result that fits a num (it is %lld, "
+        /* Written out, a number past 32 bits is an i64. */
+        snprintf(expected, sizeof expected, "a result that fits an int (it is %lld, "
                  "outside -2147483648 to 2147483647; the math is done in 32 bits, so "
-                 "for a num(64) write %lld)", exact, exact);
+                 "for an i64 write %lld)", exact, exact);
         fail(4, expected, op);
     }
     if (over) {
         snprintf(expected, sizeof expected, "a result that fits a %s (it is "
-                 "outside %s)", bits == 32 ? "num" : "num(64)",
+                 "outside %s)", bits == 32 ? "int" : "i64",
                  bits == 32 ? "-2147483648 to 2147483647"
                             : "-9223372036854775808 to 9223372036854775807");
         fail(4, expected, op);
@@ -140,10 +140,10 @@ int fold(Token op, long long a, long long b, int bits, long long *out) {
 
 /* wrap(e): e is worked out with whole numbers that wrap around instead of
  * stopping the program (hashes, random numbers, checksums), and its value
- * may be stored in a smaller num, keeping the bits that fit. Everything
+ * may be stored in a smaller int, keeping the bits that fit. Everything
  * written inside the ( ) wraps; cells it calls don't. Constants inside
  * are folded with wrapping (wrap(2147483647 + 1) is -2147483648), and the
- * EXPR_WRAP node stays around them too, so num(8) b = wrap(-129) is 127
+ * EXPR_WRAP node stays around them too, so i8 b = wrap(-129) is 127
  * instead of ERROR 4. */
 int parse_wrap(Token name) {
     expect_symbol("(");
@@ -152,7 +152,7 @@ int parse_wrap(Token name) {
     wrap_depth--;
     expect_symbol(")");
     if (nodes[value].type == T_DEC) {
-        fail(28, "a whole number in wrap(...) (a dec doesn't wrap around)",
+        fail(28, "a whole number in wrap(...) (a float doesn't wrap around)",
              nodes[value].op);
     }
     need_num(value);

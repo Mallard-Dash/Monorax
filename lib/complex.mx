@@ -2,7 +2,7 @@
 ##
 ##     fetch complex
 ##
-##     cell num main() {
+##     cell i32 main() {
 ##         complex.Complex z = complex.of(3.0, 4.0)
 ##         print(complex.show(z))                      ## 3 + 4i
 ##         print(complex.size(z))                      ## 5.0
@@ -16,8 +16,8 @@
 fetch math
 
 shape Complex {
-    dec re
-    dec im
+    f64 re
+    f64 im
 }
 
 ## Two solutions, such as those of a second-degree equation.
@@ -27,12 +27,12 @@ shape Pair {
 }
 
 ## re + im i.
-cell Complex of(dec re, dec im) {
+cell Complex of(f64 re, f64 im) {
     return Complex(re: re, im: im)
 }
 
 ## The number with size r and angle a: r(cos a + i sin a).
-cell Complex polar(dec r, dec a) {
+cell Complex polar(f64 r, f64 a) {
     return Complex(re: r * math.cos(a), im: r * math.sin(a))
 }
 
@@ -42,17 +42,17 @@ cell Complex i() {
 }
 
 ## A part shown short: 3.0 as "3", else like print.
-cell text part(dec v) {
+cell text part(f64 v) {
     if v == math.round(v) && math.absd(v) < 1000000000000000.0 {
-        return "${num(v)}"
+        return "${i64(v)}"
     }
     return "${v}"
 }
 
 ## The number as text: "3 + 4i", "-2i", "1.5", "2 - i".
 cell text show(Complex z) {
-    dec re = z.re
-    dec im = z.im
+    f64 re = z.re
+    f64 im = z.im
     if math.absd(re) < 0.000000000001 * math.maxd(1.0, math.absd(im)) {
         re = 0.0
     }
@@ -92,14 +92,14 @@ cell Complex mul(Complex a, Complex b) {
     return Complex(re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re)
 }
 
-## a / b (dividing by 0 is a runtime error, like for decs).
+## a / b (dividing by 0 is a runtime error, like for floats).
 cell Complex div(Complex a, Complex b) {
-    dec d = b.re * b.re + b.im * b.im
+    f64 d = b.re * b.re + b.im * b.im
     return Complex(re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d)
 }
 
-## z times a dec.
-cell Complex scale(Complex z, dec k) {
+## z times a float.
+cell Complex scale(Complex z, f64 k) {
     return Complex(re: z.re * k, im: z.im * k)
 }
 
@@ -109,17 +109,17 @@ cell Complex conj(Complex z) {
 }
 
 ## The size |z| (distance from 0).
-cell dec size(Complex z) {
+cell f64 size(Complex z) {
     return math.hypot(z.re, z.im)
 }
 
 ## The angle (argument), from -PI to PI.
-cell dec arg(Complex z) {
+cell f64 arg(Complex z) {
     return math.atan2(z.im, z.re)
 }
 
 ## 1 when a and b differ by at most tolerance.
-cell flag close(Complex a, Complex b, dec tolerance) {
+cell flag close(Complex a, Complex b, f64 tolerance) {
     return size(sub(a, b)) <= tolerance
 }
 
@@ -137,9 +137,9 @@ cell Complex log(Complex z) {
 
 ## The square root with re >= 0: sqrt(of(-4.0, 0.0)) is 2i.
 cell Complex sqrt(Complex z) {
-    dec r = size(z)
-    dec re = math.root((r + z.re) / 2.0)
-    dec im = math.root((r - z.re) / 2.0)
+    f64 r = size(z)
+    f64 re = math.root((r + z.re) / 2.0)
+    f64 im = math.root((r - z.re) / 2.0)
     if z.im < 0.0 {
         im = -im
     }
@@ -147,10 +147,10 @@ cell Complex sqrt(Complex z) {
 }
 
 ## z to the power n (a whole number, also negative).
-cell Complex power(Complex z, num n) {
+cell Complex power(Complex z, i32 n) {
     Complex out = of(1.0, 0.0)
     Complex base = z
-    num k = math.abs(n)
+    i32 k = math.abs(n)
     chase k > 0 {
         if k % 2 == 1 {
             out = mul(out, base)
@@ -164,8 +164,8 @@ cell Complex power(Complex z, num n) {
     return out
 }
 
-## z to a dec power (main branch): size^p at angle p * arg.
-cell Complex pow(Complex z, dec p) {
+## z to a float power (main branch): size^p at angle p * arg.
+cell Complex pow(Complex z, f64 p) {
     if z.re == 0.0 && z.im == 0.0 {
         return of(0.0, 0.0)
     }
@@ -184,7 +184,7 @@ cell Complex cos(Complex z) {
 
 ## The two solutions of ax^2 + bx + c = 0 (a not 0), complex when the
 ## discriminant is below 0: quad(1.0, 0.0, 1.0) gives i and -i.
-cell Pair quad(dec a, dec b, dec c) {
+cell Pair quad(f64 a, f64 b, f64 c) {
     Complex d = sqrt(of(b * b - 4.0 * a * c, 0.0))
     Complex minus_b = of(-b, 0.0)
     Complex two_a = of(2.0 * a, 0.0)
@@ -193,7 +193,7 @@ cell Pair quad(dec a, dec b, dec c) {
 
 ## The n-th roots of z, k = 0 ... n-1: root(z, n, k). root(of(1.0, 0.0), 4, 1)
 ## is i.
-cell Complex root(Complex z, num n, num k) {
-    dec r = size(z) ** (1.0 / dec(n))
-    return polar(r, (arg(z) + math.TAU * dec(k)) / dec(n))
+cell Complex root(Complex z, i32 n, i32 k) {
+    f64 r = size(z) ** (1.0 / f64(n))
+    return polar(r, (arg(z) + math.TAU * f64(k)) / f64(n))
 }

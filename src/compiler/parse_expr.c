@@ -96,7 +96,7 @@ int new_node(Expr e) {
 
 /* An operator with a text on one side. Like Python: + joins two texts,
  * * repeats a text a number of times, and comparisons compare two texts
- * character by character. Anything else wants nums. */
+ * character by character. Anything else wants ints. */
 static int new_text_binary(Token op, int left, int right) {
     int left_text = nodes[left].type == T_TEXT;
     int right_text = nodes[right].type == T_TEXT;
@@ -108,13 +108,13 @@ static int new_text_binary(Token op, int left, int right) {
     }
     if (is_text(op, "+")) {
         if (!left_text || !right_text) {
-            fail(28, "a text on both sides of + (put a num into text with "
+            fail(28, "a text on both sides of + (put an int into text with "
                  "\"${...}\", like \"${n}\")", nodes[left_text ? right : left].op);
         }
         type = T_TEXT;
     } else if (is_text(op, "*")) {
         if (left_text && right_text) {
-            fail(28, "a num on one side of * (text * num repeats the text)",
+            fail(28, "an int on one side of * (text * int repeats the text)",
                  nodes[right].op);
         }
         need_num(left_text ? right : left);
@@ -173,7 +173,7 @@ int new_binary(Token op, int left, int right) {
         return new_text_binary(op, left, right);
     }
     /* && and || are for conditions, and the bitwise operators work on the
-     * bits of whole numbers: both want nums. Every other operator works on
+     * bits of whole numbers: both want ints. Every other operator works on
      * decimals too. */
     int logic = is_text(op, "&&") || is_text(op, "||");
     int bitwise = is_bitwise(op);
@@ -249,9 +249,9 @@ static int digit_value(char d) {
 }
 
 /* A number. With negated, a - was in front of it: that makes
- * -9223372036854775808 possible, the one negative num(64) whose number
+ * -9223372036854775808 possible, the one negative i64 whose number
  * alone doesn't fit in 64 bits. A whole number that fits in 32 bits is a
- * num, a bigger one a num(64); one with a dot is a dec. */
+ * int, a bigger one an i64; one with a dot is a float. */
 static int parse_number(int negated) {
     Token t = advance();
 
@@ -315,10 +315,10 @@ static int parse_primary(void) {
     if (peek().type == TOK_KEYWORD && is_text(peek(), "scan")) {
         return parse_scan();
     }
-    /* num(t), dec(t), flag(n) and text(x): a type name used like a cell
+    /* i32(t), f64(t), flag(n) and text(x): a type name used like a cell
      * converts. */
     if (peek().type == TOK_KEYWORD &&
-        (is_text(peek(), "num") || is_text(peek(), "dec") || is_text(peek(), "flag")) &&
+        (is_number_word(peek()) || is_text(peek(), "flag")) &&
         peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), "(")) {
         return parse_conversion(advance());
     }
@@ -358,7 +358,7 @@ static int parse_primary(void) {
     return parse_name();
 }
 
-/* After t[ : an element of a collection of nums or texts, or a character
+/* After t[ : an element of a collection of ints or texts, or a character
  * of a text (or a part, t[a:b]). var may be a field (e.path[0]). */
 static int parse_index(Token name, int var) {
     advance();
@@ -372,8 +372,8 @@ static int parse_index(Token name, int var) {
     if (peek().type == TOK_SYMBOL && is_text(peek(), ":")) {
         fail(28, "] (slices like [1:3] are only for text, for now)", peek());
     }
-    /* A position, or an atlas's key: a num, or a text for
-     * atlas(text: ...). The element is a num or a text. */
+    /* A position, or an atlas's key: an int, or a text for
+     * atlas(text: ...). The element is an int or a text. */
     Type type = vars[var].type;
     if (key_type(type) == T_TEXT) {
         need_fit(T_TEXT, index);
@@ -450,7 +450,7 @@ static int parse_name(void) {
             fail(12, "a declared variable", name);
         }
         /* A latch whose value is a number is that number, so it can be
-         * worked out while compiling (latch num H = 60 * 60). */
+         * worked out while compiling (latch i32 H = 60 * 60). */
         int start = vars[var].latch ? vars[var].start : -1;
         if (start >= 0 && nodes[start].kind == EXPR_NUMBER &&
             nodes[start].type == vars[var].type) {

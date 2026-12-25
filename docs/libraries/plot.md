@@ -17,20 +17,20 @@ file makes every cell available as `plot.<cell>`.
 fetch plot;                                 ## then plot.<name>
 
 ## the quickest way
-num    plot.graph(f, dec a, dec b);         ## draw f from a to b now
+i32    plot.graph(f, f64 a, f64 b);         ## draw f from a to b now
 
-## making a plot (f is a cell dec(dec), points a trail(math.Point))
-Plot   plot.new(text title, dec x_min, dec x_max); ## x_min = x_max: fit
-num    plot.add(Plot p, f, text name);      ## a function
-num    plot.line(Plot p, points, text name); ## points joined by a line
-num    plot.dots(Plot p, points, text name); ## points as dots (scatter)
-num    plot.y_range(Plot p, dec low, dec high); ## else it fits the data
-num    plot.size(Plot p, num width, num height); ## terminal characters
+## making a plot (f is a cell f64(f64), points a trail(math.Point))
+Plot   plot.new(text title, f64 x_min, f64 x_max); ## x_min = x_max: fit
+i32    plot.add(Plot p, f, text name);      ## a function
+i32    plot.line(Plot p, points, text name); ## points joined by a line
+i32    plot.dots(Plot p, points, text name); ## points as dots (scatter)
+i32    plot.y_range(Plot p, f64 low, f64 high); ## else it fits the data
+i32    plot.size(Plot p, i32 width, i32 height); ## terminal characters
 
 ## showing it
-num    plot.draw(Plot p);                   ## in the terminal
-num    plot.window(Plot p);                 ## in a browser window
-num    plot.svg(Plot p, text path);         ## as an image file
+i32    plot.draw(Plot p);                   ## in the terminal
+i32    plot.window(Plot p);                 ## in a browser window
+i32    plot.svg(Plot p, text path);         ## as an image file
 text   plot.picture(Plot p, flag colors);   plot.svg_text(p);   plot.page(p);
 
 ## a point
@@ -63,7 +63,7 @@ standard size (64 x 16 characters), without a title or a legend:
 fetch plot
 fetch math
 
-cell num main() {
+cell i32 main() {
     plot.graph(math.sin, -math.PI, math.PI)
 }
 ```
@@ -71,7 +71,7 @@ cell num main() {
 ### Functions
 
 `plot.add(p, f, name)` adds a function. `f` is any cell that takes one
-`dec` and gives a `dec` (its type is `cell dec(dec)`, see
+`f64` and gives an `f64` (its type is `cell f64(f64)`, see
 [Cells as values](../reference/language.md#cells-as-values)): a cell of
 [math](math.md) like `math.sin`, or one of your own. Write its name
 without `( )`:
@@ -79,11 +79,11 @@ without `( )`:
 ```
 fetch plot;
 
-cell dec parabola(dec x) {
+cell f64 parabola(f64 x) {
     return x * x - 2.0;
 }
 
-cell num main() {
+cell i32 main() {
     plot.Plot p = plot.new("A parabola", -2.0, 2.0);
     plot.size(p, 32, 7);
     plot.add(p, parabola, "x*x - 2");
@@ -109,13 +109,13 @@ cell num main() {
   `x_min` to `x_max`. Changing the x range later doesn't sample it again,
   so set the range in `plot.new` first.
 - Points where the function gives no number (like `math.log` of a
-  negative number, or a division by zero in a dec) are left out, and the
+  negative number, or a division by zero in a float) are left out, and the
   line has a gap there.
 - `name` is the function's line in the legend; `""` leaves it out of the
   legend.
 
-A function of your own must take and give `dec`s. A cell
-`num f(num x)` is `ERROR 28`, and `plot.add(p, x * x, "")` doesn't work
+A function of your own must take and give `f64`s. A cell
+`i32 f(i32 x)` is `ERROR 28`, and `plot.add(p, x * x, "")` doesn't work
 either (there are no expressions as values): write a cell. A function
 that needs more than `x`, like `k * x * x` for several values of `k`, can
 read the rest from an [Orbit](../reference/language.md#orbits-and-latches)
@@ -126,18 +126,18 @@ variable between `add`s gives one curve for each value:
 fetch plot;
 
 Orbit {
-    dec k = 1.0;
+    f64 k = 1.0;
 }
 
-cell dec curve(dec x) {
+cell f64 curve(f64 x) {
     return k * x * x;
 }
 
-cell num main() {
+cell i32 main() {
     plot.Plot p = plot.new("k x^2 for k = 1, 2, 3", -1.0, 1.0);
     plot.size(p, 32, 7);
     repeat i in 1->3 {
-        k = dec(i);
+        k = f64(i);
         plot.add(p, curve, "k=${i}");
     }
     plot.draw(p);
@@ -160,19 +160,19 @@ cell num main() {
 
 ### Data: line and dots
 
-Data is a `trail(math.Point)`: points with an `x` and a `y`, both `dec`s
+Data is a `trail(math.Point)`: points with an `x` and a `y`, both `f64`s
 (so it needs `fetch math` too). Make the points from your own numbers with
-`dec(...)`, since a trail of nums can't go to `plot.line` directly:
+`f64(...)`, since a trail of ints can't go to `plot.line` directly:
 
 ```
 fetch plot;
 fetch math;
 
-cell num main() {
+cell i32 main() {
     trail temps = [-2, 0, 4, 9, 14, 18, 20, 19, 15, 9, 4, 0];
     trail(math.Point) points;
     repeat i in 0->len(temps) - 1 {
-        push(points, math.Point(x: dec(i + 1), y: dec(temps[i])));
+        push(points, math.Point(x: f64(i + 1), y: f64(temps[i])));
     }
     plot.Plot p = plot.new("Temperature by month", 1.0, 12.0);
     plot.size(p, 36, 8);
@@ -204,12 +204,12 @@ for a scatter plot; here with a trend line on top, made from two points:
 fetch plot;
 fetch math;
 
-cell num main() {
+cell i32 main() {
     trail hours = [1, 2, 2, 3, 4, 5, 6, 7];
     trail score = [52, 58, 55, 63, 66, 74, 73, 82];
     trail(math.Point) seen;
     repeat i in 0->len(hours) - 1 {
-        push(seen, math.Point(x: dec(hours[i]), y: dec(score[i])));
+        push(seen, math.Point(x: f64(hours[i]), y: f64(score[i])));
     }
     trail(math.Point) trend = [math.Point(x: 1.0, y: 52.0), math.Point(x: 7.0, y: 81.0)];
     plot.Plot p = plot.new("Score by hours of study", 0.0, 8.0);
@@ -257,7 +257,7 @@ A trail of points can also be written out: `[math.Point(x: 1.0, y:
 fetch plot;
 fetch math;
 
-cell num main() {
+cell i32 main() {
     plot.Plot p = plot.new("tan", -3.0, 3.0);
     plot.size(p, 40, 8);
     plot.y_range(p, -4.0, 4.0);
@@ -313,7 +313,7 @@ so `split(pic, "\n")` gives one text a line:
 fetch plot;
 fetch math;
 
-cell num main() {
+cell i32 main() {
     plot.Plot p = plot.new("", 0.0, 6.0);
     plot.size(p, 20, 4);
     plot.add(p, math.sin, "");

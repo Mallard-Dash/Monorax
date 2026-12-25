@@ -12,7 +12,7 @@ the library's cells with its name in front:
 ```
 fetch math;
 
-cell num main() {
+cell i32 main() {
     print(math.gcd(12, 18));
     print(math.is_prime(97));
 }
@@ -47,8 +47,8 @@ store/
 ```text
 ## prices: what the parts cost.
 
-cell num of(text part) {
-    atlas(text: num) price = ["Celeron": 800, "Ryzen": 2500]
+cell i32 of(text part) {
+    atlas(text: i32) price = ["Celeron": 800, "Ryzen": 2500]
     return price[part]
 }
 
@@ -62,7 +62,7 @@ cell text label(text part) {
 ```text
 fetch prices
 
-cell num main() {
+cell i32 main() {
     print(prices.label("Ryzen"))       ## Ryzen: 2500 Cr
 }
 ```
@@ -107,7 +107,7 @@ A library can also wrap C functions in friendlier cells: see
 An error in a fetched file names the file:
 
 ```text
-[ERROR 28 - Expected a num (this gives a text), Got "a" on ln 3 in prices.mx]
+[ERROR 28 - Expected an int (this gives a text), Got "a" on ln 3 in prices.mx]
 ```
 
 A file that can't be found, a `fetch` after the first cell, or using a

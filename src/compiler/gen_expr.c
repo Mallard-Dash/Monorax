@@ -1,7 +1,7 @@
 /* gen_expr.c: code for expressions.
  *
- * gen_expr leaves a value in %eax (num), %rax (num(64), or the address of
- * a text or collection) or %xmm0 (dec). Also the code for text (gen_text).
+ * gen_expr leaves a value in %eax (i32), %rax (i64, or the address of
+ * a text or collection) or %xmm0 (f64). Also the code for text (gen_text).
  * Calls and the collection built-ins are in gen_call.c; what an expression
  * uses (mentions, has_call ...) is in expr_info.c. */
 
@@ -120,9 +120,9 @@ static void gen_text_value(Expr e, FILE *out) {
 }
 
 /* upper(t), find(t, part), chr(n) ...: compute the arguments and push
- * them (a text's address, a num's value), pop them into the argument
+ * them (a text's address, an int's value), pop them into the argument
  * registers, then add flags (bit i: argument i is a temporary text, which
- * the runtime frees) and the line. A text result is in %rax, a num in
+ * the runtime frees) and the line. A text result is in %rax, an int in
  * %eax. */
 static void gen_text_function(Expr e, FILE *out) {
     static const char *regs[] = { "rdi", "rsi", "rdx", "rcx", "r8" };
@@ -163,7 +163,7 @@ void gen_fresh(int n, FILE *out) {
 }
 
 /* t[key] of a collection with texts in it: mx_get_any(t, key, free_key,
- * line). Leaves the element in %rax: a num, or a new text. */
+ * line). Leaves the element in %rax: an int, or a new text. */
 static void gen_get_any(Expr e, FILE *out) {
     Type type = (Type)e.value;          /* the collection's type */
     int free_key = gen_any(e.right, key_type(type), out);
@@ -310,13 +310,13 @@ void gen_text_owned(int n, FILE *out) {
 void gen_expr(int n, FILE *out) {
     Expr e = nodes[n];
 
-    if (e.kind == EXPR_TEXTFN) {            /* find(t, part), num(t) ... */
+    if (e.kind == EXPR_TEXTFN) {            /* find(t, part), i32(t) ... */
         gen_text_function(e, out);
         return;
     }
 
     if (e.kind == EXPR_SCAN) {
-        /* scan(prompt, x): mx_scan_num(&x, prompt, free_prompt) for a num,
+        /* scan(prompt, x): mx_scan_num(&x, prompt, free_prompt) for an int,
          * mx_scan_text(x, prompt, free_prompt) for a text. */
         int free_prompt = 0;
         if (e.left >= 0) {
@@ -373,7 +373,7 @@ void gen_expr(int n, FILE *out) {
 
     if (e.kind == EXPR_BINARY && nodes[e.left].type == T_TEXT && e.type == T_NUM) {
         /* Comparing two texts: mx_text_compare gives -1, 0 or 1, which is
-         * compared with 0 the way two nums would be. */
+         * compared with 0 the way two ints would be. */
         const char *set = "sete";
         if (is_text(e.op, "!=")) set = "setne";
         if (is_text(e.op, "<"))  set = "setl";
@@ -389,7 +389,7 @@ void gen_expr(int n, FILE *out) {
     }
 
     if (e.kind == EXPR_INDEX && (e.value & TEXT_FLAGS)) {
-        gen_get_any(e, out);                /* a["key"] of an atlas(text: num) */
+        gen_get_any(e, out);                /* a["key"] of an atlas(text: i32) */
         return;
     }
 
@@ -412,7 +412,7 @@ void gen_expr(int n, FILE *out) {
         if (e.type == T_NUM) {
             fprintf(out, "    movl $%lld, %%eax\n", e.value);
         } else {
-            /* a num(64), or a dec's 64 bits */
+            /* an i64, or a float's 64 bits */
             fprintf(out, "    movabsq $%lld, %%rax\n", e.value);
             if (e.type == T_DEC) {
                 fprintf(out, "    movq %%rax, %%xmm0\n");
@@ -478,8 +478,12 @@ void gen_expr(int n, FILE *out) {
         return;
     }
 
-    if (e.kind == EXPR_CONVERT) {                /* num(d), dec(n) */
+    if (e.kind == EXPR_CONVERT) {                /* i32(d), f64(n) */
         gen_as(e.left, e.type, out);
+        if (e.type == T_NUM) {
+            gen_fits_small(e.bits, e.left, out);
+            gen_narrow(e.bits, out);
+        }
         return;
     }
 

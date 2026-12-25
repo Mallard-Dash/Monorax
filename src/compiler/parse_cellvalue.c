@@ -1,10 +1,10 @@
 /* parse_cellvalue.c: cells as values.
  *
- *   cell dec slope(cell dec(dec) f, dec x) {     a parameter that holds a cell
+ *   cell f64 slope(cell f64(f64) f, f64 x) {     a parameter that holds a cell
  *       return (f(x + 0.001) - f(x)) / 0.001     called like a cell
  *   }
  *   print(slope(square, 2.0))                    a cell passed by its name
- *   cell dec(dec) g = math.sin                   also a fetched or extern cell
+ *   cell f64(f64) g = math.sin                   also a fetched or extern cell
  *
  * A cell type is written `cell <result>(<param types>)` (parse_cell_type).
  * Its signature (what it takes and gives) is kept once in sigs[], so two
@@ -147,7 +147,7 @@ void need_no_cell(Type t, Token at, const char *expected) {
     fail(36, text, at);
 }
 
-/* A call's result width (for a num), for a direct and a value call. */
+/* A call's result width (for an int), for a direct and a value call. */
 int call_bits(Expr e) {
     return e.value >= 0 ? funcs[e.value].bits : sigs[e.bits].result_bits;
 }

@@ -1,7 +1,7 @@
 /* textfn.c: the text functions.
  *
  * upper, lower, strip, find, count, startswith, replace, ord, chr, the is*
- * tests, num(t) and dec(t), and reading numbers out of text (parse_int,
+ * tests, i32(t) and f64(t), and reading numbers out of text (parse_int,
  * parse_dec), which scan uses too. Like Python's str methods. */
 
 #include "runtime.h"
@@ -80,7 +80,7 @@ int parse_dec(const char *s, long long len, double *out) {
     return 1;
 }
 
-/* ---------- more for text: upper, find, replace, ord, num(t) ... ----------
+/* ---------- more for text: upper, find, replace, ord, i32(t) ... ----------
  *
  * Like Python's str methods, written as functions: upper(t) is Python's
  * t.upper(). Each takes its arguments, then flags (bit i set: argument i
@@ -276,7 +276,7 @@ int mx_text_isspace(MxColl *t, int flags, int line) { (void)line; return text_al
 int mx_text_isupper(MxColl *t, int flags, int line) { (void)line; return text_case(t, 1, flags); }
 int mx_text_islower(MxColl *t, int flags, int line) { (void)line; return text_case(t, 0, flags); }
 
-/* isnum(t): would num(t) work? */
+/* isnum(t): would i32(t) work? */
 int mx_text_isnum(MxColl *t, int flags, int line) {
     (void)line;
     int value;
@@ -285,24 +285,30 @@ int mx_text_isnum(MxColl *t, int flags, int line) {
     return yes;
 }
 
-/* num(t): the whole number in t, like Python's int(t): spaces around it
- * are fine; anything else is a runtime error (check first with isnum). */
-int mx_text_num(MxColl *t, int flags, int line) {
-    int value;
-    if (!parse_num(t->chars, t->len, &value)) {
-        runtime_error(line, "can't turn \"%.*s%s\" into a num (a whole number "
-                      "that fits in 32 bits)", t->len > 30 ? 30 : t->len,
-                      t->chars, t->len > 30 ? "..." : "");
+/* i8(t) ... i64(t): the whole number in t, like Python's int(t): spaces
+ * around it are fine; anything else, or a number that doesn't fit in the
+ * type, is a runtime error (for i32, check first with isnum). */
+static long long text_int(MxColl *t, int bits, int flags, int line) {
+    long long value;
+    if (!parse_int(t->chars, t->len, bits, &value)) {
+        runtime_error(line, "can't turn \"%.*s%s\" into an i%d (a whole number "
+                      "that fits in %d bits)", t->len > 30 ? 30 : (int)t->len,
+                      t->chars, t->len > 30 ? "..." : "", bits, bits);
     }
     FREE_ARGS(t, NULL, NULL);
     return value;
 }
 
-/* dec(t): the decimal number in t, like Python's float(t). */
-double mx_text_dec(MxColl *t, int flags, int line) {
+int mx_text_i8(MxColl *t, int flags, int line) { return (int)text_int(t, 8, flags, line); }
+int mx_text_i16(MxColl *t, int flags, int line) { return (int)text_int(t, 16, flags, line); }
+int mx_text_i32(MxColl *t, int flags, int line) { return (int)text_int(t, 32, flags, line); }
+long long mx_text_i64(MxColl *t, int flags, int line) { return text_int(t, 64, flags, line); }
+
+/* f64(t): the decimal number in t, like Python's float(t). */
+double mx_text_f64(MxColl *t, int flags, int line) {
     double value;
     if (!parse_dec(t->chars, t->len, &value)) {
-        runtime_error(line, "can't turn \"%.*s%s\" into a dec (a number like "
+        runtime_error(line, "can't turn \"%.*s%s\" into an f64 (a number like "
                       "3.14)", t->len > 30 ? 30 : t->len, t->chars,
                       t->len > 30 ? "..." : "");
     }

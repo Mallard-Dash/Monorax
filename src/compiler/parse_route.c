@@ -3,9 +3,9 @@
  *   route  = "route" expr "{" NEWLINE* { arm NEWLINE* }
  *            [ "else" block NEWLINE* ] "}"
  *   arm    = value { "," value } block
- *   value  = expr [ "->" expr ]          (a range: num routes only)
+ *   value  = expr [ "->" expr ]          (a range: int routes only)
  *
- * The subject is a num (any width, a flag too) or a text, worked out
+ * The subject is an int (any width, a flag too) or a text, worked out
  * once. Exactly one arm runs: the first whose values hold the subject,
  * else the else block, else nothing (no fall-through). Every value is
  * fixed (a number or text written out, or a latch), and no value may be
@@ -66,7 +66,7 @@ static void parse_route_value(int s, int arm) {
         need_fit(T_TEXT, n);
         read_text_value(item, n);
         if (peek().type == TOK_SYMBOL && is_text(peek(), "->")) {
-            fail(34, "a single text (ranges like 1->5 are for num routes)", peek());
+            fail(34, "a single text (ranges like 1->5 are for int routes)", peek());
         }
         return;
     }
@@ -133,9 +133,9 @@ int parse_route(void) {
     Type type = nodes[subject].type;
     if (type != T_NUM && type != T_NUM64 && type != T_TEXT) {
         fail(28, type == T_DEC
-             ? "a num or text to route on (a dec is rarely exactly equal: "
+             ? "an int or text to route on (a float is rarely exactly equal: "
                "compare it with if)"
-             : "a num or text to route on", nodes[subject].op);
+             : "an int or text to route on", nodes[subject].op);
     }
     stmts[s].value = subject;
     stmts[s].type = type;

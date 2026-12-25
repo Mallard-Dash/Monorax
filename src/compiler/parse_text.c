@@ -67,7 +67,7 @@ static void parse_option(Part *p, const char *opt, int len, int line) {
         return;
     }
     if (opt[0] == '.') {
-        /* .2: how many digits a dec shows after the dot */
+        /* .2: how many digits a float shows after the dot */
         int digits = 0;
         for (int i = 1; i < len; i++) {
             if (!isdigit((unsigned char)opt[i]) || digits > 1000) {
@@ -79,7 +79,7 @@ static void parse_option(Part *p, const char *opt, int len, int line) {
             fail_text(23, "digits after the dot, from .0 to .17", opt, len, line);
         }
         if (nodes[p->expr].type != T_DEC) {
-            fail_text(23, "x, b or a width (.2 is for dec values: a num has "
+            fail_text(23, "x, b or a width (.2 is for float values: an int has "
                       "no decimals)", opt, len, line);
         }
         if (p->decimals >= 0) {
@@ -89,11 +89,11 @@ static void parse_option(Part *p, const char *opt, int len, int line) {
         return;
     }
     if (len == 3 && strncmp(opt, "asc", 3) == 0) {
-        /* asc turns text into its characters' codes. A num already is a
+        /* asc turns text into its characters' codes. An int already is a
          * number, so it has nothing to turn. */
         if (nodes[p->expr].type != T_TEXT) {
             fail_text(23, "x, b or a width (asc is only for text values; a "
-                      "num can use x or b directly)", opt, len, line);
+                      "int can use x or b directly)", opt, len, line);
         }
         if (p->asc) {
             fail_text(23, "asc only once", opt, len, line);
@@ -115,8 +115,8 @@ static void parse_option(Part *p, const char *opt, int len, int line) {
     fail_text(23, hint, opt, len, line);
 }
 
-/* How many bits ${n|x} and ${n|b} show for node n: a num(8) variable
- * shows 8 (${-1|x} is ff), a num(64) value 64, anything else 32. */
+/* How many bits ${n|x} and ${n|b} show for node n: an i8 variable
+ * shows 8 (${-1|x} is ff), an i64 value 64, anything else 32. */
 int value_bits(int n) {
     Expr e = nodes[n];
     if (e.type == T_NUM64) {
@@ -124,6 +124,9 @@ int value_bits(int n) {
     }
     if (e.kind == EXPR_VARIABLE && e.type == T_NUM) {
         return vars[e.value].bits;
+    }
+    if (e.kind == EXPR_CONVERT && e.type == T_NUM) {
+        return e.bits;
     }
     if (e.kind == EXPR_CALL && e.type == T_NUM) {
         return call_bits(e);
@@ -214,12 +217,12 @@ static void parse_value(const char *inside, int len, Token text, Part *p) {
     }
     if (nodes[expr].type == T_TEXT && !p->asc && (p->base != 10 || p->zero_pad)) {
         fail_text(23, "a width for a text value (x, b and 0-padding are for "
-                  "nums, or for a text's codes with asc: ${t|asc|x})", inside,
+                  "ints, or for a text's codes with asc: ${t|asc|x})", inside,
                   len, text.line);
     }
     if (nodes[expr].type == T_DEC && p->base != 10) {
-        fail_text(23, "a width or decimals like .2 for a dec value (x and b "
-                  "are for nums)", inside, len, text.line);
+        fail_text(23, "a width or decimals like .2 for a float value (x and b "
+                  "are for ints)", inside, len, text.line);
     }
 }
 

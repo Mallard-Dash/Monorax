@@ -13,11 +13,11 @@ language itself is described in the [Language specification](language.md).
 
 `print(x)` shows a value and ends the line; `print()` prints an empty
 line. `print` is a statement, so it has no result. A number is shown in
-decimal, a `dec` the way Python shows a float, a text as its characters,
+decimal, an `f64` the way Python shows a float, a text as its characters,
 and a collection in brackets:
 
 ```
-cell num main() {
+cell i32 main() {
     trail(text) names = ["Ada", "Linus"];
     atlas ages = [1: 30, 2: 41];
     print(42);
@@ -47,7 +47,7 @@ from pieces, such as a row of a table or a picture, or for a prompt.
 `emit()` shows nothing.
 
 ```
-cell num main() {
+cell i32 main() {
     repeat row in 1->3 {
         repeat col in 1->4 {
             emit("${row * col|4}");
@@ -79,9 +79,9 @@ shows `prompt`, without a line break, so the answer is typed on the same
 line. It is Python's `input()`, with the number conversion built in.
 
 ```
-cell num main() {
+cell i32 main() {
     text name;
-    num age;
+    i32 age;
     scan("Name: ", name);
     scan("Age: ", age);
     print("${name} is ${age}");
@@ -111,8 +111,8 @@ type of `x`:
 | Into | The line must be | Reads | Fails on |
 |---|---|---|---|
 | a `text` | anything, also empty | the whole line, spaces kept: `"  two  spaces  "` | only the end of the input |
-| a `num` of any size | a whole number that fits that size, spaces around it allowed | `42`, ` -7 `, `+3` | `4.5`, `seven`, an empty line, `300` into a `num(8)` |
-| a `dec` | a number with digits, a sign, a dot and an exponent | `2.5`, `-3`, `.5`, `1e3` | `two`, `inf`, an empty line |
+| an `i32` of any size | a whole number that fits that size, spaces around it allowed | `42`, ` -7 `, `+3` | `4.5`, `seven`, an empty line, `300` into an `i8` |
+| an `f64` | a number with digits, a sign, a dot and an exponent | `2.5`, `-3`, `.5`, `1e3` | `two`, `inf`, an empty line |
 
 #### Its answer: 1 or 0
 
@@ -120,7 +120,7 @@ type of `x`:
 a value, and `0` when it didn't. Then `x` keeps the value it had. It gives
 `0` in two cases:
 
-- the line isn't right for the type (only for a `num` or a `dec`);
+- the line isn't right for the type (only for an `i32` or an `f64`);
 - **the end of the input**: the end of a file or pipe, or Ctrl+D in a
   terminal. Every `scan` after that gives `0` too.
 
@@ -128,8 +128,8 @@ The answer is often thrown away (`scan("Name: ", name)` on its own line),
 or used to ask again until it is right:
 
 ```
-cell num main() {
-    num guess = 0;
+cell i32 main() {
+    i32 guess = 0;
     chase !scan("Pick 1 to 10: ", guess) || guess < 1 || guess > 10 {
         print("That isn't a number from 1 to 10.");
     }
@@ -154,9 +154,9 @@ giving `0`. A program that may read from a file should stop after a few
 tries, and fall back on a value:
 
 ```
-cell num main() {
-    num guess = 0;
-    num tries = 0;
+cell i32 main() {
+    i32 guess = 0;
+    i32 tries = 0;
     flag got = 0;
     chase !got && tries < 3 {
         got = scan("Pick 1 to 10: ", guess) && guess >= 1 && guess <= 10;
@@ -182,18 +182,18 @@ You picked 5.
 #### Reading until the input ends
 
 `chase scan(x) { ... }` reads one line each round until the input ends.
-With a `num`, the loop also stops at the first line that isn't a number.
+With an `i32`, the loop also stops at the first line that isn't a number.
 To skip such lines instead, read into a `text` and convert it yourself
-with [`isnum` and `num(t)`](#conversions):
+with [`isnum` and `i32(t)`](#conversions):
 
 ```
-cell num main() {
+cell i32 main() {
     text line;
-    num total = 0;
-    num skipped = 0;
+    i32 total = 0;
+    i32 skipped = 0;
     chase scan(line) {
         if isnum(line) {
-            total += num(line);
+            total += i32(line);
         } else {
             skipped += 1;
         }
@@ -220,12 +220,12 @@ total 27, skipped 2 lines
 it into a text and [`split`](#collections) it:
 
 ```
-cell num main() {
+cell i32 main() {
     text line;
     scan("Width and height: ", line);
     trail(text) parts = split(strip(line), " ");
     if len(parts) == 2 && isnum(parts[0]) && isnum(parts[1]) {
-        print("Area: ${num(parts[0]) * num(parts[1])}");
+        print("Area: ${i32(parts[0]) * i32(parts[1])}");
     } else {
         print("Please type two whole numbers.");
     }
@@ -265,7 +265,7 @@ cell flag ask(text question) {
     return 0;
 }
 
-cell num main() {
+cell i32 main() {
     flag tea = ask("Tea?");
     print("tea: ${tea}");
 }
@@ -283,17 +283,17 @@ Tea? (y/n) tea: 1
 
 #### What x can be
 
-`x` is a variable or a [field](../reference/language.md#fields) of a
-`num` (any size), `dec` or `text`. Here a guest list is read into a shape
+`x` is a variable or a [field](../reference/language.md#fields) of an
+`i32` (any size), `f64` or `text`. Here a guest list is read into a shape
 until an empty line:
 
 ```
 shape Guest {
     text name;
-    num age;
+    i32 age;
 }
 
-cell num main() {
+cell i32 main() {
     trail(Guest) guests;
     Guest g;
     chase scan(g.name) && g.name != "" {
@@ -327,7 +327,7 @@ These can't be read into directly:
 
 | Into | Why | Instead |
 |---|---|---|
-| a `flag` | `ERROR 28`: a line like `7` isn't `0` or `1` | read a num or text, then `f = n != 0` |
+| a `flag` | `ERROR 28`: a line like `7` isn't `0` or `1` | read an int or text, then `f = n != 0` |
 | an element, `t[i]` | `ERROR 28` | read into a variable, then `t[i] = v` or `push(t, v)` |
 | a collection | `ERROR 28` | read lines in a loop and `push` them |
 | a `latch` or another file's orbit variable | `ERROR 31`: they can't change | a variable of your own |
@@ -392,12 +392,12 @@ example.
   empty `sep` is a runtime error for `split`.
 
 ```
-cell num main() {
+cell i32 main() {
     trail parts = split("Celeron|Ryzen|Xeon", "|");
     push(parts, "Pentium");
     print("${len(parts)} parts, the last one is ${pull(parts)}");
     print(join(parts, ", "));
-    atlas(text: num) price = ["Ryzen": 2500];
+    atlas(text: i32) price = ["Ryzen": 2500];
     print("${has(price, "Ryzen")} ${has(price, "Xeon")} ${price["Xeon"]}");
 }
 ```
@@ -430,16 +430,16 @@ line by line: `scroll log = scroll("log.txt")`.
   cell (`ERROR 17`); a variable called `found` is fine.
 
 ```
-cell num main() {
+cell i32 main() {
     scroll scores = scroll("scores.txt");
     if !found("scores.txt") {
         push(scores, "Ada 12");
         push(scores, "Bob 9");
     }
-    num total = 0;
+    i32 total = 0;
     repeat line in scores {
         trail(text) parts = split(line, " ");
-        total += num(parts[1]);
+        total += i32(parts[1]);
     }
     print("total: ${total}");
 }
@@ -455,14 +455,16 @@ A type name used like a function converts a value:
 
 | Function | Gives |
 |---|---|
-| `num(d)` | a `dec` without its decimals, rounded toward zero, as a `num(64)`; a runtime error if it doesn't fit one |
-| `num(t)` | the whole number in the text `t` (spaces around it are fine); a runtime error if there is none or it doesn't fit in 32 bits |
-| `dec(n)` | a num as a `dec` |
-| `dec(t)` | the number in the text `t`, like `"2.5"`, `"-3"` or `"1e3"`; a runtime error if there is none |
+| `i32(d)` | an `f64` without its decimals, rounded toward zero |
+| `i32(n)` | an int of another size as an `i32`: `i64(a) * b` is worked out in 64 bits |
+| `i32(t)` | the whole number in the text `t` (spaces around it are fine); a runtime error if there is none |
+| `i8(x)`, `i16(x)`, `i64(x)` | the same for the other sizes. For every size, a value that doesn't fit is a runtime error (`ERROR 4` for a number written in the code) |
+| `f64(n)` | an int as an `f64` |
+| `f64(t)` | the number in the text `t`, like `"2.5"`, `"-3"` or `"1e3"`; a runtime error if there is none |
 | `flag(x)` | `1` unless `x` is `0` |
 | `text(x)` | any value as text, the same as `"${x}"` |
-| `isnum(t)` | `1` if `num(t)` would work, else `0` |
-| `wrap(e)` | `e` worked out with whole numbers that wrap around instead of stopping the program, for hashes, random numbers and the like; its value may be stored in a smaller num, keeping the bits that fit (see [Overflow](language.md#overflow)) |
+| `isnum(t)` | `1` if `i32(t)` would work, else `0` |
+| `wrap(e)` | `e` worked out with whole numbers that wrap around instead of stopping the program, for hashes, random numbers and the like; its value may be stored in a smaller int, keeping the bits that fit (see [Overflow](language.md#overflow)) |
 
 ## Text functions
 
@@ -480,7 +482,7 @@ None of them changes its text: they give a new text or a number.
 | `split(t, sep)`, `join(t, sep)` | see [Collections](#collections) | `t.split(sep)`, `sep.join(t)` |
 
 ```
-cell num main() {
+cell i32 main() {
     text line = "  Hello, World  ";
     print(strip(line));
     print(upper(strip(line)));

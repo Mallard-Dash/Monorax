@@ -1,6 +1,6 @@
 /* gen_route.c: code for the route statement (parse_route.c).
  *
- * The subject is worked out once. A num route then jumps straight to its
+ * The subject is worked out once. An int route then jumps straight to its
  * arm: through a jump table when its values are dense small numbers, or
  * else through a chain of compares (one per value or range). A text
  * route first finds which value the text is (mx_route_text, one call

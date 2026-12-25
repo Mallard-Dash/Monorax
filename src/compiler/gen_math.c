@@ -2,7 +2,7 @@
  *
  * The operands of an operator, conditions that jump (gen_branch), division
  * (with its checks, and by constants without idivl), and operators on
- * num(64)s and decs. */
+ * i64s and floats. */
 
 #include "monorax.h"
 
@@ -156,13 +156,13 @@ void gen_error_helper(const char *name, FILE *out) {
 
 /* ---------- overflow ----------
  *
- * A whole-number result that doesn't fit its num stops the program with a
+ * A whole-number result that doesn't fit its int stops the program with a
  * runtime error, instead of wrapping around without a word. After addl,
  * subl, imull and negl (and their q forms) the processor sets the
  * overflow flag when the signed result didn't fit; `jo` then jumps to a
  * stub for the line, .Lmx_overflow_ln<N>, which calls .Lmx_overflow. The
  * jump is almost never taken, so it costs about nothing. Storing into a
- * smaller num is checked the same way (gen_fits). Inside wrap(...)
+ * smaller int is checked the same way (gen_fits). Inside wrap(...)
  * (wrapping > 0) nothing is checked. */
 
 int wrapping = 0;                       /* inside wrap(...)             */
@@ -186,7 +186,7 @@ static void jump_to_overflow(const char *jump, int line, FILE *out) {
 }
 
 /* May node n's value wrap around? Inside wrap(...), or wrap(...) itself
- * where it is stored in a smaller num. */
+ * where it is stored in a smaller int. */
 int may_wrap(int n) {
     return wrapping > 0 || (n >= 0 && nodes[n].kind == EXPR_WRAP);
 }
@@ -198,15 +198,15 @@ void gen_overflow_check(int line, FILE *out) {
     }
 }
 
-/* The value of node n, just computed, must fit in `bits` bits: a num in
- * %eax for 8 or 16, a num(64) in %rax for 32 (and a whole number from a
- * dec, which cvttsd2si makes the smallest num(64) when it doesn't fit). */
+/* The value of node n, just computed, must fit in `bits` bits: an int in
+ * %eax for 8 or 16, an i64 in %rax for 32 (and a whole number from a
+ * float, which cvttsd2si makes the smallest i64 when it doesn't fit). */
 void gen_fits(int bits, int n, FILE *out) {
     if (may_wrap(n) || (bits != 8 && bits != 16 && bits != 32 && bits != 64)) {
         return;
     }
     int line = nodes[n].op.line;
-    if (bits == 64) {                   /* from a dec: cvttsd2si gave  */
+    if (bits == 64) {                   /* from a float: cvttsd2si gave  */
         fprintf(out, "    cmpq $1, %%rax\n");   /* 1 << 63 if too big;  */
         jump_to_overflow("jo", line, out);      /* only it overflows -1 */
         return;
@@ -222,8 +222,8 @@ void gen_fits(int bits, int n, FILE *out) {
     jump_to_overflow("jne", line, out);
 }
 
-/* Storing the num just computed (node n, in %eax) into a num of `bits`
- * bits: a num(8) or num(16) must fit; a num or flag is checked already. */
+/* Storing the int just computed (node n, in %eax) into an int of `bits`
+ * bits: an i8 or i16 must fit; an int or flag is checked already. */
 void gen_fits_small(int bits, int n, FILE *out) {
     if (bits == 8 || bits == 16) {
         gen_fits(bits, n, out);
@@ -256,8 +256,8 @@ int uses_overflow_helper(void) {
     return 0;
 }
 
-/* & | ^ << >> on two nums (wide = 0: the left one in %eax, the right one
- * in `right`, see gen_operands) or two num(64)s (wide = 1: %rax and %rcx).
+/* & | ^ << >> on two ints (wide = 0: the left one in %eax, the right one
+ * in `right`, see gen_operands) or two i64s (wide = 1: %rax and %rcx).
  * Leaves the result in %eax / %rax.
  *
  * Shifts work like the other operators on whole numbers, which wrap: bits
@@ -310,7 +310,7 @@ void gen_bitwise(Expr e, const char *right, int wide, FILE *out) {
     fprintf(out, ".Lshift_done_%d:\n", id);
 }
 
-/* The two sides of a num operator: the left one in %eax, the right one in
+/* The two sides of an int operator: the left one in %eax, the right one in
  * `right`, an operand: "%ecx", or a number or variable used where it is
  * ($7, %ebx, -8(%rbp)), which saves pushing and popping it. The right side
  * is still worked out first, as it always was: a variable is only used in
@@ -373,7 +373,7 @@ static const char *jump_for(Token op, int negated) {
 }
 
 /* A condition (of if or chase): jump to label when it is true (when_true)
- * or when it is false. A comparison of nums becomes one compare and one
+ * or when it is false. A comparison of ints becomes one compare and one
  * jump; &&, || and ! become jumps too, so a condition never makes a 1 or 0
  * first. Anything else is computed and tested. */
 void gen_branch(int n, int when_true, const char *label, FILE *out) {
@@ -425,7 +425,7 @@ void gen_branch(int n, int when_true, const char *label, FILE *out) {
     fprintf(out, "    %s %s\n", when_true ? "jne" : "je", label);
 }
 
-/* An operator on two num(64)s, or on a num(64) and a num: both are worked
+/* An operator on two i64s, or on an i64 and an int: both are worked
  * out as 64 bits, the right one into %rcx, the left one into %rax. Like
  * the 32-bit code in gen_expr, but with the q (64-bit) instructions and
  * without its shortcuts. Leaves the result in %rax, or 1 / 0 in %eax for
@@ -459,7 +459,7 @@ void gen_binary64(Expr e, FILE *out) {
         gen_overflow_check(e.op.line, out);
     } else if (is_text(e.op, "/") || is_text(e.op, "%")) {
         /* As gen_division: 0 is a runtime error, and -1 negates instead
-         * of letting idivq crash on the smallest num(64). */
+         * of letting idivq crash on the smallest i64. */
         int id = label_count++;
         int is_div = is_text(e.op, "/");
         uses_div_check = 1;
@@ -532,10 +532,10 @@ void gen_binary64(Expr e, FILE *out) {
     }
 }
 
-/* An operator with a dec on at least one side: both become decs, the
+/* An operator with a float on at least one side: both become floats, the
  * right one in %xmm1, the left one in %xmm0. Leaves the result in %xmm0,
  * or 1 / 0 in %eax for a comparison. Dividing by 0.0 is a runtime error,
- * as it is for nums (and in Python). */
+ * as it is for ints (and in Python). */
 void gen_binary_dec(Expr e, FILE *out) {
     if (left_first(e.left, e.right)) {         /* g + f(): see left_first */
         gen_as(e.left, T_DEC, out);

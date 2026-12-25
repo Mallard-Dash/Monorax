@@ -105,7 +105,7 @@ or checks for room.
 2b. **Orbits.** The first pass only notes where each file's `Orbit` is
    (`Module.orbit_pos`) and skips it. `parse_orbits()` then reads every
    orbit, the files a file fetches first (`parse_orbit()` follows
-   `Module.fetched`), so `latch dec TAU = math.PI * 2` finds `math.PI`.
+   `Module.fetched`), so `latch f64 TAU = math.PI * 2` finds `math.PI`.
    Its declarations become the body of a hidden cell
    (`Function.orbit_start`, `orbit_cell`) that the program runs before
    `main`. A start value must pass `is_fixed()` (`ERROR 31`). The
@@ -119,7 +119,7 @@ or checks for room.
    every header is already known, a call can be checked as soon as it is
    read, even to a cell further down the file.
 4. **Registers.** After each body, `choose_registers()` picks the cell's
-   busiest num variables for registers (see [Code generation](codegen.md#registers)).
+   busiest int variables for registers (see [Code generation](codegen.md#registers)).
 5. **Output.** Print the tree, or call `generate()`.
 
 Each cell remembers its file (`Function.module`). A call `math.abs(x)`
@@ -134,8 +134,8 @@ Every node, variable and cell has a `Type`:
 | Type | Is |
 |---|---|
 | `T_NUM` | a whole number of 8, 16 or 32 bits, or a flag |
-| `T_NUM64` | a `num(64)` |
-| `T_DEC` | a `dec` |
+| `T_NUM64` | an `i64` |
+| `T_DEC` | an `f64` |
 | `T_TEXT` | a text |
 | `T_ARRAY`, `T_TRAIL`, `T_ATLAS` | the collections |
 | `T_LITERAL_LIST`, `T_LITERAL_PAIRS`, `T_LITERAL_EMPTY` | a `[...]` before it is known which collection it becomes |
@@ -143,7 +143,7 @@ Every node, variable and cell has a `Type`:
 
 Three details:
 
-- **Widths are kept next to the type.** `num(8)`, `num(16)`, `num(32)`
+- **Widths are kept next to the type.** `i8`, `i16`, `i32`
   and `flag` are all `T_NUM`; their width (8, 16, 32, or 1 for a flag) is
   in `Var.bits`, `Stmt.bits` and `Function.bits`, because it only matters
   when a value is stored (it is cut to that width) and when it is checked.
@@ -151,7 +151,7 @@ Three details:
   `TEXT_VALUES` (its elements, or an atlas's values, are texts) and
   `TEXT_KEYS` (an atlas's keys are texts). `BASE(t)` removes them,
   `elem_type(t)` and `key_type(t)` read them, and `type_name(t)` prints
-  `trail(text)` or `atlas(text: num)`.
+  `trail(text)` or `atlas(text: i32)`.
 - **Shapes are numbered.** A shape's type is `T_SHAPE | SHAPE_BITS(id)`,
   and a collection of shapes adds the same bits to its kind
   (`T_TRAIL | SHAPE_BITS(id)`), the way `TEXT_VALUES` says it holds texts.
@@ -173,7 +173,7 @@ error is reported on the line where it happens. The checks are in
 | Check | Requires |
 |---|---|
 | `need_num(n)` | a whole number of any width (conditions, indexes, `&&`, bitwise operators) |
-| `need_number(n)` | a whole number or a `dec` (arithmetic, comparisons) |
+| `need_number(n)` | a whole number or an `f64` (arithmetic, comparisons) |
 | `need_fit(type, n)` | a value that can be stored in a variable of `type` (an array and a trail fit each other; a `[...]` fits a collection that holds the same kind) |
 | `need_fit_bits(type, bits, n)` | `need_fit`, plus a number written in the code must fit the width (`ERROR 4`), and a flag gets only 0/1 values (`need_flag`) |
 | `need_flag(n)` | a value that is always 0 or 1 (`is_flag_value`): a comparison, `!`, a flag, a yes/no built-in ... |
@@ -199,7 +199,7 @@ once (`Function.frame_vars`). Values the program needs but the user can't
 name (the end of a `repeat` range, a `[...]` being built) are **hidden
 variables**, with an empty name (`new_hidden_var()`).
 
-While parsing, every use of a num variable is counted in `slot_uses[]`
+While parsing, every use of an int variable is counted in `slot_uses[]`
 (times 8 inside a loop, `use_slot()`), and a slot whose address is taken
 (`scan(x)`, `repeat x in t`) is banned from registers (`ban_slot()`).
 
@@ -257,15 +257,15 @@ path's place is worked out at each use.
 `new_binary()` builds an operator node, and when both sides are numbers
 written in the code it works the result out at once (`fold()`), with the
 same rules the program would use: 32 or 64 bits, division toward zero.
-`60 * 60` becomes the number `3600`, and `num(8) x = 100 + 100` is caught
-as `ERROR 4`. A division by zero, and anything with a `dec`, is left for
+`60 * 60` becomes the number `3600`, and `i8 x = 100 + 100` is caught
+as `ERROR 4`. A division by zero, and anything with an `f64`, is left for
 the program.
 
 Folding lives in [`fold.c`](../../src/compiler/fold.c). Before folding,
 `need_no_overflow()` works out the exact result of
 `+ - * / **` (with the compiler's overflow builtins, and
 `power_overflows()` for `**`) and stops with `ERROR 4` when it doesn't
-fit 32 bits (two nums) or 64 bits (a `num(64)` taking part). Unary `-`
+fit 32 bits (two ints) or 64 bits (an `i64` taking part). Unary `-`
 is checked the same way, as `0 - v`. So a constant never wraps around
 silently: `10 ** 12` is an error instead of `-727379968`. Shifts and
 `& | ^ ~` are about bits and keep wrapping. The running program checks
@@ -274,7 +274,7 @@ the same at run time (see the code generator's overflow checks).
 `wrap(e)` (`parse_wrap()` in `fold.c`) raises `wrap_depth` while `e` is
 parsed, so `need_no_overflow()` lets constants wrap there, and makes an
 `EXPR_WRAP` node around `e` for the code generator, also when `e` folded
-to a number, so `num(8) b = wrap(-129)` stores `127` instead of being
+to a number, so `i8 b = wrap(-129)` stores `127` instead of being
 `ERROR 4`.
 
 ## Text and `${...}`
@@ -306,7 +306,7 @@ each other even when a value inside adds parts of its own.
   it is parsed and calls `warn()` (tables.c). The warnings are printed
   by `print_warnings()` once the whole program is read, so a program
   with an error shows only the error.
-- **Text functions** (`upper`, `find`, `split`, `join`, `num(t)` ...) are
+- **Text functions** (`upper`, `find`, `split`, `join`, `i32(t)` ...) are
   rows of the `TEXT_FUNCTIONS` table: name, runtime function, argument
   types and result type. One function, `text_function_node()`, checks
   them all, and one function in the code generator calls them all.

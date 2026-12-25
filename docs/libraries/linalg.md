@@ -19,27 +19,27 @@ fetch linalg;                               ## then linalg.<name>
 ## making (a vector is a matrix with one column)
 Matrix linalg.matrix(text rows);            ## matrix("1 2; 3 4")
 Matrix linalg.vec(text numbers);            ## vec("1 2 3")
-Matrix linalg.vec2(dec x, dec y);   linalg.vec3(dec x, dec y, dec z);
-Matrix linalg.zeros(num rows, num cols);   linalg.identity(num n);
+Matrix linalg.vec2(f64 x, f64 y);   linalg.vec3(f64 x, f64 y, f64 z);
+Matrix linalg.zeros(i32 rows, i32 cols);   linalg.identity(i32 n);
 
 ## reading and changing (rows and columns count from 0)
-dec    linalg.at(Matrix m, num r, num c);
-num    linalg.put(Matrix m, num r, num c, dec v); ## changes m
-dec    linalg.item(Matrix v, num i);
-num    linalg.size(Matrix m);               ## how many numbers
-Matrix linalg.row(m, num r);   linalg.column(m, num c);
+f64    linalg.at(Matrix m, i32 r, i32 c);
+i32    linalg.put(Matrix m, i32 r, i32 c, f64 v); ## changes m
+f64    linalg.item(Matrix v, i32 i);
+i32    linalg.size(Matrix m);               ## how many numbers
+Matrix linalg.row(m, i32 r);   linalg.column(m, i32 c);
 text   linalg.show(Matrix m);               ## a row a line
-num    m.rows    m.cols;                    ## fields
+i32    m.rows    m.cols;                    ## fields
 
 ## arithmetic
 Matrix linalg.add(a, b); linalg.sub(a, b); linalg.mul(a, b);
-Matrix linalg.scale(Matrix m, dec k);   linalg.power(Matrix m, num n);
+Matrix linalg.scale(Matrix m, f64 k);   linalg.power(Matrix m, i32 n);
 Matrix linalg.transpose(Matrix m);
-flag   linalg.close(a, b, dec tolerance);
+flag   linalg.close(a, b, f64 tolerance);
 
 ## square matrices and equations
-dec    linalg.det(m);   linalg.trace(m);
-num    linalg.rank(m);
+f64    linalg.det(m);   linalg.trace(m);
+i32    linalg.rank(m);
 Matrix linalg.inverse(Matrix m);
 Matrix linalg.solve(Matrix a, Matrix b);    ## x with a x = b
 Matrix linalg.least_squares(Matrix a, Matrix b);
@@ -47,7 +47,7 @@ Matrix linalg.eigenvalues(Matrix m);        ## biggest first (real ones)
 Eigen  linalg.dominant(Matrix m);           ## .value and .vector
 
 ## vectors
-dec    linalg.dot(a, b);   linalg.norm(v);   linalg.angle(a, b);
+f64    linalg.dot(a, b);   linalg.norm(v);   linalg.angle(a, b);
 Matrix linalg.cross(a, b); linalg.unit(v);   linalg.project(a, b);
 ```
 
@@ -56,7 +56,7 @@ Matrix linalg.cross(a, b); linalg.unit(v);   linalg.project(a, b);
 ```
 fetch linalg;
 
-cell num main() {
+cell i32 main() {
     linalg.Matrix a = linalg.matrix("2 1; 1 3");
     print(linalg.det(a));
     print(linalg.show(linalg.inverse(a)));
@@ -75,7 +75,7 @@ cell num main() {
 ```
 
 A `linalg.Matrix` has `rows`, `cols` and the numbers, row after row (in
-`at`, a `trail(linalg.Entry)`, since collections hold no `dec`s). A vector
+`at`, a `trail(linalg.Entry)`, since collections hold no `f64`s). A vector
 is a matrix with one column. Rows and columns count from 0. Every cell
 gives a new matrix and leaves its arguments as they were; only `put`
 changes one. A size that doesn't fit (adding a 2x2 to a 3x3, the inverse

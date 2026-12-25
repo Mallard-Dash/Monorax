@@ -36,11 +36,11 @@ static void drop_stack_args(int bytes, FILE *out) {
 
 /* A call to an extern cell: a C function, called the way C calls it (the
  * System V x86-64 convention). Each argument is computed and pushed:
- * a num as a whole number, a dec as its 64 bits, a text as its C string
+ * an int as a whole number, a float as its 64 bits, a text as its C string
  * (char *, from mx_text_chars), with the text itself pushed too when it
  * has to be freed after the call. Then the registers are loaded from the
  * stack: whole numbers and strings in %rdi, %rsi, %rdx, %rcx, %r8, %r9 in
- * order, decs in %xmm0 ... %xmm7, the ones that don't fit on the stack,
+ * order, floats in %xmm0 ... %xmm7, the ones that don't fit on the stack,
  * and %al says how many %xmm registers are used (printf and other
  * variadic functions need that). */
 static void gen_extern_call(Expr e, FILE *out) {
@@ -70,7 +70,7 @@ static void gen_extern_call(Expr e, FILE *out) {
         push_depth++;
         slots[i] = pushed++;
     }
-    /* Whole numbers and strings past the 6th, and decs past the 8th, go
+    /* Whole numbers and strings past the 6th, and floats past the 8th, go
      * on the stack, in the order they are written (gen_stack_args). */
     int ints = 0, decs = 0;
     int offsets[MAX_PARAMS];
@@ -244,12 +244,12 @@ void put_value_name(int f, FILE *out) {
 }
 
 /* An extern cell used as a value gets a wrapper that is called like a
- * Monorax cell: every argument in %rdi ... %r9 in order (a dec as its 64
- * bits), the result in %rax (a dec too). It moves the decs into %xmm0 ...
+ * Monorax cell: every argument in %rdi ... %r9 in order (a float as its 64
+ * bits), the result in %rax (a float too). It moves the floats into %xmm0 ...
  * and the other arguments down into the registers C wants them in, calls
  * the C function, and brings the result back the Monorax way.
  *
- *     (dec a, num b)    Monorax: %rdi = a, %rsi = b
+ *     (f64 a, i32 b)    Monorax: %rdi = a, %rsi = b
  *                       C:       %xmm0 = a, %edi = b                     */
 void gen_value_wrappers(FILE *out) {
     for (int f = 0; f < func_count; f++) {
@@ -343,7 +343,7 @@ void gen_call(Expr e, FILE *out) {
             any_temp = 1;
         } else if (is_number(want)) {
             gen_as(arg, want, out);
-            if (want == T_NUM) {            /* a num(8) or num(16) param */
+            if (want == T_NUM) {            /* an i8 or i16 param */
                 gen_fits_small(funcs[e.value].param_bits[i], arg, out);
             }
             number_to_rax(want, out);
@@ -397,7 +397,7 @@ void gen_call(Expr e, FILE *out) {
         push_depth -= e.right;
     }
     if (any_temp) {
-        /* Free them, keeping the result (in %rax, also for a dec) safe. */
+        /* Free them, keeping the result (in %rax, also for a float) safe. */
         fprintf(out, "    pushq %%rax\n");
         push_depth++;
         for (int i = 0; i < e.right; i++) {

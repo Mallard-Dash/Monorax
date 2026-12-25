@@ -54,7 +54,7 @@ In this order, with `x += 1` first:
    memory. If the streaming design turns out to cause too many memory
    problems (open files kept too long, lost or interleaved lines), this
    can be changed to that one, or a second kind of scroll can be added.
-6. **`route`** *(done)*: picks one block by a num or text, with values,
+6. **`route`** *(done)*: picks one block by an int or text, with values,
    `a->b` ranges and `else`; dense small numbers become a jump table (see
    [route](../reference/language.md#route)). Possible later: a route that
    gives a value (`text name = route n { ... }`).
@@ -69,14 +69,16 @@ In this order, with `x += 1` first:
 
 After these:
 
-- **Cells as values** *(done: `cell dec(dec) f`)*. Still to do: text
+- **Cells as values** *(done: `cell f64(f64) f`)*. Still to do: text
   parameters (a cell value doesn't know whether the cell copies or lends
   a text), cell values in shapes and collections (event handlers,
   dispatch tables), more than 6 parameters, and cells made inside other
   cells (closures).
-- **Rename `num` to `int`** (`int(8)` ... `int(64)`), throughout the
-  language, its messages, the docs, the tests and the editor grammar, as a
-  step of its own. `num` would then get a hint pointing to `int`.
+- **Sizes in the names of the number types** *(done: `i8`, `i16`, `i32`,
+  `i64` and `f64`, instead of `num`, `num(8)` ... and `dec`)*. The old names
+  get a hint. Still to do: `f32` (C's `float`, for graphics) and maybe
+  `f16`; they need rounding when stored, a shorter way to show them, and
+  C calls that take a `float`.
 - **More math** *(done: [algebra](../libraries/algebra.md),
   [calculus](../libraries/calculus.md),
   [linalg](../libraries/linalg.md),
@@ -84,7 +86,7 @@ After these:
   [stats](../libraries/stats.md) and
   [plot](../libraries/plot.md))*. Still to do: symbolic
   derivatives of any formula (algebra reads polynomials in `x` only);
-  collections of `dec`s, so a matrix needn't keep each number in a shape
+  collections of `f64`s, so a matrix needn't keep each number in a shape
   (`linalg.Entry`); a way for a library to stop with an error of its own
   (today linalg and stats call C's `write` and `exit`); and a real window
   for `plot` (SDL or Tk) instead of a web page, which needs pointers and C
@@ -117,8 +119,8 @@ the syntax is worth fixing.
 
 - An orbit variable starts with a fixed value (numbers, texts, lists and
   latches); a value that needs a call is set in `main` or a cell.
-- Collections hold `num(32)`s, texts or shapes: no collections of
-  `dec`s, `num(64)`s or other collections (a shape with a collection in
+- Collections hold `i32`s, texts or shapes: no collections of
+  `f64`s, `i64`s or other collections (a shape with a collection in
   it works instead: `trail(Row)`).
 - The index of an element of a collection of shapes, when its fields are
   used (`t[f()].x`), can't call a cell: put it in a variable first.
@@ -127,7 +129,7 @@ the syntax is worth fixing.
   variable first.
 - At most 32 parameters per cell.
 - No shortcuts other than `+=` and `-=`.
-- No exponent literals (`1e9`), though `dec(t)` and
+- No exponent literals (`1e9`), though `f64(t)` and
   `scan` read exponents.
 - A runtime error in a fetched file gives the line, but not the file's
   name.
@@ -141,20 +143,20 @@ Not designed yet:
 
 - **Settings**: let a program choose how Monorax behaves, with a settings
   file next to the program or a line at the top of the file, such as
-  `define nums = True`. What each setting does is still open.
+  `define ints = True`. What each setting does is still open.
 - **A default base** for showing numbers in a whole program, instead of
   writing `${n|x}` each time.
 - **Digit separators** in number literals, like `1_000_000` or
   `0xFF_FF_FF` (hex `0x` and binary `0b` literals exist).
 
-### To decide: signed and unsigned nums (overflow: decided)
+### To decide: signed and unsigned ints (overflow: decided)
 
-**Today** every num is signed (`num(8)` is -128 to 127). `>>` keeps the
-sign, and `${n|x}` shows a negative num's bits at its width.
+**Today** every int is signed (`i8` is -128 to 127). `>>` keeps the
+sign, and `${n|x}` shows a negative int's bits at its width.
 
 **Overflow is decided and done: a runtime error**, with `wrap(...)` for
 code that wants wrapping around (hashes, random numbers, checksums). A
-result that doesn't fit its num, or a value stored where it doesn't fit,
+result that doesn't fit its int, or a value stored where it doesn't fit,
 stops the program on its line; numbers written in the code that don't fit
 are `ERROR 4`. The reasons: integer overflow is one of the most common
 serious bugs (CWE-190), it stays silent in tests with small numbers, and
@@ -171,9 +173,9 @@ There were two separate questions; the first is still open.
 
 | Option | For | Against |
 |---|---|---|
-| Signed only (today) | one kind of num and no mixing rules; negative numbers just work | bytes 128–255, 32-bit hashes and C's `unsigned` need a bigger num; a value over 2147483647 doesn't fit in a collection, which holds `num(32)`s |
+| Signed only (today) | one kind of int and no mixing rules; negative numbers just work | bytes 128–255, 32-bit hashes and C's `unsigned` need a bigger int; a value over 2147483647 doesn't fit in a collection, which holds `i32`s |
 | Unsigned sizes beside the signed ones (name not decided) | exact for bytes, hashes, bit masks and C's `unsigned` / `size_t` | needs rules for mixing the two kinds; C's rules are a well-known source of bugs (`-1 < 0u` is false) |
-| Signed nums, plus unsigned operations only where they matter | small: for example a shift that fills with zeros, like Java's `>>>` | signed values that are really unsigned show as negative numbers |
+| Signed ints, plus unsigned operations only where they matter | small: for example a shift that fills with zeros, like Java's `>>>` | signed values that are really unsigned show as negative numbers |
 
 **2. What happens when a result doesn't fit?** *(decided: a runtime
 error, with `wrap(...)`; the options that were weighed:)*
@@ -183,12 +185,12 @@ error, with `wrap(...)`; the options that were weighed:)*
 | Wrap around (until 2026-12) | C (unsigned), Go, Java | fast; hashes and random numbers rely on it | mistakes stay silent: `math.factorial(13)` is just wrong |
 | **A runtime error (chosen)** | Swift; Rust in debug builds | catches the mistake with a line number, like an index outside a trail | a check after every operation; code that wants wrapping (hashes, random) needs a way to ask for it |
 | Stop at the largest/smallest value (saturate) | DSP, graphics | right for colors and sound levels | surprising for ordinary arithmetic |
-| Grow into a bigger number | Python | no overflow at all | the sizes `num(8)` ... `num(64)` stop meaning anything; slower, and needs memory for big numbers |
+| Grow into a bigger number | Python | no overflow at all | the sizes `i8` ... `i64` stop meaning anything; slower, and needs memory for big numbers |
 
 **What the decision touches:** arithmetic and comparisons, `/`, `%` and
-`>>`, the `x` and `b` format options, `num(t)` and `scan` range checks,
+`>>`, the `x` and `b` format options, `i32(t)` and `scan` range checks,
 the compiler's constant folding (it must give the same results as the
-running program), how nums are passed to C, what collections can hold,
+running program), how ints are passed to C, what collections can hold,
 `lib/math.mx`, and the tests.
 
 A per-program setting (see **Settings** above) could choose between
@@ -197,7 +199,7 @@ depending on a line far away, the reason the
 [memory plan](#memory-handling-planned) decides per value instead of
 per file.
 
-**Where it shows up:** a 32-bit hash needs a `num(64)` and
+**Where it shows up:** a 32-bit hash needs an `i64` and
 `% 4294967296` today, and `2147483647 + 1` gives `-2147483648` without
 any warning.
 
@@ -211,7 +213,7 @@ any warning.
 | File handling | C functions such as `fopen` | collections of text *(done)*, C calls *(done)* | Medium (step 5 of the next steps) |
 | Interactive menus | `termios` for key presses, escape codes for redraw | collections of text | Medium *(done: the built-in `menu(options)`)* |
 | Keyboard input for games | `termios` key mode and `poll`, in the runtime | C calls | Medium *(done: [keys](../libraries/keys.md))*. Still to do: a screen library (drawing at a place, hiding the cursor, the terminal's size) |
-| Advanced math | C's math library (`libm`) | floats *(done: `dec`)*, C calls | Medium *(done: `algebra`, `calculus`, `linalg`, `complex`, `stats`)* |
+| Advanced math | C's math library (`libm`) | floats *(done: `f64`)*, C calls | Medium *(done: `algebra`, `calculus`, `linalg`, `complex`, `stats`)* |
 | Graphs | braille characters in the terminal; an SVG / web page opened with `xdg-open` | UTF-8 text, C's `system` | Medium *(done: [`lib/plot.mx`](../../lib/plot.mx))* |
 | Windows and graphics | an external library such as SDL | pointers, C-compatible `shape`, C calls | Hard |
 
@@ -224,7 +226,7 @@ any warning.
   C structs later
 - Calling C, then colors and files, then menus
 - Calling C, then graphics
-- Floats *(done: `dec`)* and calling C, then advanced math
+- Floats *(done: `f64`)* and calling C, then advanced math
 
 ### Design notes
 
@@ -289,7 +291,7 @@ code means:
 ```
 
 **`mass`** (already a keyword, like `sizeof`) shows the size of a value in
-bytes: `mass(x)` is `4` for a `num`, more for a collection.
+bytes: `mass(x)` is `4` for an `i32`, more for a collection.
 
 ### Build order
 

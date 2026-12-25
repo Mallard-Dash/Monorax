@@ -10,9 +10,10 @@
  * ============================================================ */
  
 static const char *KEYWORDS[] = {
-    "if", "else", "chase", "repeat", "num", "sym", "stop", "skip", "none",
+    "if", "else", "chase", "repeat", "sym", "stop", "skip", "none",
     "print", "emit", "flag", "mass", "fetch", "route", "shape", "cell",
-    "array", "trail", "atlas", "rev", "text", "scan", "dec",
+    "array", "trail", "atlas", "rev", "text", "scan",
+    "i8", "i16", "i32", "i64", "f64",
     "return", "extern", "latch", "Orbit", "Args", "scroll", NULL
 };
  

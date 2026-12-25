@@ -169,7 +169,7 @@ static void gen_stmt(Stmt s, FILE *out) {
 
     Type var_type = s.type;
     if (s.kind == STMT_DECLARE && s.value < 0 && s.end < 0) {
-        /* num x, text t, trail t ... without a value: 0, "" or []. */
+        /* int x, text t, trail t ... without a value: 0, "" or []. */
         if (is_heap(var_type)) {
             gen_empty(var_type, s.name.line, out);
             fprintf(out, "    movq %%rax, %s\n", where(s.var));
@@ -184,7 +184,7 @@ static void gen_stmt(Stmt s, FILE *out) {
         return;
     }
     if ((s.kind == STMT_DECLARE || s.kind == STMT_ASSIGN) && BASE(var_type) == T_CELL) {
-        /* cell dec(dec) f = square, f = cube: the cell's address */
+        /* cell f64(f64) f = square, f = cube: the cell's address */
         gen_expr(s.value, out);
         fprintf(out, "    movq %%rax, %s\n", where(s.var));
         return;
@@ -313,7 +313,7 @@ static void gen_stmt(Stmt s, FILE *out) {
                 gen_fits_small(funcs[current_func].bits, s.value, out);
                 gen_narrow(funcs[current_func].bits, out);
             }
-            number_to_rax(type, out);       /* a dec goes back in %rax */
+            number_to_rax(type, out);       /* a float goes back in %rax */
         }
         int walks = 0;
         for (int i = 0; i < loop_count; i++) {
@@ -389,7 +389,7 @@ static void gen_print(Stmt s, FILE *out) {
         gen_expr(n, out);
         gen_runtime_call("mx_print_dec", out);     /* the value is in %xmm0 */
     } else {
-        /* A num: C's printf("%d", value) (num(64): "%lld"). The x86-64
+        /* An int: C's printf("%d", value) (i64: "%lld"). The x86-64
          * calling convention puts the 1st argument in %rdi and the 2nd in
          * %esi, and %eax = 0 says no floating-point arguments are passed.
          * printf may change %eax, %ecx and %edx, but every variable lives
@@ -423,7 +423,7 @@ static void gen_print(Stmt s, FILE *out) {
  * same x either way. Gives 1 when it wrote the code. */
 static int gen_update_in_place(Stmt s, FILE *out) {
     if (s.kind != STMT_ASSIGN || s.type != T_NUM || s.bits != 32 || is_path(s.var)) {
-        return 0;               /* a num(8) or num(16) must be checked; a
+        return 0;               /* an i8 or i16 must be checked; a
                                  * field's place is found right before use */
     }
     Expr e = nodes[s.value];
@@ -464,7 +464,7 @@ void gen_block(int first, FILE *out) {
 static void gen_stack_param(Function f, int i, FILE *out) {
     int from = 16 + 8 * (i - ARG_REG_COUNT);
     if (f.param_types[i] == T_NUM) {
-        /* A num(8) or num(16) parameter keeps only the bits it holds. */
+        /* An i8 or i16 parameter keeps only the bits it holds. */
         const char *load = f.param_bits[i] == 8 ? "movsbl"
                          : f.param_bits[i] == 16 ? "movswl" : "movl";
         char where[40];
@@ -511,7 +511,7 @@ void generate_function(int index, FILE *out) {
         if (i >= ARG_REG_COUNT) {
             gen_stack_param(f, i, out);
         } else if (f.param_types[i] == T_NUM) {
-            /* A num(8) or num(16) parameter keeps only the bits it holds. */
+            /* An i8 or i16 parameter keeps only the bits it holds. */
             static const char *REGS8[]  = { "dil", "sil", "dl", "cl", "r8b", "r9b" };
             static const char *REGS16[] = { "di", "si", "dx", "cx", "r8w", "r9w" };
             if (f.param_bits[i] == 8 || f.param_bits[i] == 16) {
@@ -522,7 +522,7 @@ void generate_function(int index, FILE *out) {
             loc(i, where);
             fprintf(out, "    movl %%%s, %s\n", ARG_REGS32[i], where);
         } else {
-            /* the address of a text or collection, a num(64), or a dec's
+            /* the address of a text or collection, an i64, or a float's
              * 64 bits */
             fprintf(out, "    movq %%%s, %d(%%rbp)\n", ARG_REGS64[i], -8 * (i + 1));
         }

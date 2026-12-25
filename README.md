@@ -16,14 +16,14 @@ assembles and links with a small runtime library into a native executable.
 
 ```
 ## Prints the first 20 Fibonacci numbers.
-cell num fib(num n) {
+cell i32 fib(i32 n) {
     if n < 2 {
         return n;
     }
     return fib(n - 1) + fib(n - 2);
 }
 
-cell num main() {
+cell i32 main() {
     repeat i in 0->19 {
         print("fib(${i}) = ${fib(i)}");
     }
@@ -61,9 +61,9 @@ table.
 ## Features
 
 - Functions (`cell`) with parameters, recursion and return values
-- Whole numbers of 8, 16, 32 and 64 bits (`num(8)` ... `num(64)`),
+- Whole numbers of 8, 16, 32 and 64 bits (`i8` ... `i64`),
   written in decimal, hex (`0xFF`) or binary (`0b101`), decimal numbers
-  (`dec`) and yes/no values (`flag`, 0 or 1)
+  (`f64`) and yes/no values (`flag`, 0 or 1)
 - Arithmetic, comparison, logical and bitwise operators (`& | ^ << >> ~`),
   and `x += e` / `x -= e`
 - Overflow checks: a result that doesn't fit its number is a runtime
@@ -76,12 +76,12 @@ table.
   functions
 - Collections: `array`, `trail` (a growable list) and `atlas` (a
   dictionary) of numbers, text or shapes (`trail(text)`,
-  `atlas(text: num)`, `trail(Enemy)`), freed automatically, with `split`
+  `atlas(text: i32)`, `trail(Enemy)`), freed automatically, with `split`
   and `join` for text
 - Shapes (structs): `shape Point { ... }` declares named fields,
   `Point(x: 1, y: 2)` makes one, fields go as deep as needed
   (`game.enemies[i].hp`), `=` copies and passing to a cell shares
-- A built-in arrow-key menu: `num pick = menu(["Status", "Exit"])`
+- A built-in arrow-key menu: `i32 pick = menu(["Status", "Exit"])`
 - Console input and output with `scan`, `print` and `emit` (print without a line break)
 - Files (`scroll`), read and written line by line:
   `scroll log = scroll("log.txt")`, `push(log, "started")`,
@@ -96,7 +96,7 @@ table.
   (descriptive statistics, regression, distributions, random numbers),
   `plot` (graphs in the terminal, in a browser window or as SVG), `keys`
   (single key presses, for games) and `color` (colored terminal text)
-- Cells as values: `cell dec slope(cell dec(dec) f, dec x)` takes any
+- Cells as values: `cell f64 slope(cell f64(f64) f, f64 x)` takes any
   cell passed by name, such as `slope(square, 3.0)` or
   `slope(math.sin, 0.0)`
 - Global variables in a file's `Orbit { ... }` block, readable from

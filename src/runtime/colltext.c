@@ -1,10 +1,10 @@
 /* colltext.c: collections with texts in them.
  *
  * trail(text), array(text) and atlases with text keys or text values use
- * the same MxColl as collections of nums (see collections.c), with each
+ * the same MxColl as collections of ints (see collections.c), with each
  * text kept as the address of a text of the collection's own (NULL is "").
  * The generated code calls these functions for them instead of mx_get,
- * mx_set ...: a key or value travels as a long long, a num or a text's
+ * mx_set ...: a key or value travels as a long long, an int or a text's
  * address. Also split(t, sep) and join(list, sep).
  *
  * Who owns what:
@@ -16,7 +16,7 @@
 
 #include "runtime.h"
 
-/* A value as the collection keeps it: a num, or a text of its own. */
+/* A value as the collection keeps it: an int, or a text of its own. */
 static long long take(int is_text, long long x, int is_temp) {
     if (!is_text) {
         return (int)x;
@@ -41,7 +41,7 @@ static void check_not_walked(MxColl *c, int line) {
     }
 }
 
-/* A value as the caller gets it: a num, or a new text (never NULL). */
+/* A value as the caller gets it: an int, or a new text (never NULL). */
 static long long hand_out(int is_text, long long x) {
     if (!is_text) {
         return (int)x;

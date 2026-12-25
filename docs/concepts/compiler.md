@@ -32,11 +32,11 @@ The compiler itself is one C program, `build/parser`, built from
 This is the program we follow:
 
 ```
-cell num double(num n) {
+cell i32 double(i32 n) {
     return n * 2;
 }
 
-cell num main() {
+cell i32 main() {
     print(double(21));
 }
 ```
@@ -54,10 +54,10 @@ become `NEWLINE` tokens, and so does a `;` (the two mean the same):
 
 ```text
 KEYWORD  cell          KEYWORD  cell
-KEYWORD  num           KEYWORD  num
+KEYWORD  int           KEYWORD  int
 NAME     double        NAME     main
 SYMBOL   (             SYMBOL   (
-KEYWORD  num           SYMBOL   )
+KEYWORD  int           SYMBOL   )
 NAME     n             SYMBOL   {
 SYMBOL   )             KEYWORD  print
 SYMBOL   {             SYMBOL   (
@@ -168,11 +168,11 @@ The compiler's files share their types and functions through
 | `compiler/program.c` | parser | reading files and `fetch`, the two passes, registers per cell, `main()` |
 | `compiler/parse_orbit.c` | parser | the top-level blocks: `Orbit` (global variables and latches) and `Args` (command-line options), into the hidden start cell |
 | `compiler/parse_route.c` | parser | the `route` statement: its arms, fixed values and ranges, overlap checks (ERROR 34) |
-| `compiler/parse_cellvalue.c` | parser | cells as values: the `cell dec(dec)` type and its signatures (`sigs[]`), a cell's name as a value, calls through a cell variable, where one can't go (ERROR 36) |
+| `compiler/parse_cellvalue.c` | parser | cells as values: the `cell f64(f64)` type and its signatures (`sigs[]`), a cell's name as a value, calls through a cell variable, where one can't go (ERROR 36) |
 | `compiler/parse_scroll.c` | parser | scrolls (files): `scroll(path)`, `push`/`pull`/`has`/`save`/`wipe` on one, `found`, where a scroll can't go (ERROR 35), the warnings about writes that never reach the file |
 | `compiler/parse_shape.c` | parser | shapes: finding and reading them, shape names in types, `Point(x: 1)` (`parse_new`), fields as paths (`parse_postfix`) |
 | `compiler/gen_util.c` | code generator | stack slots and registers, number conversions, runtime calls, building collections |
-| `compiler/gen_math.c` | code generator | operands, conditions (`gen_branch`), division, bitwise operators, `num(64)` and `dec` operators, runtime-error helpers, overflow checks (`gen_overflow_check`, `gen_fits`) |
+| `compiler/gen_math.c` | code generator | operands, conditions (`gen_branch`), division, bitwise operators, `i64` and `f64` operators, runtime-error helpers, overflow checks (`gen_overflow_check`, `gen_fits`) |
 | `compiler/gen_expr.c` | code generator | `gen_expr`, texts (`gen_text`), text functions |
 | `compiler/expr_info.c` | code generator | questions about an expression: what it uses (`mentions`, `scans_into`), whether it reads an orbit variable or calls something (`left_first`) |
 | `compiler/gen_shape.c` | code generator | shapes: where a field is (`path_where`), making one, comparing, the shape tables for the runtime |

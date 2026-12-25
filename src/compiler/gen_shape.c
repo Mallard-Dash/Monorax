@@ -250,7 +250,7 @@ void gen_shape_data(FILE *out) {
             } else {
                 long long start = f.start >= 0 && f.type != T_TEXT ? nodes[f.start].value : 0;
                 if (f.type == T_DEC && f.start >= 0 && nodes[f.start].type != T_DEC) {
-                    start = dec_bits((double)nodes[f.start].value);   /* dec x = 1 */
+                    start = dec_bits((double)nodes[f.start].value);   /* f64 x = 1 */
                 }
                 fprintf(out, "    .quad %lld\n", start);
                 fprintf(out, "    .long 0\n");

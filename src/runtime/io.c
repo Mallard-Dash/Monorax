@@ -1,14 +1,14 @@
 /* io.c: printing and reading.
  *
- * Showing a dec (format_dec, like Python's repr), print for texts,
- * collections and decs, scan into a text, num or dec, and the dec
+ * Showing a float (format_dec, like Python's repr), print for texts,
+ * collections and floats, scan into a text, int or float, and the float
  * operators that need C's math library (% and **). */
 
 #include "runtime.h"
 
-/* ---------- dec: decimal numbers ----------
+/* ---------- float: decimal numbers ----------
  *
- * A dec is a C double. It is shown like Python shows a float: with as few
+ * A float is a C double. It is shown like Python shows a float: with as few
  * digits as it takes to give back exactly the same number (0.1 is 0.1,
  * not 0.1000000000000000055511151231257827), always with a dot (2.0), and
  * with an exponent when it is very big or small (1e+16, 1e-05). */
@@ -97,7 +97,7 @@ void mx_print(MxColl *c, int reversed, int base, int width, int zero_pad,
  *
  * scan(x) or scan(prompt, x) reads one line. It gives 1 when it stored a
  * value in x, and 0 when it didn't: at the end of the input, or (for a
- * num) when the line isn't a whole number that fits in 32 bits. Then x
+ * int) when the line isn't a whole number that fits in 32 bits. Then x
  * keeps its old value. Whatever was printed before is shown first. */
 
 /* Show the prompt (without a line break), then read one line without its
@@ -134,8 +134,8 @@ int mx_scan_text(MxColl *dst, MxColl *prompt, int free_prompt) {
     return 1;
 }
 
-/* scan into a num of `bits` bits. A num(8), num(16) or num is stored in
- * the 4 bytes a num takes (sign-extended), a num(64) in 8. */
+/* scan into an int of `bits` bits. An i8, i16 or int is stored in
+ * the 4 bytes an int takes (sign-extended), an i64 in 8. */
 int mx_scan_int(void *dst, MxColl *prompt, int free_prompt, int bits) {
     long long len;
     char *line = read_line(prompt, free_prompt, &len);

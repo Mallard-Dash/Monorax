@@ -41,11 +41,11 @@ command-line options). One of the program's own cells must be called
 ```
 fetch math;
 
-cell num square(num n) {
+cell i32 square(i32 n) {
     return n * n;
 }
 
-cell num main() {
+cell i32 main() {
     print(math.max(square(3), 5));
 }
 ```
@@ -90,14 +90,14 @@ operator or another `;`) the `;` does nothing, so a `;` at the end of a
 line is allowed. Inside `( )` and `[ ]` a `;` is `ERROR 8`.
 
 ```
-num x = 1; num y = 2;  ## two statements
+i32 x = 1; i32 y = 2;  ## two statements
 x += 1;                ## the same as without the ';'
 x += 1                 ## a line break ends it too
 
-num total = a +
+i32 total = a +
     b;                 ## one statement: the line ends in '+'
 
-num r = add(1,
+i32 r = add(1,
             2);        ## one statement: inside ( ) line breaks are ignored
 ```
 
@@ -138,11 +138,11 @@ These words are reserved and can't be used as names:
 
 | Keyword | Meaning | Like |
 |---|---|---|
-| `cell` | a function; `cell dec(dec)` is the type of a cell value | `def`, a C function |
+| `cell` | a function; `cell f64(f64)` is the type of a cell value | `def`, a C function |
 | `extern` | a C function, declared without a body | `extern` in C |
 | `return` | leave a cell, with its result | `return` |
-| `num` | a whole number; `num(8)` ... `num(64)` sets its size | `int`, `long` |
-| `dec` | a decimal number | `float`, `double` |
+| `i32` | a whole number; `i8` ... `i64` sets its size | `int`, `long` |
+| `f64` | a decimal number | `float`, `double` |
 | `flag` | `0` or `1` | `bool` |
 | `text` | text | `str` |
 | `array`, `trail`, `atlas` | a fixed list, a growable list, a dictionary | C array, `list`, `dict` |
@@ -191,13 +191,13 @@ numbers. There are no exponent (`1e9`) literals.
 `0x` starts a hexadecimal number and `0b` a binary one: `0xFF` is `255`,
 `0b1010` is `10`. Hex digits can be small or capital letters (`0xff`,
 `0XFF`). They follow the same size rules as other whole numbers:
-`0xFFFFFF` is a `num`, `0xFFFFFFFF` (`4294967295`) is too big for one and
-needs a `num(64)`. `0x` without digits, or a digit that doesn't belong
+`0xFFFFFF` is an `i32`, `0xFFFFFFFF` (`4294967295`) is too big for one and
+needs an `i64`. `0x` without digits, or a digit that doesn't belong
 (`0b102`, `0xFG`), is `ERROR 8`.
 
 ```
-num color = 0xFF8800;
-num mask = 0b1111;
+i32 color = 0xFF8800;
+i32 mask = 0b1111;
 print("${color|x} ${mask}");
 ```
 
@@ -206,7 +206,7 @@ ff8800 15
 ```
 
 A `-` directly in front of a number is part of it: `-5`, `-2.5`. A whole
-number that fits in 32 bits is a `num`; a bigger one is a `num(64)`, and
+number that fits in 32 bits is an `i32`; a bigger one is an `i64`, and
 one that doesn't fit in 64 bits is `ERROR 4`.
 
 ### Text literals
@@ -235,36 +235,36 @@ reported with what the value is instead.
 
 | Type | Holds | Default value |
 |---|---|---|
-| `num(8)`, `num(16)`, `num`, `num(64)` | whole numbers of 8, 16, 32 or 64 bits | `0` |
-| `dec` | a decimal number (a C `double`) | `0.0` |
+| `i8`, `i16`, `i32`, `i64` | whole numbers of 8, 16, 32 or 64 bits | `0` |
+| `f64` | a decimal number (a C `double`) | `0.0` |
 | `flag` | `0` or `1` | `0` |
 | `text` | text | `""` |
-| `array`, `trail`, `atlas` | collections of nums, texts or shapes | `[]` |
+| `array`, `trail`, `atlas` | collections of ints, texts or shapes | `[]` |
 | a [shape](#shapes) (`Point`) | named fields | every field at its start value |
-| [`cell dec(dec)`](#cells-as-values) | a cell | none: it starts with a cell |
+| [`cell f64(f64)`](#cells-as-values) | a cell | none: it starts with a cell |
 | [`scroll`](#scrolls-files) | an open file | none: opened with `scroll(...)` |
 
 ### Whole numbers
 
 | Type | Range | Like |
 |---|---|---|
-| `num(8)` | -128 to 127 | C's `int8_t` |
-| `num(16)` | -32768 to 32767 | `int16_t` |
-| `num` (= `num(32)`) | -2147483648 to 2147483647 | `int` |
-| `num(64)` | -9223372036854775808 to 9223372036854775807 | `long long` |
+| `i8` | -128 to 127 | C's `int8_t` |
+| `i16` | -32768 to 32767 | `int16_t` |
+| `i32` | -2147483648 to 2147483647 | `int` |
+| `i64` | -9223372036854775808 to 9223372036854775807 | `long long` |
 
-Any other size is `ERROR 3`. All sizes are one kind of value: a `num(8)`
-can be used wherever a `num` can, and any num can be stored in any other,
-**as long as the value fits**: storing 300 in a `num(8)`, or a `num(64)`
-past 2147483647 in a `num` (or in a collection, which holds `num(32)`s),
+All sizes are one kind of value: an `i8`
+can be used wherever an `i32` can, and any int can be stored in any other,
+**as long as the value fits**: storing 300 in an `i8`, or an `i64`
+past 2147483647 in an `i32` (or in a collection, which holds `i32`s),
 stops the program with a runtime error (see [Overflow](#overflow)). A
-number written in the code must fit where it is stored too: `num(8) x =
+number written in the code must fit where it is stored too: `i8 x =
 300` is `ERROR 4`, and so is arithmetic on such numbers whose result
 doesn't fit (`2147483647 + 1`).
 
 ### Decimals
 
-A `dec` is a 64-bit floating-point number, like Python's `float`: about 15
+An `f64` is a 64-bit floating-point number, like Python's `float`: about 15
 exact digits. It is shown the way Python shows a float: with as few digits
 as it takes (`0.30000000000000004`), always with a dot (`2.0`), and with
 an exponent when very big or small (`1e+16`). `${d|.2}` shows a fixed
@@ -273,20 +273,20 @@ number of decimals.
 ### Flags
 
 A `flag` holds `0` or `1`, the answer to a yes/no question. Conditions
-take it as it is: `if done {`, `if !done {`. It is a num of width 1, so it
+take it as it is: `if done {`, `if !done {`. It is an int of width 1, so it
 also works in arithmetic (`a + b` counts the flags that are set).
 
 A flag only accepts values that are always `0` or `1`:
 
 - the numbers `0` and `1` (any other number is `ERROR 4`);
 - a comparison, `&&`, `||` or `!`;
-- another flag, or a cell that returns one (`cell flag is_even(num n)`);
+- another flag, or a cell that returns one (`cell flag is_even(i32 n)`);
 - the yes/no built-ins: `has`, `startswith`, `endswith`, the `is...` text
   functions, and `scan`;
 - `&`, `|` or `^` of two of these;
 - `flag(x)`, which is `1` unless `x` is `0`.
 
-Anything else, such as a num variable, is `ERROR 28`. There are no `true`
+Anything else, such as an int variable, is `ERROR 28`. There are no `true`
 and `false` words; using one gets a hint to write `1` or `0`.
 
 ### Text
@@ -305,17 +305,17 @@ it. See [Text expressions](#text-expressions) for what text can do.
 
 ### What a collection holds
 
-A collection holds nums (`num(32)`), texts or [shapes](#collections-of-shapes).
-What it holds is written in brackets after its kind, like a num's size;
+A collection holds ints (`i32`), texts or [shapes](#collections-of-shapes).
+What it holds is written in brackets after its kind, like an int's size;
 for an atlas, the key and the value:
 
 ```
-trail numbers = [3, 1, 4];                ## plain trail: nums
+trail numbers = [3, 1, 4];                ## plain trail: ints
 trail(text) names = [];
 array(text) slots[3];                     ## three empty texts
-atlas ages = [1: 30, 2: 41];              ## plain atlas: num keys and values
-atlas(text: num) balance = ["ada": 20000];
-atlas(num: text) parts = [1: "Celeron"];
+atlas ages = [1: 30, 2: 41];              ## plain atlas: int keys and values
+atlas(text: i32) balance = ["ada": 20000];
+atlas(i32: text) parts = [1: "Celeron"];
 atlas(text: text) words = ["red": "rot"];
 trail(Point) path = [];                   ## shapes (see Shapes)
 ```
@@ -323,9 +323,9 @@ trail(Point) path = [];                   ## shapes (see Shapes)
 A declaration with a value may leave the brackets out: the variable then
 holds what its value holds, so `trail t = ["a", "b"]` and
 `trail t = split(line, ",")` are `trail(text)`s. Parameters, results and
-empty collections need the brackets. A `[...]` holds texts or nums, not
+empty collections need the brackets. A `[...]` holds texts or ints, not
 both, and the same goes for an atlas's keys and its values (`ERROR 28`).
-Collections can't hold `dec`s, `num(64)`s or other collections (a
+Collections can't hold `f64`s, `i64`s or other collections (a
 collection inside a shape inside a collection works: `trail(Row)` where
 `Row` has a `trail cells`).
 
@@ -343,7 +343,7 @@ type's default (`0`, `0.0`, `""`, `[]`). `array a[n]` and `trail t[n]`
 make `n` zeros, or `n` empty texts for an `array(text)`; a negative size
 is a runtime error.
 
-The value is computed before the variable exists, so `num x = x + 1` is
+The value is computed before the variable exists, so `i32 x = x + 1` is
 `ERROR 12`.
 
 ### Assignment
@@ -358,7 +358,7 @@ type. `t[i] = v` changes one element of an array or trail, or sets a key
 of an atlas (adding it if it is new). A text can't be changed this way
 (`ERROR 28`): give it a new value instead.
 
-`x += e` is short for `x = x + e`, for a number of any kind, a dec or a
+`x += e` is short for `x = x + e`, for a number of any kind, a float or a
 text (`name += "!"`), and `t[k] += e` for one element. It follows the
 same rules as `+`: `t += 5` with a text `t` is `ERROR 28`. The index of
 `t[k] += e` is used twice, to read the element and to set it, so it may
@@ -366,13 +366,13 @@ not call a cell (`ERROR 28`): put it in a variable first. Atlas keys that
 aren't there yet read as `0` or `""`, which makes counting short:
 
 ```
-cell num main() {
-    atlas(text: num) counts;
+cell i32 main() {
+    atlas(text: i32) counts;
     trail(text) words = split("to be or not to be", " ");
     repeat w in words {
         counts[w] += 1;
     }
-    num total = 0;
+    i32 total = 0;
     total += len(words);
     print("${counts} ${total}");
 }
@@ -383,18 +383,18 @@ cell num main() {
 ```
 
 `x -= e` is short for `x = x - e`, and `t[k] -= e` for one element, with
-the same rules as `-`: it works for numbers and decs, but not for texts
+the same rules as `-`: it works for numbers and floats, but not for texts
 (`ERROR 28`). The whole right side is worked out first, so `x -= a - b`
 is `x = x - (a - b)`. A result that doesn't fit is a runtime error, as with
 `-` (see [Overflow](#overflow)).
 
 ```
-cell num main() {
-    num lives = 3;
+cell i32 main() {
+    i32 lives = 3;
     lives -= 1;
     trail scores = [10, 20];
     scores[1] -= 5;
-    dec fuel = 1.5;
+    f64 fuel = 1.5;
     fuel -= 0.25;
     print("${lives} ${scores} ${fuel}");
 }
@@ -430,15 +430,15 @@ field = type NAME [ "=" NUMBER | "=" STRING ]
 
 ```
 shape Enemy {
-    num x;
-    num y;
-    num hp = 3;
+    i32 x;
+    i32 y;
+    i32 hp = 3;
     flag alive = 1;
     text name = "drone";
-    trail(num) path;
+    trail(i32) path;
 }
 
-cell num main() {
+cell i32 main() {
     Enemy e = Enemy(x: 80, y: 10);
     e.hp -= 1;
     push(e.path, e.x);
@@ -456,10 +456,10 @@ drone at 80, 10
   easy to tell apart from a variable. Shapes can be declared anywhere in
   the file, before or after the cells that use them. A cell can't have a
   shape's name (`ERROR 17`).
-- **A field** is a declaration without `latch`: a num of any size, `dec`,
+- **A field** is a declaration without `latch`: an int of any size, `f64`,
   `flag`, `text`, a collection, or another shape. Two fields can't share
   a name (`ERROR 33`).
-- **A start value** is a number or a text written out (`num hp = 3`,
+- **A start value** is a number or a text written out (`i32 hp = 3`,
   `text name = "drone"`); anything else is `ERROR 33`. Without one a field
   starts empty: `0`, `""`, `[]`, or a shape at its own start values. A
   collection or shape field always starts empty.
@@ -473,15 +473,15 @@ shape Node {
     trail(Node) kids;
 }
 
-cell num size(Node n) {
-    num total = 1;
+cell i32 size(Node n) {
+    i32 total = 1;
     repeat k in n.kids {
         total += size(k);
     }
     return total;
 }
 
-cell num main() {
+cell i32 main() {
     Node root = Node(name: "root");
     push(root.kids, Node(name: "a"));
     push(root.kids[0].kids, Node(name: "b"));
@@ -528,16 +528,16 @@ Shapes follow the same rules as collections:
 
 ```
 shape Point {
-    num x;
-    num y;
+    i32 x;
+    i32 y;
 }
 
-cell num move(Point p, num dx) {
+cell i32 move(Point p, i32 dx) {
     p.x += dx;
     return p.x;
 }
 
-cell num main() {
+cell i32 main() {
     Point a = Point(x: 1, y: 2);
     Point b = a;
     move(a, 10);
@@ -576,11 +576,11 @@ atlas's key (`ERROR 28`).
 
 ```
 shape Entry {
-    num prio;
-    num node;
+    i32 prio;
+    i32 node;
 }
 
-cell num main() {
+cell i32 main() {
     trail(Entry) heap = [Entry(prio: 5, node: 1), Entry(prio: 2, node: 7)];
     if heap[1].prio < heap[0].prio {
         Entry first = heap[0];
@@ -624,17 +624,17 @@ uses its variables by name, and changes them with `=`, as its own:
 
 ```
 Orbit {
-    num score = 0;
+    i32 score = 0;
     trail(text) log;
 }
 
-cell num add(num points) {
+cell i32 add(i32 points) {
     score = score + points;
     push(log, "+${points}");
     return score;
 }
 
-cell num main() {
+cell i32 main() {
     add(5);
     add(10);
     print("${score} ${log}");
@@ -648,7 +648,7 @@ cell num main() {
 - A file has at most one orbit (`ERROR 31`), and it holds declarations
   only (`ERROR 31`). Without a value a variable starts empty, as anywhere.
 - **Start values are fixed**: numbers, texts, `[...]` lists, latches, and
-  operators and text functions on those: `num LIMIT = 60 * 60`. A
+  operators and text functions on those: `i32 LIMIT = 60 * 60`. A
   variable or a call isn't (`ERROR 31`); set such a value in `main` or a
   cell instead.
 - An orbit variable owns its value: `=` copies a text or collection into
@@ -662,20 +662,20 @@ cell num main() {
 
 `latch` in front of a declaration makes a value that can't change: `=`
 or `scan` on it is `ERROR 31`. It gets its value where it is declared
-(`ERROR 1` without one) and holds a num, dec, flag or text, not a
+(`ERROR 1` without one) and holds an int, f64, flag or text, not a
 collection (`ERROR 28`). A latch can be declared in an orbit, for the
 whole file, or in a cell, for the rest of its block:
 
 ```
 Orbit {
-    latch num HOUR = 60 * 60;
-    latch num DAY = HOUR * 24;
+    latch i32 HOUR = 60 * 60;
+    latch i32 DAY = HOUR * 24;
     latch text TITLE = "Clock";
 }
 
-cell num main() {
-    latch num MINUTE = 60;
-    num(16) small = HOUR / MINUTE;
+cell i32 main() {
+    latch i32 MINUTE = 60;
+    i16 small = HOUR / MINUTE;
     print("${TITLE}: ${DAY} seconds a day, ${small} minutes an hour");
 }
 ```
@@ -686,7 +686,7 @@ Clock: 86400 seconds a day, 60 minutes an hour
 
 A latch whose value is a number is that number wherever it is used, so it
 is worked out while compiling and checked like a number written in the
-code (`num(8) x = HOUR` is `ERROR 4`). Outside an orbit and a cell a
+code (`i8 x = HOUR` is `ERROR 4`). Outside an orbit and a cell a
 latch is `ERROR 5`. `const` and `final` get a hint (`ERROR 27`).
 
 ### Another file's orbit
@@ -706,8 +706,8 @@ it) is `ERROR 31`. Copy it into a variable of your own to change it:
 ```
 fetch math;
 
-cell num main() {
-    dec r = 2.0;
+cell i32 main() {
+    f64 r = 2.0;
     print("${math.PI * r * r|.4}");
 }
 ```
@@ -729,15 +729,15 @@ collection is safe while a called cell changes it.
 
 ```
 Orbit {
-    num score = 10;
+    i32 score = 10;
 }
 
-cell num bonus() {
+cell i32 bonus() {
     score = 100;
     return 1;
 }
 
-cell num main() {
+cell i32 main() {
     score = score + bonus();
     print(score);
 }
@@ -757,11 +757,11 @@ After `Args` comes a description, then one option per line:
 Args "greet: says hello to someone" {
     flag loud     "-l, --loud"    "Shout the greeting";
     text name     "-n, --name"    "Who to greet"      = "world";
-    num  times    "-t, --times"   "How many times"    = 1;
+    i32  times    "-t, --times"   "How many times"    = 1;
     trail(text) files             "files to greet";
 }
 
-cell num main() {
+cell i32 main() {
     repeat i in 1->times {
         if loud {
             print(upper("hello ${name}!"));
@@ -787,9 +787,9 @@ HELLO ADA!
 ["a.txt", "b.txt"]
 ```
 
-- **An option** is a `flag`, `num` (any size), `dec` or `text` variable,
+- **An option** is a `flag`, `i32` (any size), `f64` or `text` variable,
   then its names (`"-l, --loud"`: one `-` and a letter or digit, and/or
-  `--` and a word), then its line for the cheat sheet, and for a num, dec
+  `--` and a word), then its line for the cheat sheet, and for an int, float
   or text an optional default, a fixed value as in an
   [Orbit](#orbits-and-latches). A flag is `0`, and `1` when it is given.
 - **`trail(text)`** takes the arguments that aren't options, in order,
@@ -817,12 +817,12 @@ Arguments:
 Options:
   -l, --loud          Shout the greeting
   -n, --name <text>   Who to greet (default: world)
-  -t, --times <num>   How many times (default: 1)
+  -t, --times <int>   How many times (default: 1)
   -h, --help          Show this help
 ```
 
 **A mistake** on the command line (an unknown option, a missing value, a
-value that isn't a number or doesn't fit the num, a value for a flag, an
+value that isn't a number or doesn't fit the int, a value for a flag, an
 argument the program doesn't take) prints what is wrong, with a "did you
 mean" when an option's name is close, then the cheat sheet, on stderr,
 and ends the program with exit code `2`:
@@ -851,7 +851,7 @@ scroll_decl = "scroll" NAME "=" "scroll" "(" expr ")"
 ```
 
 ```
-cell num main() {
+cell i32 main() {
     scroll notes = scroll("notes.txt");
     push(notes, "buy milk");
     push(notes, "call Ada");
@@ -938,35 +938,35 @@ unlike C: `x & 1 == 0` is `(x & 1) == 0`.
 
 ### Arithmetic
 
-`+ - * / % **` work on nums and decs.
+`+ - * / % **` work on ints and floats.
 
-- **Width.** Two nums are worked out in 32 bits, also when one is a
-  `num(8)` or `num(16)`; with a `num(64)` on either side, in 64 bits. With
-  a `dec` on either side, the result is a `dec`.
-- **Overflow.** A whole-number result that doesn't fit its num stops the
-  program with a runtime error: with `num top = 2147483647`, `top + 1` is
-  an error, and so is `two ** 40` with `num two = 2` (two nums), while
-  `num(64) b = 2` makes `b ** 40` `1099511627776`. `wrap(...)` makes it
+- **Width.** Two ints are worked out in 32 bits, also when one is a
+  `i8` or `i16`; with an `i64` on either side, in 64 bits. With
+  an `f64` on either side, the result is an `f64`.
+- **Overflow.** A whole-number result that doesn't fit its int stops the
+  program with a runtime error: with `i32 top = 2147483647`, `top + 1` is
+  an error, and so is `two ** 40` with `i32 two = 2` (two ints), while
+  `i64 b = 2` makes `b ** 40` `1099511627776`. `wrap(...)` makes it
   wrap around instead; see [Overflow](#overflow).
 - **Constants must fit.** The compiler works out operators on numbers
   written in the code (see below), and a result that doesn't fit is
   `ERROR 4` instead of a wrapped number: `2147483647 + 1` and
-  `num(64) big = 10 ** 12` are errors, because two nums are worked out in
-  32 bits even when the result goes into a `num(64)`. Write the number
-  itself (`1000000000000`, which is a `num(64)`), or use a `num(64)`
+  `i64 big = 10 ** 12` are errors, because two ints are worked out in
+  32 bits even when the result goes into an `i64`. Write the number
+  itself (`1000000000000`, which is an `i64`), or use an `i64`
   variable. Shifts and the bitwise operators work on bits and are not
   checked: `1 << 31` is `-2147483648`.
-- **Division** of two nums rounds toward zero, as in C: `7 / 2` is `3`,
+- **Division** of two ints rounds toward zero, as in C: `7 / 2` is `3`,
   `-7 / 2` is `-3`. `7 / 2.0` is `3.5`.
 - **Remainder** `%` has the sign of the left side: `-7 % 3` is `-1`. On a
-  `dec` it is C's `fmod`.
-- **Dividing by zero**, with `/` or `%`, for nums or decs, is a runtime
+  `f64` it is C's `fmod`.
+- **Dividing by zero**, with `/` or `%`, for ints or floats, is a runtime
   error. `-2147483648 / -1` doesn't fit either (a runtime error, or
   `ERROR 4` written as constants); inside `wrap(...)` it is
   `-2147483648`.
 - **Power** with a negative exponent gives `1 / base ** n` rounded toward
   zero: `0` for most bases, `1` for base `1`, `1` or `-1` for base `-1`.
-  `0 ** 0` is `1`. On a `dec` it is C's `pow`.
+  `0 ** 0` is `1`. On an `f64` it is C's `pow`.
 
 Expressions on numbers written in the code are worked out by the compiler
 with the same rules, so `60 * 60` costs nothing at run time; a result that
@@ -979,33 +979,33 @@ small) for it. Monorax never lets that pass silently: the program stops
 with
 
 ```text
-[RUNTIME ERROR - a whole number doesn't fit its num (it would wrap around; write wrap(...) if it should) on ln 12]
+[RUNTIME ERROR - a whole number doesn't fit its int (it would wrap around; write wrap(...) if it should) on ln 12]
 ```
 
-This covers `+ - *`, `**`, `-x`, `+=` and `-=`, the smallest num divided
-by `-1`, and storing a value where it doesn't fit: a `num(8)` or
-`num(16)` (a variable, field, parameter or a cell's result), a `num(64)`
-into a `num` or into a collection (also as an index), and `num(d)` of a
-`dec` too big for a `num(64)`. The check is one instruction after each
+This covers `+ - *`, `**`, `-x`, `+=` and `-=`, the smallest int divided
+by `-1`, and storing a value where it doesn't fit: an `i8` or
+`i16` (a variable, field, parameter or a cell's result), an `i64`
+into an `i32` or into a collection (also as an index), and a conversion
+such as `i32(d)` whose value is too big for that size. The check is one instruction after each
 operation, so it costs very little.
 
 `wrap(e)` asks for wrapping around instead, for code that needs it:
 hashes, random numbers, checksums, emulated hardware. Everything written
 inside the parentheses keeps the lowest bits that fit, as C and Go do,
-and the value of `wrap(...)` may be stored in a smaller num, keeping its
+and the value of `wrap(...)` may be stored in a smaller int, keeping its
 bits. Cells called from inside it still check their own math.
 
 ```
-cell num main() {
-    num top = 2147483647;
+cell i32 main() {
+    i32 top = 2147483647;
     print(wrap(top + 1));
-    num hash = 5381;
+    i32 hash = 5381;
     text word = "hello";
     repeat c in word {
         hash = wrap(hash * 33 + ord(c));
     }
     print(hash);
-    num(8) byte = wrap(top);
+    i8 byte = wrap(top);
     print(byte);
 }
 ```
@@ -1016,7 +1016,7 @@ cell num main() {
 -1
 ```
 
-`wrap` takes whole numbers only (`ERROR 28` for a `dec`, which doesn't
+`wrap` takes whole numbers only (`ERROR 28` for an `f64`, which doesn't
 wrap). The shift and bitwise operators work on bits and are never
 checked: `1 << 31` is `-2147483648`.
 
@@ -1046,25 +1046,30 @@ never happens when `b` is `0`. Python's `and`, `or` and `not` get a hint
 | `>>` | shift right, keeping the sign | `12 >> 1` is `6`, `-8 >> 1` is `-4` |
 | `~` (in front) | flip every bit: `~x` is `-x - 1` | `~12` is `-13` |
 
-They take whole numbers only (`ERROR 28` for a `dec` or text). Shifts are
+They take whole numbers only (`ERROR 28` for an `f64` or text). Shifts are
 about bits, so they are not checked for overflow (see
-[Overflow](#overflow)): shifting by the width (32, or 64 for a `num(64)`) or
+[Overflow](#overflow)): shifting by the width (32, or 64 for an `i64`) or
 more gives `0` for `<<`, and `0` or `-1` for `>>`. Shifting by a negative
 number is a runtime error, or `ERROR 4` when the number is written in the
 code.
 
 ### Conversions
 
-A num goes into a `dec` by itself (`dec d = 5`); the other way needs a
+An int goes into an `f64` by itself (`f64 d = 5`); the other way needs a
 conversion. A type name used like a function converts:
 
 | Write | Gives |
 |---|---|
-| `num(d)` | the `dec` `d` without its decimals, rounded toward zero (`num(-3.9)` is `-3`), as a `num(64)` |
-| `dec(n)` | the num `n` as a `dec`, so `dec(7) / 2` is `3.5` |
+| `i32(d)` | the `f64` `d` without its decimals, rounded toward zero (`i32(-3.9)` is `-3`) |
+| `i64(n)` | the int `n` in another size, so `i64(a) * b` is worked out in 64 bits |
+| `f64(n)` | the int `n` as an `f64`, so `f64(7) / 2` is `3.5` |
 | `flag(x)` | `1` unless `x` is `0` |
 | `text(x)` | `x` as text, the same as `"${x}"` |
-| `num(t)`, `dec(t)` | the number written in the text `t` (a runtime error if there is none) |
+| `i32(t)`, `f64(t)` | the number written in the text `t` (a runtime error if there is none) |
+
+`i8`, `i16`, `i32` and `i64` all convert this way. The value must fit the
+size: `i8(300)` is `ERROR 4`, and a value worked out while the program runs
+that doesn't fit is a runtime error (`i8(wrap(n))` keeps the lowest 8 bits).
 
 ### Text expressions
 
@@ -1089,8 +1094,8 @@ Texts also have [functions](builtins.md#text-functions) (`upper`, `find`,
 arithmetic, a call, another text.
 
 ```
-num a = 2;
-num b = 3;
+i32 a = 2;
+i32 b = 3;
 print("${a} + ${b} = ${a + b}");
 ```
 
@@ -1113,12 +1118,12 @@ combined in any order, each at most once.
 | `b` | `101010` | binary, no `0b` |
 | a width, like `5` | `   42` | pad on the left with spaces (1 to 64) |
 | a width with a leading 0, like `05` | `00042` | pad with zeros |
-| `.2` (for a `dec`) | `${3.14159\|.2}` is `3.14` | that many decimals |
+| `.2` (for an `f64`) | `${3.14159\|.2}` is `3.14` | that many decimals |
 | `asc` (for a text) | `${"Hi"\|asc}` is `72 105` | the character codes, which take `x`, `b` and widths too |
 
 `x` and `b` show a negative number's bits at its width: `${-1|x}` is
-`ffffffff` for a num, `ff` for a `num(8)` variable. A text takes only a
-width (and `asc`), a `dec` only a width and decimals (`ERROR 23`). A
+`ffffffff` for an int, `ff` for an `i8` variable. A text takes only a
+width (and `asc`), an `f64` only a width and decimals (`ERROR 23`). A
 misspelled option gets a hint (`did you mean 'x' instead?`).
 
 Inside `${...}` a single `|` starts an option, so a bitwise or needs
@@ -1188,7 +1193,7 @@ fall-through, so no `stop` is needed to end an arm), or the `else` block
 when no arm matches, or nothing when there is no `else`.
 
 ```
-cell text grade(num score) {
+cell text grade(i32 score) {
     route score {
         90->100 {
             return "A";
@@ -1215,7 +1220,7 @@ cell text action(text command) {
     }
 }
 
-cell num main() {
+cell i32 main() {
     print("${grade(95)} ${grade(85)} ${grade(10)}");
     print(action("run"));
     print(action("fly"));
@@ -1228,15 +1233,15 @@ moving
 unknown: fly
 ```
 
-- The subject is a `num` of any size (a `flag` too) or a `text`. It is
-  worked out once. A `dec` is `ERROR 28`: decimals are rarely exactly
+- The subject is an `i32` of any size (a `flag` too) or a `text`. It is
+  worked out once. An `f64` is `ERROR 28`: decimals are rarely exactly
   equal, so compare them with `if`.
 - Each arm starts on its own line with one or more values, separated by
-  commas, then its block. A num route also takes ranges: `1->5` holds 1
+  commas, then its block. An int route also takes ranges: `1->5` holds 1
   to 5, both ends included, from low to high.
 - The values are fixed: numbers and texts written out (a text with no
   `${...}`), constant expressions like `-1` or `2 * 8`, and latches.
-  They must fit the subject (`ERROR 4` for `200` in a `num(8)` route) and
+  They must fit the subject (`ERROR 4` for `200` in an `i8` route) and
   be of its type (`ERROR 28`).
 - A value may be in one arm only, also through a range. `else` comes
   last, on its own line or as `} else {`.
@@ -1248,7 +1253,7 @@ hint (`ERROR 27`).
 
 Dense small numbers (at least 4 values or ranges, within 1024 numbers,
 at least half of them used) become a jump table: one subtraction, one
-compare and one jump, however many arms there are. Other num routes are a
+compare and one jump, however many arms there are. Other int routes are a
 chain of compares, one per value or range. A text route finds the
 subject among its texts with one call, then jumps the same way.
 
@@ -1276,7 +1281,7 @@ repeat i in 5->1 { }          ## 5 4 3 2 1
 repeat i in 0->10 by 4 { }    ## 0 4 8 (stops before passing 10)
 ```
 
-- The counter is a new `num` that only exists inside the loop; its name
+- The counter is a new `i32` that only exists inside the loop; its name
   must not be in use (`ERROR 13`).
 - `a`, `b` and `s` are computed once, before the first round. The
   direction is decided then, from `a` and `b`, and the loop always runs at
@@ -1351,14 +1356,14 @@ file can't share a name, and a cell can't take the name of a built-in
 parameters (`ERROR 16`).
 
 ```
-cell num fib(num n) {
+cell i32 fib(i32 n) {
     if n < 2 {
         return n;
     }
     return fib(n - 1) + fib(n - 2);
 }
 
-cell num main() {
+cell i32 main() {
     print(fib(20));
 }
 ```
@@ -1396,20 +1401,20 @@ cell_type = "cell" type "(" [ type { "," type } ] ")"
 ```
 fetch math;
 
-cell dec square(dec x) {
+cell f64 square(f64 x) {
     return x * x;
 }
 
-## The slope of any cell f that turns a dec into a dec.
-cell dec slope(cell dec(dec) f, dec x) {
-    dec h = 0.000001;
+## The slope of any cell f that turns an f64 into an f64.
+cell f64 slope(cell f64(f64) f, f64 x) {
+    f64 h = 0.000001;
     return (f(x + h) - f(x - h)) / (2.0 * h);
 }
 
-cell num main() {
+cell i32 main() {
     print("${slope(square, 3.0)|.3}");
     print("${slope(math.sin, 0.0)|.3}");
-    cell dec(dec) f = math.cos;
+    cell f64(f64) f = math.cos;
     print(f(0.0));
     f = square;
     print(f(1.5));
@@ -1426,10 +1431,10 @@ cell num main() {
 - A cell's name without `( )` is the cell as a value: `square`, a
   fetched file's `math.sin`, or an `extern cell` (a C function).
 - A cell type matches a cell that takes and gives exactly those types
-  (`cell num(num)` doesn't take a cell `dec(dec)`: `ERROR 28`).
+  (`cell i32(i32)` doesn't take a cell `f64(f64)`: `ERROR 28`).
 - A cell value can be a parameter, a variable (which starts with a cell:
-  `cell dec(dec) f = square`), an orbit variable, a latch, or a cell's
-  result (`cell cell dec(dec) pick(num n)`).
+  `cell f64(f64) f = square`), an orbit variable, a latch, or a cell's
+  result (`cell cell f64(f64) pick(i32 n)`).
 - For now it takes at most 6 parameters and no texts, and can't be kept
   in a shape, a collection or `Args`, or go to an extern cell
   (`ERROR 36`). A cell with a text parameter can't be passed as a value.
@@ -1443,7 +1448,7 @@ result is a collection or text that isn't kept is freed straight away.
 ### main
 
 `main` must be a cell of the program's own file (`ERROR 6`), take no
-parameters (`ERROR 19`) and return a `num`, the program's exit code. The
+parameters (`ERROR 19`) and return an `i32`, the program's exit code. The
 shell keeps only the lowest 8 bits of it, so `return 300` shows as `44`.
 
 ## Files and C functions
@@ -1485,10 +1490,10 @@ every program is linked with. It has no body, and is called like any
 cell:
 
 ```
-extern cell num abs(num n);
-extern cell num strlen(text s);
+extern cell i32 abs(i32 n);
+extern cell i32 strlen(text s);
 
-cell num main() {
+cell i32 main() {
     print(abs(-5) + strlen("four"));
 }
 ```
@@ -1497,7 +1502,7 @@ cell num main() {
 9
 ```
 
-Its parameters and result may be nums, decs, flags and texts; collections
+Its parameters and result may be ints, floats, flags and texts; collections
 can't go to C (`ERROR 28`). How each type is passed, and what to watch
 out for, is described in [Call C functions](../tasks/c-functions.md).
 
@@ -1517,7 +1522,7 @@ sharing](../concepts/overview.md#values-copies-and-sharing).
 
 ## Not supported yet
 
-- Collections of `dec`s, of `num(64)`s, and collections inside
+- Collections of `f64`s, of `i64`s, and collections inside
   collections.
 - Character literals (`'a'`) and the `sym` type: a character is a
   one-character text.

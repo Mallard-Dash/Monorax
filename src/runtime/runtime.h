@@ -10,8 +10,8 @@
  * x86-64 C calling convention, so they are plain C.
  *
  * Every collection is a MxColl on the heap. A variable holds its address.
- * Elements are nums (32-bit ints) or texts, each kept in a 64-bit place:
- * a num as it is, a text as the address of a text of the collection's
+ * Elements are ints (32-bit ints) or texts, each kept in a 64-bit place:
+ * an int as it is, a text as the address of a text of the collection's
  * own (NULL is ""). An atlas's keys work the same way. text_values and
  * text_keys say which; they come from the kind given to mx_new (the
  * compiler's type, with MX_TEXT_VALUES / MX_TEXT_KEYS added).
@@ -56,7 +56,7 @@ enum { MX_TEXT_VALUES = 0x100, MX_TEXT_KEYS = 0x200, MX_KIND_MASK = 0xff };
 /* A shape (shape.c): a value with named fields. The compiler writes a
  * MxShapeInfo for every shape of the program (gen_shape_data in
  * gen_shape.c), so this layout must stay as it is there. Each field is
- * kept in a 64-bit place: a num (sign-extended), a num(64), a dec's 64
+ * kept in a 64-bit place: an int (sign-extended), an i64, a float's 64
  * bits, or the address of a text, collection or shape of the shape's own
  * (never NULL). */
 typedef struct MxShapeInfo MxShapeInfo;
@@ -67,12 +67,12 @@ enum { MX_FIELD_NUM, MX_FIELD_NUM64, MX_FIELD_DEC, MX_FIELD_TEXT,
 typedef struct {
     const char *name;
     int kind;                   /* MX_FIELD_NUM ...                      */
-    int bits;                   /* a num: 1 (flag), 8, 16 or 32          */
+    int bits;                   /* an int: 1 (flag), 8, 16 or 32          */
     int coll_kind;              /* a collection: its kind for mx_new     */
     int unused;
     const MxShapeInfo *shape;   /* a shape: its info; a collection of
                                  * shapes: theirs; else NULL             */
-    long long start;            /* a number: its start value (a dec's
+    long long start;            /* a number: its start value (a float's
                                  * bits); a text: its characters or NULL */
     int start_len;              /* a text: how many characters           */
     int unused2;
@@ -103,8 +103,8 @@ typedef struct {
     int kind;
     int len;            /* elements (or live keys)                      */
     int cap;            /* room in values (and keys, dead)              */
-    long long *values;  /* a num, or a text (MxColl *) for text_values  */
-    long long *keys;    /* atlas only: a num, or a text for text_keys    */
+    long long *values;  /* an int, or a text (MxColl *) for text_values  */
+    long long *keys;    /* atlas only: an int, or a text for text_keys    */
     int text_values;    /* the elements (values) are texts               */
     int text_keys;      /* an atlas's keys are texts                     */
     unsigned char *dead;/* atlas only: 1 where a key was pulled         */
@@ -147,7 +147,7 @@ void mx_walk_end(MxColl *c);
 int mx_walk(MxColl *c, int *pos, int *item, int reversed);
 
 /* colltext.c: the same for collections with texts in them. A key or
- * value is passed as a long long: a num, or a text's address. */
+ * value is passed as a long long: an int, or a text's address. */
 long long mx_get_any(MxColl *c, long long key, int free_key, int line);
 void mx_set_any(MxColl *c, long long key, long long value, int flags, int line);
 int mx_push_any(MxColl *c, long long value, int value_is_temp);
@@ -246,8 +246,11 @@ int mx_text_isspace(MxColl *t, int flags, int line);
 int mx_text_isupper(MxColl *t, int flags, int line);
 int mx_text_islower(MxColl *t, int flags, int line);
 int mx_text_isnum(MxColl *t, int flags, int line);
-int mx_text_num(MxColl *t, int flags, int line);
-double mx_text_dec(MxColl *t, int flags, int line);
+int mx_text_i8(MxColl *t, int flags, int line);
+int mx_text_i16(MxColl *t, int flags, int line);
+int mx_text_i32(MxColl *t, int flags, int line);
+long long mx_text_i64(MxColl *t, int flags, int line);
+double mx_text_f64(MxColl *t, int flags, int line);
 
 /* io.c */
 void mx_print_dec(double value);
@@ -300,8 +303,8 @@ typedef struct {
     const char *long_name;      /* "loud" for --loud, or ""              */
     const char *help;           /* its line in the cheat sheet           */
     void *place;                /* its variable's 8 bytes                */
-    int kind;                   /* 0 flag, 1 num, 2 dec, 3 text          */
-    int bits;                   /* a num: 8, 16, 32 or 64                */
+    int kind;                   /* 0 flag, 1 int, 2 float, 3 text          */
+    int bits;                   /* an int: 8, 16, 32 or 64                */
 } MxOption;
 
 typedef struct {

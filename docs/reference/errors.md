@@ -23,9 +23,9 @@ found instead. The codes are stable: tools like the
 |---|---|---|
 | 1 | A specific keyword or symbol is missing | `Expected }, Got end of file` |
 | 2 | A token of the wrong kind (a name, a number, a line break) | `Expected a name, Got 5` |
-| 3 | A size in `num(...)` that isn't 8, 16, 32 or 64, or a size for `dec` or `flag` | `Expected 8, 16, 32 or 64 bits, Got 12` |
-| 4 | A number written in the code doesn't fit where it goes: too big for its num, not `0` or `1` for a flag, or a negative shift; or arithmetic on such numbers whose result doesn't fit its num (`2147483647 + 1`, `10 ** 12`) | `Expected a number that fits in num(8) (-128 to 127), Got 300` |
-| 5 | Something other than a `cell`, `extern cell`, `shape`, `Orbit` or `Args` at the top level | `Expected cell, shape, Orbit, Args or end of file, Got num` |
+| 3 | A size after a type: the size is part of the name (`i8` ... `i64`, `f64`), and a `flag` has none | `Expected a name (the size is part of the type: i8, i16, i32, i64 or f64), Got (` |
+| 4 | A number written in the code doesn't fit where it goes: too big for its int, not `0` or `1` for a flag, or a negative shift; or arithmetic on such numbers whose result doesn't fit its int (`2147483647 + 1`, `10 ** 12`) | `Expected a number that fits in i8 (-128 to 127), Got 300` |
+| 5 | Something other than a `cell`, `extern cell`, `shape`, `Orbit` or `Args` at the top level | `Expected cell, shape, Orbit, Args or end of file, Got i32` |
 | 6 | No `cell` called `main` | `Expected a cell called main, Got end of file` |
 | 8 | A character Monorax doesn't know (the lexer), or a `.` where it can't go (a method call, a field of a cell's result) | `Expected a valid character, Got $` |
 | 10 | Two comparisons in a row | `Expected one comparison at a time (join them with &&), Got <` |
@@ -35,8 +35,8 @@ found instead. The codes are stable: tools like the
 | 15 | A call to a cell that doesn't exist, with a hint for well-known names | `Expected a cell that exists (did you mean 'push' instead?), Got append` |
 | 16 | The wrong number of arguments | `Expected 1 argument for f, Got 2 arguments` |
 | 17 | Two cells with the same name, or a cell named like a built-in or a shape | `Expected a new cell name (this one is built in), Got len` |
-| 18 | More than 32 parameters or arguments | `Expected at most 32 parameters, Got num` |
-| 19 | `main` with parameters | `Expected no parameters for main, Got num` |
+| 18 | More than 32 parameters or arguments | `Expected at most 32 parameters, Got i32` |
+| 19 | `main` with parameters | `Expected no parameters for main, Got i32` |
 | 20 | `stop` or `skip` outside a loop | `Expected a chase or repeat loop around it, Got stop` |
 | 21 | Text without a closing `"` on its line (the lexer) | `Expected " to close the text, Got end of line` |
 | 22 | A broken `${...}`: no `}`, nothing inside, or more than one value | `Expected } to close ${, Got ${n` |
@@ -44,7 +44,7 @@ found instead. The codes are stable: tools like the
 | 24 | An unknown escape in text | `Expected an escape: \n, \t, \r, \e, \", \\ or \$, Got \q` |
 | 26 | `by 0` in a `repeat` | `Expected a step that isn't 0, Got by` |
 | 27 | A word or form from another language, with the Monorax one | `Expected a statement (did you mean 'stop' instead?), Got break` |
-| 28 | A value of the wrong type, with what it is | `Expected a num (t is a trail), Got t` |
+| 28 | A value of the wrong type, with what it is | `Expected an i32 (t is a trail), Got t` |
 | 29 | Code nested more than 1000 levels, or an expression more than 10000 levels deep | `Expected less nesting (at most 1000 levels deep), Got (` |
 | 30 | `fetch` problems: a file that can't be found, `fetch` after a cell, a file that wasn't fetched, or a name the file has neither as a cell nor in its orbit (`math.pi`) | `Expected a fetched file (write fetch math at the top of the file), Got math` |
 | 31 | [Orbit and latch](language.md#orbits-and-latches) rules: changing a latch, changing another file's orbit variable (also with `scan`, `push`, `pull` or by passing its collection to a cell), a second `Orbit` in a file, something other than a declaration in an orbit, or a start value (also an option's default) that isn't fixed | `Expected a variable that can change (MAX is a latch: its value is set once, where it is declared), Got MAX` |
@@ -64,7 +64,9 @@ Code that looks like another language gets the Monorax way in the message:
 | Written | Hint |
 |---|---|
 | `break`, `continue`, `while`, `for`, `def`, `elif` | `stop`, `skip`, `chase`, `repeat`, `cell`, `else if` (`ERROR 27`) |
-| `int`, `float`, `bool`, `string`, `list`, `dict` | `num`, `dec`, `flag`, `text`, `trail`, `atlas` (`ERROR 27`) |
+| `num`, `dec` (the names before `i32` and `f64`) | `i32`, `f64` (`ERROR 27`; `ERROR 1` in a parameter) |
+| `f32`, `f16` | `f64`, the only decimal size for now (`ERROR 27`) |
+| `int`, `float`, `bool`, `string`, `list`, `dict` | `i32`, `f64`, `flag`, `text`, `trail`, `atlas` (`ERROR 27`) |
 | `and`, `or`, `not`, `true`, `false` | `&&`, `\|\|`, `!`, `1`, `0` (`ERROR 27`) |
 | `const`, `final`, `global`, `static` | `latch`, `latch`, `Orbit`, `Orbit` (`ERROR 27`) |
 | `orbit { ... }` (any spelling but `Orbit`) | `Orbit`, always with a capital O (`ERROR 27`) |
@@ -74,7 +76,7 @@ Code that looks like another language gets the Monorax way in the message:
 | `t.upper()`, `t.push(5)` | `upper(t)`, `push(t, 5)` (`ERROR 8`) |
 | `open`, `write`, `readline`, `exists`, `flush`, `truncate` | `scroll`, `push`, `pull`, `found`, `save`, `wipe` (`ERROR 15`) |
 | `file`, `with` | `scroll` (`ERROR 27`) |
-| `append`, `pop`, `length`, `input`, `int(...)` ... | `push`, `pull`, `len`, `scan`, `num(...)` (`ERROR 15`) |
+| `append`, `pop`, `length`, `input`, `int(...)` ... | `push`, `pull`, `len`, `scan`, `i32(...)` (`ERROR 15`) |
 | `print x` | `print(x)` (`ERROR 1`) |
 
 ## Warnings
@@ -111,13 +113,13 @@ out first, even to a file or pipe, and then the error goes to stderr:
 |---|---|
 | `division by zero` | `/` or `%` by `0` or `0.0` |
 | `shift by a negative number` | `x << n` or `x >> n` with a negative `n` |
-| `a whole number doesn't fit its num (it would wrap around; write wrap(...) if it should)` | a result too big or too small for its num (`+ - * ** -x`, `+=`, `-=`), or a value stored where it doesn't fit (`num(8)`, a `num(64)` into a `num` or a collection, `num(d)` of a huge `dec`); see [Overflow](language.md#overflow) |
+| `a whole number doesn't fit its int (it would wrap around; write wrap(...) if it should)` | a result too big or too small for its int (`+ - * ** -x`, `+=`, `-=`), or a value stored where it doesn't fit (`i8`, an `i64` into an `i32` or a collection, `i32(d)` of a huge `f64`); see [Overflow](language.md#overflow) |
 | `index 5 is outside the trail (indexes 0 to 2)` | `t[i]` or `t[i] = v` outside an array or trail (or `(it is empty)`) |
 | `index 9 is outside the text (indexes 0 to 2, or -3 to -1 from the end)` | `t[i]` outside a text |
 | `can't pull from an empty trail` | `pull(t)` on an empty trail |
 | `an array can't have a negative size (-2)` | `array a[n]` with a negative `n` |
-| `can't turn "abc" into a num (a whole number that fits in 32 bits)` | `num(t)` of a text without a number |
-| `can't turn "abc" into a dec (a number like 3.14)` | `dec(t)` of a text without a number |
+| `can't turn "abc" into an i32 (a whole number that fits in 32 bits)` | `i32(t)` of a text without a number |
+| `can't turn "abc" into an f64 (a number like 3.14)` | `f64(t)` of a text without a number |
 | `ord needs a text of 1 character, not 3` | `ord(t)` of a longer or empty text |
 | `chr needs a code from 0 to 255, not 300` | `chr(n)` outside 0–255 |
 | `split needs a separator that isn't empty` | `split(t, "")` |

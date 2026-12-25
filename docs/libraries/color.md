@@ -22,9 +22,9 @@ color.blue(t); color.magenta(t); color.cyan(t); color.white(t); color.gray(t);
 color.bold(t); color.dim(t); color.italic(t); color.underline(t); color.invert(t);
 
 ## 256 colors
-text   color.fg(num n, text t);             ## n from 0 to 255
-text   color.bg(num n, text t);             ## a background
-num    color.rgb(num red, num green, num blue); ## each 0 to 5
+text   color.fg(i32 n, text t);             ## n from 0 to 255
+text   color.bg(i32 n, text t);             ## a background
+i32    color.rgb(i32 red, i32 green, i32 blue); ## each 0 to 5
 text   color.paint(text codes, text t);     ## any codes: "1;31"
 ```
 
@@ -33,7 +33,7 @@ text   color.paint(text codes, text t);     ## any codes: "1;31"
 ```
 fetch color;
 
-cell num main() {
+cell i32 main() {
     print(color.red("Wrong password!"));
     print("DATABASE-CONNECTION [${color.green("OK")}]");
     print(color.bold(color.cyan("***Welcome to the computer store***")));

@@ -3,7 +3,7 @@
 Calculus on any function, numerically: integrals (also up to
 infinity), arc lengths and volumes, limits, sums, the lowest and highest
 point of a curve, and differential equations `y' = f(x, y)`. A function is
-any cell that takes and gives a `dec`, passed by name. It fetches
+any cell that takes and gives an `f64`, passed by name. It fetches
 [math](math.md); derivatives are in [algebra](algebra.md#functions).
 
 Source: [`lib/calculus.mx`](../../lib/calculus.mx).
@@ -16,52 +16,52 @@ file makes every cell available as `calculus.<cell>`.
 ```
 fetch calculus;                             ## then calculus.<name>
 
-## f is a cell dec(dec): cell dec f(dec x) { ... }, or math.sin ...
+## f is a cell f64(f64): cell f64 f(f64 x) { ... }, or math.sin ...
 ## integrals
-dec    calculus.integral(f, dec a, dec b);  ## to about 10 decimals
-dec    calculus.integral_inf(f, dec a);     ## from a to infinity
-dec    calculus.trapezoid(f, a, b, num n);  calculus.midpoint(f, a, b, num n);
-dec    calculus.average(f, dec a, dec b);   ## the mean value
-dec    calculus.arc_length(f, dec a, dec b);
-dec    calculus.volume(f, dec a, dec b);    ## turned around the x axis
-dec    calculus.centroid(f, dec a, dec b);
+f64    calculus.integral(f, f64 a, f64 b);  ## to about 10 decimals
+f64    calculus.integral_inf(f, f64 a);     ## from a to infinity
+f64    calculus.trapezoid(f, a, b, i32 n);  calculus.midpoint(f, a, b, i32 n);
+f64    calculus.average(f, f64 a, f64 b);   ## the mean value
+f64    calculus.arc_length(f, f64 a, f64 b);
+f64    calculus.volume(f, f64 a, f64 b);    ## turned around the x axis
+f64    calculus.centroid(f, f64 a, f64 b);
 
 ## limits and sums
-dec    calculus.limit(f, dec x);            ## limit(sin(x)/x, 0) is 1
-dec    calculus.left(f, dec x);   calculus.right(f, dec x);
-dec    calculus.at_infinity(f);
-dec    calculus.sum(f, num from, num to);   calculus.product(f, num from, num to);
+f64    calculus.limit(f, f64 x);            ## limit(sin(x)/x, 0) is 1
+f64    calculus.left(f, f64 x);   calculus.right(f, f64 x);
+f64    calculus.at_infinity(f);
+f64    calculus.sum(f, i32 from, i32 to);   calculus.product(f, i32 from, i32 to);
 
 ## extremes
-math.Point  calculus.minimum(f, dec a, dec b);
-math.Point  calculus.maximum(f, dec a, dec b);
+math.Point  calculus.minimum(f, f64 a, f64 b);
+math.Point  calculus.maximum(f, f64 a, f64 b);
 
-## differential equations y' = f(x, y): f is a cell dec(dec, dec)
-dec    calculus.ode(f, dec x0, dec y0, dec x1, num steps);   ## y(x1), RK4
-dec    calculus.euler(f, dec x0, dec y0, dec x1, num steps);
+## differential equations y' = f(x, y): f is a cell f64(f64, f64)
+f64    calculus.ode(f, f64 x0, f64 y0, f64 x1, i32 steps);   ## y(x1), RK4
+f64    calculus.euler(f, f64 x0, f64 y0, f64 x1, i32 steps);
 trail(math.Point)  calculus.ode_path(f, x0, y0, x1, steps); ## the curve
 ```
 
 ## Reference
 
-A function is a cell that takes a `dec` and gives a `dec`
-(`cell dec(dec)`), passed by name: your own cell, or `math.sin`,
+A function is a cell that takes an `f64` and gives an `f64`
+(`cell f64(f64)`), passed by name: your own cell, or `math.sin`,
 `math.exp` ... A differential equation `y' = f(x, y)` is a
-`cell dec(dec, dec)`.
+`cell f64(f64, f64)`.
 
 ```
 fetch calculus;
 fetch math;
 
-cell dec bell(dec x) {
+cell f64 bell(f64 x) {
     return math.exp(-x * x);
 }
 
-cell dec grow(dec x, dec y) {
+cell f64 grow(f64 x, f64 y) {
     return y;
 }
 
-cell num main() {
+cell i32 main() {
     print("${calculus.integral(math.sin, 0.0, math.PI)|.6}");
     print("${calculus.integral_inf(bell, 0.0) * 2.0|.6}");
     math.Point low = calculus.minimum(math.cos, 0.0, 6.0);

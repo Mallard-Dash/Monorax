@@ -6,7 +6,7 @@
  * input). The program decides what each choice does:
  *
  *     trail options = ["Status", "Reboot", "Exit"]
- *     num pick = menu(options)
+ *     i32 pick = menu(options)
  *     if pick == 0 { ... } else if pick == 1 { ... }
  *
  * On a terminal it is picked with the arrow keys (or j / k, w / s) and

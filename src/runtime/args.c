@@ -17,7 +17,7 @@ static char (*defaults)[64];    /* each option's default, as shown in the
                                  * cheat sheet: taken before the command
                                  * line changes the variables */
 
-static const char *TYPE_WORDS[] = { "", "num", "dec", "text" };
+static const char *TYPE_WORDS[] = { "", "int", "float", "text" };
 
 /* "-l, --loud <text>": an option's left column in the cheat sheet. */
 static int left_column(const MxOption *o, char *buf, size_t size) {
@@ -172,7 +172,7 @@ static void store(const MxOption *o, const char *shown, const char *value) {
         if (!parse_int(value, (long long)strlen(value), o->bits, &v)) {
             char what[80];
             snprintf(what, sizeof what, "%%s needs a whole number that fits in "
-                     "num(%d), not \"%%s\"", o->bits);
+                     "i%d, not \"%%s\"", o->bits);
             mistake(what, shown, value);
         }
         if (o->bits == 64) {

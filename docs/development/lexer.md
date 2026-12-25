@@ -34,7 +34,7 @@ The lexer takes exactly one argument: the path to a Monorax source file
 Example input:
 
 ```
-cell num(32) main{
+cell i32 main{
     return 42; ## the program's exit code
 }
 ```
@@ -43,7 +43,7 @@ Output:
 
 ```
 KEYWORD  cell
-KEYWORD  num
+KEYWORD  i32
 SYMBOL   (
 NUMBER   32
 SYMBOL   )
@@ -176,7 +176,7 @@ This gives these results:
 |---|---|
 | `return 42` then a line break | `NEWLINE` after `42` |
 | A line ending in `{` | No `NEWLINE`. The block's first statement starts on the next line |
-| `num y = x +` then `3` on the next line | One statement: no `NEWLINE` after `+` |
+| `i32 y = x +` then `3` on the next line | One statement: no `NEWLINE` after `+` |
 | `add(1,` then `2)` on the next line | One statement: line breaks inside `( )` and `[ ]` are ignored |
 | Blank lines and comment-only lines | No `NEWLINE`. One is never emitted twice in a row |
 | A `}` at the end of a line | `NEWLINE` after it |

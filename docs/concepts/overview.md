@@ -43,11 +43,11 @@ mistake.
 Every variable, parameter and expression has a **type**, and the compiler
 checks them all before the program runs. Mistakes like adding a number to
 a text, calling a cell with the wrong number of arguments, or storing `300`
-in a `num(8)` are reported with an error code and a line number, and no
+in an `i8` are reported with an error code and a line number, and no
 program is made:
 
 ```text
-[ERROR 28 - Expected a text on both sides of + (put a num into text with "${...}", like "${n}"), Got 5 on ln 3]
+[ERROR 28 - Expected a text on both sides of + (put an int into text with "${...}", like "${n}"), Got 5 on ln 3]
 ```
 
 What can only go wrong while the program runs (dividing by a variable that
@@ -59,9 +59,9 @@ The types are few on purpose:
 
 | Kind | Types |
 |---|---|
-| Numbers | `num(8)`, `num(16)`, `num` (32 bits), `num(64)`, `dec` (decimals), `flag` (0 or 1) |
+| Numbers | `i8`, `i16`, `i32` (32 bits), `i64`, `f64` (decimals), `flag` (0 or 1) |
 | Text | `text` |
-| Collections | `array`, `trail`, `atlas`, each holding nums or texts |
+| Collections | `array`, `trail`, `atlas`, each holding ints or texts |
 
 There is no `null`, no implicit conversion between text and numbers, and
 no class or method syntax.
@@ -109,12 +109,12 @@ Python. Copying on `=` means two variables never surprise you by being the
 same collection.
 
 ```
-cell num add(trail t, num x) {
+cell i32 add(trail t, i32 x) {
     push(t, x);
     return len(t);
 }
 
-cell num main() {
+cell i32 main() {
     trail a = [1, 2];
     trail b = a;             ## a copy
     add(a, 3);               ## shared: a changes

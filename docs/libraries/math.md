@@ -16,34 +16,34 @@ file makes every cell available as `math.<cell>`.
 ```
 fetch math;                                 ## then math.<name>
 
-## constants (dec)
+## constants (f64)
 math.PI;   math.TAU;   math.E;
 
-## whole numbers: take and give num
-num    math.abs(num n);                     ## abs(-5) is 5
-num    math.min(num a, num b);   math.max(num a, num b);
-num    math.clamp(num n, num low, num high); ## clamp(15, 0, 10) is 10
-num    math.sign(num n);                    ## -1, 0 or 1
-num    math.gcd(num a, num b);   math.lcm(num a, num b);
-num    math.sqrt(num n);                    ## rounded down: sqrt(17) is 4
-num    math.is_prime(num n);                ## 1 or 0
-num    math.factorial(num n);               ## up to factorial(12)
+## whole numbers: take and give int
+i32    math.abs(i32 n);                     ## abs(-5) is 5
+i32    math.min(i32 a, i32 b);   math.max(i32 a, i32 b);
+i32    math.clamp(i32 n, i32 low, i32 high); ## clamp(15, 0, 10) is 10
+i32    math.sign(i32 n);                    ## -1, 0 or 1
+i32    math.gcd(i32 a, i32 b);   math.lcm(i32 a, i32 b);
+i32    math.sqrt(i32 n);                    ## rounded down: sqrt(17) is 4
+i32    math.is_prime(i32 n);                ## 1 or 0
+i32    math.factorial(i32 n);               ## up to factorial(12)
 
-## decimals: take and give dec (angles in radians)
-dec    math.sin(x); math.cos(x); math.tan(x); math.asin(x); math.acos(x); math.atan(x);
-dec    math.atan2(dec y, dec x);            ## the angle of the point (x, y)
-dec    math.sinh(x); math.cosh(x); math.tanh(x);
-dec    math.exp(x); math.log(x); math.log10(x); math.log2(x); math.pow(x, y);
-dec    math.root(x); math.cbrt(x); math.hypot(x, y);
-dec    math.floor(x); math.ceil(x); math.round(x); math.trunc(x);
-dec    math.absd(x); math.mind(a, b); math.maxd(a, b); math.clampd(x, low, high);
-dec    math.rad(dec degrees);   math.deg(dec radians);
+## decimals: take and give float (angles in radians)
+f64    math.sin(x); math.cos(x); math.tan(x); math.asin(x); math.acos(x); math.atan(x);
+f64    math.atan2(f64 y, f64 x);            ## the angle of the point (x, y)
+f64    math.sinh(x); math.cosh(x); math.tanh(x);
+f64    math.exp(x); math.log(x); math.log10(x); math.log2(x); math.pow(x, y);
+f64    math.root(x); math.cbrt(x); math.hypot(x, y);
+f64    math.floor(x); math.ceil(x); math.round(x); math.trunc(x);
+f64    math.absd(x); math.mind(a, b); math.maxd(a, b); math.clampd(x, low, high);
+f64    math.rad(f64 degrees);   math.deg(f64 radians);
 
 ## second degree
-math.Roots  math.pq(dec p, dec q);          ## x^2 + px + q = 0
-math.Roots  math.quad(dec a, dec b, dec c); ## ax^2 + bx + c = 0
-dec         math.discriminant(dec a, dec b, dec c);
-math.Point  math.vertex(dec a, dec b, dec c);
+math.Roots  math.pq(f64 p, f64 q);          ## x^2 + px + q = 0
+math.Roots  math.quad(f64 a, f64 b, f64 c); ## ax^2 + bx + c = 0
+f64         math.discriminant(f64 a, f64 b, f64 c);
+math.Point  math.vertex(f64 a, f64 b, f64 c);
 
 ## shapes
 math.Roots  count (0, 1 or 2), x1, x2;      ## r.count, r.x1
@@ -55,7 +55,7 @@ math.Point  x, y;
 ```
 fetch math;
 
-cell num main() {
+cell i32 main() {
     print(math.gcd(12, 18));
     print(math.is_prime(97));
 }
@@ -79,7 +79,7 @@ cell num main() {
 | `math.is_prime(n)` | `1` if `n` is a prime number, else `0` | `math.is_prime(97)` is `1` |
 | `math.factorial(n)` | `1 * 2 * ... * n` (`0` for a negative `n`) | `math.factorial(5)` is `120` |
 
-Three [latches](../reference/language.md#orbits-and-latches) (constants), all `dec`s:
+Three [latches](../reference/language.md#orbits-and-latches) (constants), all `f64`s:
 
 | Latch | Value |
 |---|---|
@@ -87,20 +87,20 @@ Three [latches](../reference/language.md#orbits-and-latches) (constants), all `d
 | `math.TAU` | `6.283185307179586` (`2 * PI`, a full turn) |
 | `math.E` | `2.718281828459045` |
 
-The cells above take and give `num`s, so a result that doesn't fit in 32
+The cells above take and give `i32`s, so a result that doesn't fit in 32
 bits stops the program with a runtime error: `math.factorial(13)` and
 higher, and `math.abs` of `-2147483648` (see
 [Overflow](../reference/language.md#overflow)).
 
 ### Decimals and trigonometry
 
-These take and give `dec`s. Angles are in radians; `math.rad` and
+These take and give `f64`s. Angles are in radians; `math.rad` and
 `math.deg` convert.
 
 ```
 fetch math;
 
-cell num main() {
+cell i32 main() {
     print("${math.sin(math.rad(30.0))|.4}");
     print(math.deg(math.atan2(1.0, 1.0)));
     print("${math.root(2.0)} ${math.floor(-2.5)} ${math.log(math.E)}");
@@ -125,7 +125,7 @@ cell num main() {
 | `math.root(x)` `math.cbrt(x)` | the square root (`-1.0` for a negative `x`), the cube root |
 | `math.hypot(x, y)` | the length of `(x, y)`: `math.hypot(3.0, 4.0)` is `5.0` |
 | `math.floor(x)` `math.ceil(x)` `math.round(x)` `math.trunc(x)` | rounded down, up, to the nearest (halves away from 0), toward 0 |
-| `math.absd(x)` `math.mind(a, b)` `math.maxd(a, b)` `math.clampd(x, low, high)` | `abs`, `min`, `max` and `clamp` for decs |
+| `math.absd(x)` `math.mind(a, b)` `math.maxd(a, b)` `math.clampd(x, low, high)` | `abs`, `min`, `max` and `clamp` for floats |
 | `math.rad(degrees)` `math.deg(radians)` | degrees to radians and back |
 
 The ones from `sin` to `trunc` (but `root`) are the C math library's
@@ -144,7 +144,7 @@ unused ones are `0.0`).
 ```
 fetch math;
 
-cell num main() {
+cell i32 main() {
     math.Roots r = math.pq(-5.0, 6.0);
     print("${r.count}: ${r.x1} and ${r.x2}");
     print(math.quad(1.0, 2.0, 5.0));

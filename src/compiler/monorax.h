@@ -19,8 +19,8 @@
 
 #include "token.h"
 
-/* Types. Every variable, expression and cell has one. num is a 32-bit
- * integer; array, trail and atlas are collections of nums that live on
+/* Types. Every variable, expression and cell has one. int is a 32-bit
+ * integer; array, trail and atlas are collections of ints that live on
  * the heap (the variable holds their address). The three T_LITERAL_ kinds
  * are [...] written in the code, before it is known which collection they
  * become: [1, 2] can become an array or a trail, [1: 2] only an atlas, and
@@ -53,13 +53,13 @@ typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
 #define SHAPE_BITS(id)  ((Type)(((id) + 1) << 12))
 #define SHAPE_ID(t)     ((int)(((unsigned)(t) >> 12) & 0xfff) - 1)
 #define SHAPE_MASK      0xfff000
-#define VALUE_FLAGS     (TEXT_VALUES | SHAPE_MASK)   /* not just nums    */
+#define VALUE_FLAGS     (TEXT_VALUES | SHAPE_MASK)   /* not just ints    */
 #define ANY_FLAGS       (TEXT_FLAGS | SHAPE_MASK)
 #define IS_SHAPE(t)     (BASE(t) == T_SHAPE)
 #define RUNTIME_KIND(t) ((int)(t) & 0xfff)           /* for mx_new       */
 
 /* Cell values: a variable or parameter that holds a cell, written
- * `cell dec(dec) f`. Its type is T_CELL with the number of its signature
+ * `cell f64(f64) f`. Its type is T_CELL with the number of its signature
  * (what it takes and gives, an index in sigs[]) added as CELL_BITS, so two
  * cell types are equal exactly when their signatures are (see
  * parse_cellvalue.c). */
@@ -70,7 +70,7 @@ typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
 
 typedef struct {
     Type result;
-    int result_bits;            /* a num result: 1, 8, 16, 32 or 64       */
+    int result_bits;            /* an int result: 1, 8, 16, 32 or 64       */
     int count;
     Type params[MAX_VALUE_PARAMS];
     int bits[MAX_VALUE_PARAMS];
@@ -94,7 +94,7 @@ extern int sig_count;
 typedef enum { EXPR_NUMBER, EXPR_VARIABLE, EXPR_UNARY, EXPR_BINARY,
                EXPR_CALL, EXPR_LIST, EXPR_INDEX, EXPR_REV, EXPR_BUILTIN,
                EXPR_TEXT, EXPR_SLICE, EXPR_SCAN, EXPR_TEXTFN,
-               EXPR_CONVERT,    /* num(d) or dec(n): left = the value,
+               EXPR_CONVERT,    /* i32(d) or f64(n): left = the value,
                                  * type = what it becomes               */
                EXPR_NEW,        /* Enemy(x: 1, y: 2): value = a hidden
                                  * slot that holds it while it is made,
@@ -106,7 +106,7 @@ typedef enum { EXPR_NUMBER, EXPR_VARIABLE, EXPR_UNARY, EXPR_BINARY,
                                  * overflow checks (see fold.c)         */
              } ExprKind;
 
-/*   EXPR_TEXTFN   upper(t), find(t, part), num(t) ...: value = which one
+/*   EXPR_TEXTFN   upper(t), find(t, part), i32(t) ...: value = which one
  *                 in TEXT_FUNCTIONS[], left / right = its arguments in
  *                 args[], like a call */
 /* Text:
@@ -117,7 +117,7 @@ typedef enum { EXPR_NUMBER, EXPR_VARIABLE, EXPR_UNARY, EXPR_BINARY,
  *                 a and b (-1 for a missing end), op = t's name
  *   EXPR_SCAN     scan(x) or scan(prompt, x): value = x's slot, left = the
  *                 prompt or -1, right = x's type, op = the scan keyword
- *   EXPR_BINARY   + and * with text give a text; comparisons of texts a num */
+ *   EXPR_BINARY   + and * with text give a text; comparisons of texts an int */
 /* The collection expressions:
  *   EXPR_LIST     [1, 2, 3], [1: 30, 2: 41] or []: left = first entry in
  *                 args[], right = how many (two per key: value pair),
@@ -134,7 +134,7 @@ enum { B_PUSH, B_PULL, B_LEN, B_HAS, B_MENU,
 
 typedef struct {
     ExprKind kind;
-    long long value;    /* EXPR_NUMBER: the number (for a dec, the bits
+    long long value;    /* EXPR_NUMBER: the number (for a float, the bits
                          * of its double, see dec_bits);
                          * EXPR_VARIABLE: index into vars[];
                          * EXPR_CALL: index into funcs[], or -(v + 1)
@@ -149,12 +149,13 @@ typedef struct {
                          * EXPR_VARIABLE: 1 for a collection parameter
                          * (borrowed from the caller), else 0           */
     Type type;          /* what kind of value it gives                  */
-    int bits;           /* EXPR_SCAN into a num: its width (8 ... 64)   */
+    int bits;           /* EXPR_SCAN into an int, EXPR_CONVERT to one:
+                         * its width (8 ... 64)                         */
 } Expr;
 
 /* Statements:
  *   return <expr>
- *   num <name> = <expr>          declare a new variable
+ *   int <name> = <expr>          declare a new variable
  *   <name> = <expr>              change one that already exists
  *   if <expr> { ... } [ else { ... } | else if ... ]
  *   chase <expr> { ... }         loop while <expr> is not 0
@@ -215,14 +216,14 @@ typedef struct {
                          * that keep the end, the step size and the
                          * direction                                     */
     Type type;          /* STMT_DECLARE / STMT_ASSIGN: the variable's type */
-    int bits;           /* the same, for a num: its width (8 ... 64)     */
+    int bits;           /* the same, for an int: its width (8 ... 64)     */
     int latch;          /* STMT_DECLARE: 1 for a latch                   */
 } Stmt;
 
 /* One value of a route arm: a number or a range lo->hi (lo == hi for a
  * single number), or a text (node = its "..."). */
 typedef struct {
-    long long lo, hi;   /* a num route: the values it matches           */
+    long long lo, hi;   /* an int route: the values it matches           */
     int node;           /* the value's node (a text route: its "...")    */
     int arm;            /* the arm it starts: 0, 1 ... in the order written */
     Token at;           /* where it is written, for errors               */
@@ -243,9 +244,9 @@ typedef struct {
     int zero_pad;       /* PART_VALUE: pad with 0s instead of spaces?    */
     int asc;            /* PART_VALUE of a text: show its characters'
                          * codes (${t|asc}), with base, width, zero_pad  */
-    int bits;           /* PART_VALUE of a num: how many bits x and b show
-                         * (8 for a num(8) variable ...)                 */
-    int decimals;       /* PART_VALUE of a dec: digits after the dot
+    int bits;           /* PART_VALUE of an int: how many bits x and b show
+                         * (8 for an i8 variable ...)                 */
+    int decimals;       /* PART_VALUE of a float: digits after the dot
                          * (${d|.2}), or -1 for as many as it needs      */
 } Part;
 
@@ -258,7 +259,7 @@ typedef struct {
 typedef struct {
     Token name;
     Type type;                  /* what it returns                       */
-    int bits;                   /* ... and its width, for a num          */
+    int bits;                   /* ... and its width, for an int          */
     Token params[MAX_PARAMS];   /* parameter names                       */
     Type param_types[MAX_PARAMS];
     int param_bits[MAX_PARAMS];
@@ -300,7 +301,7 @@ typedef struct {
 
 /* The variables that can be used right now. Variable i lives in the stack
  * slot at -8*(i+1)(%rbp): 8 bytes each, enough for the address of a
- * collection. A num uses the lower 4 bytes.
+ * collection. An int uses the lower 4 bytes.
  *
  * A variable declared inside a block disappears at its closing }: the
  * block puts var_count back to what it was. A later variable may then
@@ -309,7 +310,7 @@ typedef struct {
 typedef struct {
     Token name;         /* empty for a hidden slot                       */
     Type type;
-    int bits;           /* a num: its width, 8, 16, 32 or 64            */
+    int bits;           /* an int: its width, 8, 16, 32 or 64            */
     int borrowed;       /* a collection parameter: it belongs to the
                          * caller, so this cell must never free it       */
     int latch;          /* a latch: set once where it is declared, and
@@ -342,11 +343,11 @@ extern int step_total;
 int is_path(int v);
 int root_of(int v);
 
-/* A shape: shape Enemy { num x ... } at the top of a file. */
+/* A shape: shape Enemy { int x ... } at the top of a file. */
 typedef struct {
     Token name;
     Type type;
-    int bits;           /* a num: 1, 8, 16, 32 or 64                    */
+    int bits;           /* an int: 1, 8, 16, 32 or 64                    */
     int start;          /* its start value's node, or -1                */
 } Field;
 
@@ -403,7 +404,7 @@ typedef struct {
 /* The built-in cells for text, like Python's str methods: upper(t) is
  * Python's t.upper(). Each is a runtime function (runtime/textfn.c) that takes
  * its arguments, then flags (which arguments are temporary texts to
- * free), then the line. num(t) is here too; text(x) is "${x}". */
+ * free), then the line. i32(t) is here too; text(x) is "${x}". */
 typedef struct {
     const char *name;
     const char *runtime;
@@ -412,7 +413,7 @@ typedef struct {
     Type result;
 } TextFunction;
 
-/* The registers that can hold a cell's busiest num variables (see
+/* The registers that can hold a cell's busiest int variables (see
  * choose_registers). The C calling convention says a function must leave
  * them as it found them, so a call (to a cell or to the runtime) never
  * changes them; each cell saves the ones it uses and puts them back. */
@@ -510,6 +511,9 @@ void skip_newlines(void);
 
 /* types.c */
 extern int type_given;
+int int_word(Token t);
+int is_number_word(Token t);
+const char *article(Type t);
 Type parse_type(int *bits);
 long long dec_bits(double d);
 double bits_dec(long long b);

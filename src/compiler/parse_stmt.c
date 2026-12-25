@@ -118,9 +118,9 @@ static int parse_if(void) {
 /*   declare = [ "latch" ] type NAME [ "=" expr ]
  *           | ( "array" | "trail" ) NAME "[" expr "]"     (size zeros)
  * (without the NEWLINE after it). Without "= expr" the variable starts
- * empty: 0 for a num or dec, "" for a text, [] for a collection.
+ * empty: 0 for an int or float, "" for a text, [] for a collection.
  * A latch is a variable that never changes: it needs its value here, and
- * holds a num, dec, flag or text. */
+ * holds an int, f64, flag or text. */
 int parse_declare(void) {
     int s = new_stmt(STMT_DECLARE);
     int latch = 0;
@@ -133,10 +133,10 @@ int parse_declare(void) {
     Type type = parse_type(&bits);
     int given = type_given;
     if (latch) {
-        need_no_scroll(type, latch_at, "num, dec, flag or text after latch");
+        need_no_scroll(type, latch_at, "i32, f64, flag or text after latch");
     }
     if (declaring_orbit) {
-        need_no_scroll(type, latch_at, "a num, dec, flag, text, collection or shape "
+        need_no_scroll(type, latch_at, "an i32, f64, flag, text, collection or shape "
                        "in an Orbit");
     }
     Token name = expect_type(TOK_NAME, "a name");
@@ -151,7 +151,7 @@ int parse_declare(void) {
         expect_symbol("]");
     } else if (peek().type != TOK_NEWLINE) {
         expect_symbol("=");
-        /* Parse the value before adding the name, so `num x = x + 1`
+        /* Parse the value before adding the name, so `i32 x = x + 1`
          * reports x as undeclared instead of reading an empty slot. */
         stmts[s].value = parse_expr();
         /* trail t = ["a", "b"] or = split(...): without trail(text), what
@@ -162,7 +162,7 @@ int parse_declare(void) {
         need_fit_bits(type, bits, stmts[s].value);
     }
     if (latch && IS_SHAPE(type)) {
-        fail(28, "num, dec, flag or text after latch (a latch can't hold a "
+        fail(28, "i32, f64, flag or text after latch (a latch can't hold a "
              "shape, whose fields could still be changed)", latch_at);
     }
     if (type == T_SCROLL && stmts[s].value < 0) {
@@ -176,10 +176,10 @@ int parse_declare(void) {
     }
     if (BASE(type) == T_CELL && stmts[s].value < 0) {
         fail(36, "= and a cell (a cell value starts with a cell, like "
-             "cell dec(dec) f = square)", peek());
+             "cell f64(f64) f = square)", peek());
     }
     if (latch && is_collection(type)) {
-        fail(28, "num, dec, flag or text after latch (a latch can't hold a "
+        fail(28, "i32, f64, flag or text after latch (a latch can't hold a "
              "collection, which could still be changed)", latch_at);
     }
     if (latch && stmts[s].value < 0) {
@@ -234,7 +234,7 @@ static int compound(int left) {
 /*   assign = place ( "=" | "+=" | "-=") expr
  *   place  = NAME { "." NAME | "[" expr "]" }     (fields, elements)
  * (without the NEWLINE after it). A field (e.x, t[i].hp) is a path, set
- * like a variable; an element of a collection of nums or texts is a
+ * like a variable; an element of a collection of ints or texts is a
  * STMT_SET. */
 static int parse_assign(void) {
     int s = new_stmt(STMT_ASSIGN);
@@ -373,7 +373,7 @@ static int parse_repeat(void) {
         }
         int saved_vars = var_count;
         stmts[s].name = name;
-        /* Each element of a collection (each key of an atlas) is a num or
+        /* Each element of a collection (each key of an atlas) is an int or
          * a text; each character of a text a one-character text; each
          * line of a scroll a text. */
         Type of = nodes[stmts[s].value].type;
@@ -390,7 +390,7 @@ static int parse_repeat(void) {
     }
 
     /* The range is read before the counter exists, so 1->i can't use it. */
-    /* The counter is a num(32), so the range must fit in one. */
+    /* The counter is an i32, so the range must fit in one. */
     stmts[s].value = first >= 0 ? first : parse_expr();
     need_fit_bits(T_NUM, 32, stmts[s].value);
     if (peek().type != TOK_SYMBOL || !is_text(peek(), "->")) {
@@ -436,10 +436,12 @@ static void hint_other_language(Token start) {
         { "break", "stop" },  { "STOP", "stop" },  { "continue", "skip" },
         { "RES", "skip" },    { "while", "chase" }, { "for", "repeat" },
         { "trace", "repeat" }, { "def", "cell" },  { "function", "cell" },
-        { "fn", "cell" },     { "int", "num" },    { "elif", "else if" },
+        { "fn", "cell" },     { "int", "i32" },    { "elif", "else if" },
         { "printf", "print" }, { "list", "trail" }, { "dict", "atlas" },
         { "string", "text" }, { "str", "text" }, { "input", "scan" },
-        { "float", "dec" }, { "double", "dec" }, { "long", "num(64)" },
+        { "float", "f64" }, { "double", "f64" }, { "long", "i64" },
+        { "num", "i32" }, { "dec", "f64" }, { "short", "i16" }, { "byte", "i8" },
+        { "f32", "f64" }, { "f16", "f64" },
         { "bool", "flag" }, { "boolean", "flag" },
         { "const", "latch" }, { "final", "latch" },
         { "global", "Orbit" }, { "static", "Orbit" },
@@ -477,7 +479,7 @@ static int parse_statement(void) {
     int s;
 
     int length;
-    if (is_keyword(start, "num") || is_keyword(start, "dec") ||
+    if (is_number_word(start) ||
         is_keyword(start, "flag") || is_keyword(start, "latch") ||
         is_keyword(start, "array") || is_keyword(start, "trail") ||
         is_keyword(start, "atlas") || is_keyword(start, "text") ||
@@ -555,7 +557,7 @@ static int parse_statement(void) {
         }
         expect_symbol(")");
     } else {
-        fail(1, "a statement (return, num, dec, text, if, route, chase, repeat, print, emit, scan or a name)", start);
+        fail(1, "a statement (return, i32, f64, text, if, route, chase, repeat, print, emit, scan or a name)", start);
         return -1;  /* not reached: fail() exits */
     }
 

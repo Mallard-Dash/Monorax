@@ -12,7 +12,7 @@ int label_count = 0;   /* keeps jump labels unique */
 
 int uses_print = 0;    /* does the program need printf's format? */
 
-int uses_print64 = 0;  /* ... the one for a num(64)?             */
+int uses_print64 = 0;  /* ... the one for an i64?             */
 
 /* Write text as an assembler string: quotes, backslashes and characters
  * that can't be typed are written as escapes. */
@@ -129,7 +129,7 @@ int save_slot(int k) {
     return -8 * (funcs[current_func].frame_vars + 1 + k);
 }
 
-/* Where num variable v is, as an operand: "%ebx", or "-8(%rbp)". */
+/* Where int variable v is, as an operand: "%ebx", or "-8(%rbp)". */
 void loc(int v, char *buf) {
     int r = reg_of(v);
     if (r >= 0) {
@@ -139,7 +139,7 @@ void loc(int v, char *buf) {
     }
 }
 
-/* A number or a num variable can be used by an instruction as it is
+/* A number or an int variable can be used by an instruction as it is
  * ($7, %ebx, -8(%rbp)), without computing it into a register first. Gives
  * 1 and the operand in buf for one of those. */
 int simple_operand(int n, char *buf) {
@@ -157,12 +157,12 @@ int simple_operand(int n, char *buf) {
 
 /* ---------- numbers of different types ----------
  *
- * gen_expr leaves a value where its type says: a num in %eax, a num(64)
- * in %rax, a dec in %xmm0 (a text or collection's address in %rax). */
+ * gen_expr leaves a value where its type says: an int in %eax, an i64
+ * in %rax, a float in %xmm0 (a text or collection's address in %rax). */
 
 /* Turn the value of node n, just computed as type `from`, into type `to`.
- * A num(64) becomes a num by keeping its lowest 32 bits, which %eax
- * already is, after checking that it fits (gen_fits); so does a dec, whose
+ * An i64 becomes an int by keeping its lowest 32 bits, which %eax
+ * already is, after checking that it fits (gen_fits); so does a float, whose
  * decimals are dropped. */
 static void convert(Type from, Type to, int n, FILE *out) {
     if (from == to) {
@@ -177,7 +177,7 @@ static void convert(Type from, Type to, int n, FILE *out) {
     } else if (to == T_DEC && from == T_NUM64) {
         fprintf(out, "    cvtsi2sdq %%rax, %%xmm0\n");
     } else if (is_int(to) && from == T_DEC) {
-        /* num(d): drop the decimals, rounding toward zero */
+        /* i32(d): drop the decimals, rounding toward zero */
         fprintf(out, "    cvttsd2si %%xmm0, %%rax\n");
         gen_fits(64, n, out);
         if (to == T_NUM) {
@@ -193,15 +193,15 @@ void gen_as(int n, Type to, FILE *out) {
 }
 
 /* The number just computed as `type`, put in %rax to be pushed or passed
- * to a cell: a dec's 64 bits are moved over from %xmm0 as they are. */
+ * to a cell: a float's 64 bits are moved over from %xmm0 as they are. */
 void number_to_rax(Type type, FILE *out) {
     if (type == T_DEC) {
         fprintf(out, "    movq %%xmm0, %%rax\n");
     }
 }
 
-/* A num(8) or num(16) keeps only its lowest 8 or 16 bits, sign-extended
- * back to 32 so it reads like any num. */
+/* An i8 or i16 keeps only its lowest 8 or 16 bits, sign-extended
+ * back to 32 so it reads like any int. */
 void gen_narrow(int bits, FILE *out) {
     if (bits == 8) {
         fprintf(out, "    movsbl %%al, %%eax\n");
@@ -211,7 +211,7 @@ void gen_narrow(int bits, FILE *out) {
 }
 
 /* Store the value of node `value`, just computed (as `type`), in number
- * variable v. A num(8) or num(16) must fit (gen_fits). */
+ * variable v. An i8 or i16 must fit (gen_fits). */
 void store_number(int v, Type type, int bits, int value, FILE *out) {
     if (type == T_DEC) {
         fprintf(out, "    movsd %%xmm0, %s\n", where(v));
@@ -259,7 +259,7 @@ void gen_load_collection(int v, const char *reg, FILE *out) {
  * variable (or rev[variable]) is copied. The code using it becomes its
  * owner and must free it or hand it on. */
 /* A key or value for the runtime's mx_*_any functions (runtime/colltext.c):
- * node n as a 64-bit value in %rax, a num or a text's address. Gives 1
+ * node n as a 64-bit value in %rax, an int or a text's address. Gives 1
  * when it is a temporary text the runtime may take over (or must free). */
 int gen_any(int n, Type kind, FILE *out) {
     if (kind == T_TEXT) {
@@ -272,8 +272,8 @@ int gen_any(int n, Type kind, FILE *out) {
     return 0;
 }
 
-/* Node n, a num or num(64), as a num in %eax for a collection, which holds
- * num(32)s (an element, a key or an index): a num(64) must fit. */
+/* Node n, an int or i64, as an int in %eax for a collection, which holds
+ * i32s (an element, a key or an index): an i64 must fit. */
 void gen_num32(int n, FILE *out) {
     gen_expr(n, out);
     if (nodes[n].type == T_NUM64) {
@@ -307,7 +307,7 @@ void gen_new_collection(int n, Type kind, FILE *out) {
     gen_runtime_call("mx_new", out);
     gen_shapes_of(kind, out);
     fprintf(out, "    movq %%rax, %d(%%rbp)\n", slot(hidden));
-    Type held = e.type;                 /* texts or nums, keys and values */
+    Type held = e.type;                 /* texts or ints, keys and values */
     for (int i = 0; i < e.right; i++) {
         if (BASE(kind) == T_ATLAS && (held & ANY_FLAGS)) {
             int key_temp = gen_any(args[e.left + 2 * i], key_type(held), out);

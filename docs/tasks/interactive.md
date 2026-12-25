@@ -26,7 +26,7 @@ chase !scan("Your name: ", name) || len(strip(name)) == 0 {
 For a number, `scan` itself checks that the line is a whole number:
 
 ```
-num age;
+i32 age;
 chase !scan("Your age: ", age) {
     print("That's not a whole number, try again.");
 }
@@ -47,7 +47,7 @@ the answer:
 
 ```
 trail options = ["Buy a part", "Show cart", "Leave"];
-num running = 1;
+i32 running = 1;
 chase running {
     route menu(options) {
         0 {
@@ -74,13 +74,13 @@ its answer is an index into the list of parts:
 
 ```
 trail parts = ["Celeron", "Ryzen", "Xeon"];
-atlas(text: num) price = ["Celeron": 800, "Ryzen": 2500, "Xeon": 6000];
+atlas(text: i32) price = ["Celeron": 800, "Ryzen": 2500, "Xeon": 6000];
 
 trail(text) labels;
 repeat p in parts {
     push(labels, "${p}: ${price[p]} Cr");
 }
-num part = menu(labels);
+i32 part = menu(labels);
 if part >= 0 {
     text chosen = parts[part];
     print("You picked a ${chosen}");
@@ -90,18 +90,18 @@ if part >= 0 {
 ## 4. The whole program
 
 ```
-cell num main() {
+cell i32 main() {
     text name;
     chase !scan("Your name: ", name) || len(strip(name)) == 0 {
         print("Please type a name.");
     }
-    num balance = 5000;
+    i32 balance = 5000;
     trail parts = ["Celeron", "Ryzen", "Xeon"];
-    atlas(text: num) price = ["Celeron": 800, "Ryzen": 2500, "Xeon": 6000];
+    atlas(text: i32) price = ["Celeron": 800, "Ryzen": 2500, "Xeon": 6000];
     trail(text) cart;
 
     trail options = ["Buy a part", "Show cart", "Leave"];
-    num running = 1;
+    i32 running = 1;
     chase running {
         route menu(options) {
             0 {
@@ -109,7 +109,7 @@ cell num main() {
                 repeat p in parts {
                     push(labels, "${p}: ${price[p]} Cr");
                 }
-                num part = menu(labels);
+                i32 part = menu(labels);
                 if part >= 0 {
                     text chosen = parts[part];
                     if price[chosen] > balance {
@@ -183,7 +183,7 @@ color codes. Fetch it at the top of the file and wrap any text:
 ```
 fetch color;
 
-cell num main() {
+cell i32 main() {
     print(color.green("Bought a Ryzen."));
     print("Balance: ${color.bold(color.yellow("2500 Cr"))}");
     print(color.red("Not enough credits"));
@@ -204,7 +204,7 @@ the first question can be skipped. An `Args` block declares them, and
 ```text
 Args "store: a small computer store" {
     text name      "-n, --name"     "Your name (skips the question)"
-    num  balance   "-b, --balance"  "Credits to start with"   = 5000
+    int  balance   "-b, --balance"  "Credits to start with"   = 5000
 }
 ```
 
@@ -215,11 +215,11 @@ In `main`, ask for the name only when it wasn't given:
 ## Tips
 
 - **Keep each screen in its own cell.** A cell like
-  `cell num buy(trail(text) cart, atlas(text: num) price, num balance)`
+  `cell i32 buy(trail(text) cart, atlas(text: i32) price, i32 balance)`
   shares the cart with its caller, so it can push to it and return the new
   balance.
 - **Test without a terminal.** Pipe the answers in, as above, and compare
   the output.
 - **Clear the screen** with C's `system`:
-  `extern cell num system(text command)`, then `system("clear")`. See
+  `extern cell i32 system(text command)`, then `system("clear")`. See
   [Call C functions](c-functions.md).

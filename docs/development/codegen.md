@@ -76,15 +76,15 @@ mxc_f:
 
 and ends with `leave` (undo the frame) and `ret`. Every variable gets an
 8-byte **slot**: variable `i` lives at `-8*(i+1)(%rbp)`, so the first is
-at `-8(%rbp)`. Eight bytes are room for a `num(64)`, a `dec`, or the
-address of a text or collection; a `num` uses the lower four. Because every
+at `-8(%rbp)`. Eight bytes are room for an `i64`, an `f64`, or the
+address of a text or collection; an `i32` uses the lower four. Because every
 call gets a fresh frame, the variables of a recursive cell never overwrite
 each other. The parameters arrive in registers (from the 7th on, on the
 stack) and are stored in the first slots straight away, after which they are ordinary variables.
 
 ### Registers
 
-A cell's five most-used num variables live in registers instead of slots:
+A cell's five most-used int variables live in registers instead of slots:
 `%ebx`, `%r12d`, `%r13d`, `%r14d` and `%r15d`, chosen by
 `choose_registers()` from the counts the parser made (each use counts 8
 times more inside a loop). The C calling convention says a function must
@@ -110,16 +110,16 @@ code for one expression and leaves its value in a fixed place:
 
 | Type | Result in |
 |---|---|
-| `num`, `flag` | `%eax` |
-| `num(64)` | `%rax` |
-| `dec` | `%xmm0` |
+| `i32`, `flag` | `%eax` |
+| `i64` | `%rax` |
+| `f64` | `%xmm0` |
 | `text`, collection | `%rax` (the address) |
 
-`gen_as(n, type)` computes a value as a given type (converting a num to a
-`dec` with `cvtsi2sd`, for example), and `store_number()` stores it,
-cutting a `num(8)` or `num(16)` to its width (`movsbl`, `movswl`). A
-small num is always kept sign-extended to 32 bits, so reading one is the
-same as reading a `num`.
+`gen_as(n, type)` computes a value as a given type (converting an int to an
+`f64` with `cvtsi2sd`, for example), and `store_number()` stores it,
+cutting an `i8` or `i16` to its width (`movsbl`, `movswl`). A
+small int is always kept sign-extended to 32 bits, so reading one is the
+same as reading an `i32`.
 
 For an operator, `gen_operands()` puts the left side in `%eax` and the
 right side in an operand: a number or variable is used where it is
@@ -128,7 +128,7 @@ popped into `%ecx` after the left side. With `x` in `%ebx` and `y` in
 `%r12d`:
 
 ```text
-cell num f(num x, num y) {       movq %rbx, -24(%rbp)   ## save the caller's
+cell i32 f(i32 x, i32 y) {       movq %rbx, -24(%rbp)   ## save the caller's
     return x + y * (x - 3)       movq %r12, -32(%rbp)   ## registers
 }                                movl %edi, %ebx        ## x
                                  movl %esi, %r12d       ## y
@@ -148,8 +148,8 @@ cell num f(num x, num y) {       movq %rbx, -24(%rbp)   ## save the caller's
 
 The operators live in [`gen_math.c`](../../src/compiler/gen_math.c):
 
-- **`num(64)`** operators (`gen_binary64()`) use the `q` instructions on
-  `%rax` and `%rcx`; **`dec`** operators (`gen_binary_dec()`) use SSE
+- **`i64`** operators (`gen_binary64()`) use the `q` instructions on
+  `%rax` and `%rcx`; **`f64`** operators (`gen_binary_dec()`) use SSE
   (`addsd`, `mulsd` ...), with C's `fmod` and `pow` for `%` and `**`.
 - **Division** checks the divisor first: on `0` it calls
   `.Lmx_div_zero`, which flushes the output, prints the runtime error and
@@ -168,16 +168,16 @@ The operators live in [`gen_math.c`](../../src/compiler/gen_math.c):
   signed result didn't fit, and the jump is almost never taken. Each line
   with a check gets one stub at the end of the file, `movl $N, %edi` and
   `jmp .Lmx_overflow`, an error helper like `.Lmx_div_zero`. Storing into
-  a smaller num is checked by `gen_fits()`: the value is sign-extended
+  a smaller int is checked by `gen_fits()`: the value is sign-extended
   from its width (`movsbl`, `movswl`, `movslq`) into `%r10` and compared
-  with itself, so a value that changes didn't fit. It covers `num(8)` and
-  `num(16)` variables, fields, parameters and results
-  (`gen_fits_small()`), a `num(64)` turned into a `num` (`convert()` in
-  `gen_util.c`) or put into a collection (`gen_num32()`), and `num(d)`
-  (`cvttsd2si` gives the smallest num(64) for a `dec` too big, which
+  with itself, so a value that changes didn't fit. It covers `i8` and
+  `i16` variables, fields, parameters and results
+  (`gen_fits_small()`), an `i64` turned into an `i32` (`convert()` in
+  `gen_util.c`) or put into a collection (`gen_num32()`), and `i32(d)`
+  (`cvttsd2si` gives the smallest i64 for an `f64` too big, which
   `cmpq $1` catches as an overflow). Inside `wrap(...)` the global
   `wrapping` is above 0 and none of this is written; `may_wrap()` also
-  lets a `wrap(...)` value be stored in a smaller num. The results of C
+  lets a `wrap(...)` value be stored in a smaller int. The results of C
   functions are only narrowed (`gen_narrow()`), not checked: C gives
   them back that way.
 
@@ -251,7 +251,7 @@ parser ([`parse_route.c`](../../src/compiler/parse_route.c)) has already
 checked the values (fixed, no overlaps) and put them in `route_items[]`;
 each arm is a `STMT_ARM` statement reached only through its route.
 
-The subject is worked out once into `%eax` (`%rax` for a `num(64)`).
+The subject is worked out once into `%eax` (`%rax` for an `i64`).
 Then the values, sorted, become one of two dispatches:
 
 - **A jump table** when there are at least 4 values or ranges, all
@@ -269,7 +269,7 @@ Then the values, sorted, become one of two dispatches:
       jmp *%rax
   ```
 
-- **A chain of compares** otherwise, and always for a `num(64)`: `cmpl`
+- **A chain of compares** otherwise, and always for an `i64`: `cmpl`
   and `je` per value; a range `lo->hi` is one unsigned compare,
   `leal -lo(%rax), %edx`, `cmpl $(hi - lo), %edx`, `jbe`.
 
@@ -277,7 +277,7 @@ A text route calls `mx_route_text` with the subject and a table of its
 values (each a pointer to the `"..."` in `.rodata` and its length, in
 `.data.rel.ro` because the loader fills in the addresses). It gives the
 value's place, or `-1`, and frees a text made for the route; that number
-is then dispatched like a num route's.
+is then dispatched like an int route's.
 
 Each arm ends with a jump past the others, to `.Lroute_end_N`, so exactly
 one runs; the else block (maybe empty) is at `.Lroute_else_N`.
@@ -314,7 +314,7 @@ prologue copies them from `16(%rbp)`, `24(%rbp)` ... into their slots
 (`gen_stack_param()` in `gen_stmt.c`), so they are ordinary variables
 like the others. After the call, the caller drops them all.
 
-Between Monorax cells, a `dec` travels in an ordinary register as the 64
+Between Monorax cells, an `f64` travels in an ordinary register as the 64
 bits of its double, and a collection as its address (shared). A text goes
 one of two ways, decided per parameter (`is_lent()` in `types.c`):
 
@@ -346,7 +346,7 @@ one (`EXPR_CALL` with `value` -(v + 1), `gen_value_call`) passes the
 arguments as for any cell (at most 6, all in registers) and ends with
 `call *%r11`. An extern cell used as a value is reached through a wrapper,
 `mxv_<name>` (`gen_value_wrappers`), which is called like a Monorax cell:
-it moves dec arguments from the integer registers into `%xmm0` ..., moves
+it moves float arguments from the integer registers into `%xmm0` ..., moves
 the others down into the registers C expects, calls the C function and
 puts the result back in `%rax`. So the caller never needs to know which
 kind of cell it got.
@@ -364,15 +364,15 @@ ABI (`gen_extern_call()`):
    string with `mx_text_chars`; a temporary text is pushed a second time,
    to be freed after the call.
 2. The registers are loaded from the stack: whole numbers and strings into
-   `%rdi`, `%rsi`, `%rdx`, `%rcx`, `%r8`, `%r9` in order, decs into `%xmm0`
-   to `%xmm7`. Whole numbers and strings past the 6th and decs past the
+   `%rdi`, `%rsi`, `%rdx`, `%rcx`, `%r8`, `%r9` in order, floats into `%xmm0`
+   to `%xmm7`. Whole numbers and strings past the 6th and floats past the
    8th go on the stack in the order they are written (`gen_stack_args()`).
 3. `%al` is set to the number of `%xmm` registers used, which variadic
    functions like `printf` need.
 4. `call name@PLT`, through the procedure linkage table, so the C library
    is found when the program starts.
-5. The result is taken as Monorax keeps it: a `dec` is in `%xmm0`, a flag
-   is turned into `0` or `1`, a small num is cut to its width, and a text
+5. The result is taken as Monorax keeps it: an `f64` is in `%xmm0`, a flag
+   is turned into `0` or `1`, a small int is cut to its width, and a text
    (`char *`) is copied into a new text (`mx_text_from_c`).
 6. The temporary texts are freed, and the pushed values dropped.
 
@@ -400,7 +400,7 @@ print("n = ${n|x|4}")      movl $4, %edi              ## an empty text
                            movl $16, %edx             ## hex
                            movl $4, %ecx              ## width 4
                            movl $0, %r8d              ## no zero padding
-                           movl $32, %r9d             ## a 32-bit num
+                           movl $32, %r9d             ## a 32-bit int
                            call mx_text_add_int@PLT
 ```
 
@@ -421,7 +421,7 @@ read afterwards, because nothing in between can change it. A call can
 change an orbit variable, though, so when the left side reads one and the
 right side calls something (`left_first()`, with the walkers
 `reads_global()` and `has_call()`), the left side goes first, as written.
-The same rule holds for num(64)s (`gen_binary64()`), decs
+The same rule holds for i64s (`gen_binary64()`), floats
 (`gen_binary_dec()`) and texts, where an orbit text on the left is copied
 before the call (a text variable keeps its address when it changes),
 and for `g[f()]` and `g[f():]`. `x = x + e` and `t = t + e` are only done
@@ -432,7 +432,7 @@ cell. Programs without an orbit get exactly the code they got before.
 
 A shape is on the heap, like a collection, and a variable holds its
 address. Field `k` is at `16 + 8 * k` from that address (the runtime's
-`MxShape`): a num, a `num(64)`, a `dec`'s bits, or the address of a text,
+`MxShape`): an int, an `i64`, an `f64`'s bits, or the address of a text,
 collection or shape of the shape's own, never NULL.
 
 A field is a path variable (see [the parser](parser.md#shapes-and-fields)),
@@ -505,7 +505,7 @@ what costs the most:
 - **`x = x + e` changes `x` where it is** (`gen_update_in_place()`):
   `i = i + 1` is `addl $1, %ebx`.
 - **Registers** for the busiest variables (see [Registers](#registers)).
-- **Collections of nums keep their own runtime functions** (`mx_get`,
+- **Collections of ints keep their own runtime functions** (`mx_get`,
   `mx_set` ...); only collections with texts use the general `mx_*_any`
   ones.
 - **A text a cell only reads is lent, not copied** (see [Calls](#calls)):

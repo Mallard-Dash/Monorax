@@ -2,13 +2,13 @@
 ##
 ##     fetch math
 ##
-##     cell num main() {
+##     cell i32 main() {
 ##         print(math.gcd(12, 18))      ## 6
 ##         print(math.sin(math.rad(30.0)))
 ##     }
 ##
 ## Whole numbers: abs, min, max, clamp, sign, gcd, lcm, sqrt, is_prime and
-## factorial take and give nums (32-bit whole numbers); a result that
+## factorial take and give ints (32-bit whole numbers); a result that
 ## doesn't fit in 32 bits stops the program, as everywhere in Monorax.
 ##
 ## Decimals: the C math library's functions (sin, cos, exp, log, pow ...),
@@ -19,9 +19,9 @@
 ## giving a Roots; vertex gives the turning point of ax^2 + bx + c.
 
 Orbit {
-    latch dec PI = 3.141592653589793
-    latch dec TAU = 6.283185307179586       ## 2 * PI: a full turn
-    latch dec E = 2.718281828459045
+    latch f64 PI = 3.141592653589793
+    latch f64 TAU = 6.283185307179586       ## 2 * PI: a full turn
+    latch f64 E = 2.718281828459045
 }
 
 ## ---------- decimals: the C math library ----------
@@ -29,65 +29,65 @@ Orbit {
 ## Each is a C function (libm), called as math.sin(x) ... and usable as a
 ## value: algebra.slope(math.sin, 0.0).
 
-extern cell dec sin(dec x)              ## x in radians
-extern cell dec cos(dec x)
-extern cell dec tan(dec x)
-extern cell dec asin(dec x)             ## the angle whose sine is x
-extern cell dec acos(dec x)
-extern cell dec atan(dec x)
-extern cell dec atan2(dec y, dec x)     ## the angle of the point (x, y)
-extern cell dec sinh(dec x)
-extern cell dec cosh(dec x)
-extern cell dec tanh(dec x)
-extern cell dec exp(dec x)              ## e to the power x
-extern cell dec log(dec x)              ## the natural logarithm (ln)
-extern cell dec log10(dec x)
-extern cell dec log2(dec x)
-extern cell dec pow(dec x, dec y)       ## x to the power y (like x ** y)
-extern cell dec cbrt(dec x)             ## the cube root
-extern cell dec hypot(dec x, dec y)     ## the length of (x, y)
-extern cell dec floor(dec x)            ## rounded down: floor(2.7) is 2.0
-extern cell dec ceil(dec x)             ## rounded up
-extern cell dec round(dec x)            ## to the nearest, halves away from 0
-extern cell dec trunc(dec x)            ## the decimals dropped
+extern cell f64 sin(f64 x)              ## x in radians
+extern cell f64 cos(f64 x)
+extern cell f64 tan(f64 x)
+extern cell f64 asin(f64 x)             ## the angle whose sine is x
+extern cell f64 acos(f64 x)
+extern cell f64 atan(f64 x)
+extern cell f64 atan2(f64 y, f64 x)     ## the angle of the point (x, y)
+extern cell f64 sinh(f64 x)
+extern cell f64 cosh(f64 x)
+extern cell f64 tanh(f64 x)
+extern cell f64 exp(f64 x)              ## e to the power x
+extern cell f64 log(f64 x)              ## the natural logarithm (ln)
+extern cell f64 log10(f64 x)
+extern cell f64 log2(f64 x)
+extern cell f64 pow(f64 x, f64 y)       ## x to the power y (like x ** y)
+extern cell f64 cbrt(f64 x)             ## the cube root
+extern cell f64 hypot(f64 x, f64 y)     ## the length of (x, y)
+extern cell f64 floor(f64 x)            ## rounded down: floor(2.7) is 2.0
+extern cell f64 ceil(f64 x)             ## rounded up
+extern cell f64 round(f64 x)            ## to the nearest, halves away from 0
+extern cell f64 trunc(f64 x)            ## the decimals dropped
 
 ## ---------- decimals: the rest ----------
 
-## The square root of a dec: root(2.0) is 1.4142135623730951. -1.0 for a
-## negative x, which has no square root (like sqrt for nums).
-cell dec root(dec x) {
+## The square root of a float: root(2.0) is 1.4142135623730951. -1.0 for a
+## negative x, which has no square root (like sqrt for ints).
+cell f64 root(f64 x) {
     if x < 0.0 {
         return -1.0
     }
     return x ** 0.5
 }
 
-## The distance of x from 0, for decs: absd(-2.5) is 2.5.
-cell dec absd(dec x) {
+## The distance of x from 0, for floats: absd(-2.5) is 2.5.
+cell f64 absd(f64 x) {
     if x < 0.0 {
         return -x
     }
     return x
 }
 
-## The smaller of two decs.
-cell dec mind(dec a, dec b) {
+## The smaller of two floats.
+cell f64 mind(f64 a, f64 b) {
     if a < b {
         return a
     }
     return b
 }
 
-## The bigger of two decs.
-cell dec maxd(dec a, dec b) {
+## The bigger of two floats.
+cell f64 maxd(f64 a, f64 b) {
     if a > b {
         return a
     }
     return b
 }
 
-## x moved into the range low to high, for decs.
-cell dec clampd(dec x, dec low, dec high) {
+## x moved into the range low to high, for floats.
+cell f64 clampd(f64 x, f64 low, f64 high) {
     if x < low {
         return low
     }
@@ -98,12 +98,12 @@ cell dec clampd(dec x, dec low, dec high) {
 }
 
 ## Degrees to radians: rad(180.0) is PI.
-cell dec rad(dec degrees) {
+cell f64 rad(f64 degrees) {
     return degrees * PI / 180.0
 }
 
 ## Radians to degrees: deg(PI) is 180.0.
-cell dec deg(dec radians) {
+cell f64 deg(f64 radians) {
     return radians * 180.0 / PI
 }
 
@@ -113,41 +113,41 @@ cell dec deg(dec radians) {
 ## them, smallest first. Unused ones are 0.0. A Roots is a shape, so its
 ## fields are read like r.count and r.x1.
 shape Roots {
-    num count
-    dec x1
-    dec x2
+    i32 count
+    f64 x1
+    f64 x2
 }
 
 ## A point (x, y), such as the vertex of a parabola.
 shape Point {
-    dec x
-    dec y
+    f64 x
+    f64 y
 }
 
 ## b^2 - 4ac: above 0 for two solutions, 0 for one, below 0 for none.
-cell dec discriminant(dec a, dec b, dec c) {
+cell f64 discriminant(f64 a, f64 b, f64 c) {
     return b * b - 4.0 * a * c
 }
 
 ## The pq-formula: the solutions of x^2 + px + q = 0,
 ##     x = -p/2 +- root((p/2)^2 - q)
 ## pq(-5.0, 6.0) has count 2, x1 2.0 and x2 3.0.
-cell Roots pq(dec p, dec q) {
-    dec half = -p / 2.0
-    dec inside = half * half - q
+cell Roots pq(f64 p, f64 q) {
+    f64 half = -p / 2.0
+    f64 inside = half * half - q
     if inside < 0.0 {
         return Roots(count: 0)
     }
     if inside == 0.0 {
         return Roots(count: 1, x1: half, x2: half)
     }
-    dec r = inside ** 0.5
+    f64 r = inside ** 0.5
     return Roots(count: 2, x1: half - r, x2: half + r)
 }
 
 ## The solutions of ax^2 + bx + c = 0 (the abc-formula, through pq). With
 ## a = 0 it is bx + c = 0: one solution, or none when b is 0 too.
-cell Roots quad(dec a, dec b, dec c) {
+cell Roots quad(f64 a, f64 b, f64 c) {
     if a == 0.0 {
         if b == 0.0 {
             return Roots(count: 0)
@@ -159,19 +159,19 @@ cell Roots quad(dec a, dec b, dec c) {
 
 ## The turning point of y = ax^2 + bx + c: x = -b / 2a. For a = 0 (a line,
 ## which has none) it is (0.0, c).
-cell Point vertex(dec a, dec b, dec c) {
+cell Point vertex(f64 a, f64 b, f64 c) {
     if a == 0.0 {
         return Point(x: 0.0, y: c)
     }
-    dec x = -b / (2.0 * a)
+    f64 x = -b / (2.0 * a)
     return Point(x: x, y: a * x * x + b * x + c)
 }
 
 ## ---------- whole numbers ----------
 
 ## The distance of n from 0: abs(-5) is 5. (abs(-2147483648) is a runtime
-## error, because 2147483648 doesn't fit in a num.)
-cell num abs(num n) {
+## error, because 2147483648 doesn't fit in an int.)
+cell i32 abs(i32 n) {
     if n < 0 {
         return -n
     }
@@ -179,7 +179,7 @@ cell num abs(num n) {
 }
 
 ## The smaller of a and b.
-cell num min(num a, num b) {
+cell i32 min(i32 a, i32 b) {
     if a < b {
         return a
     }
@@ -187,7 +187,7 @@ cell num min(num a, num b) {
 }
 
 ## The bigger of a and b.
-cell num max(num a, num b) {
+cell i32 max(i32 a, i32 b) {
     if a > b {
         return a
     }
@@ -195,7 +195,7 @@ cell num max(num a, num b) {
 }
 
 ## n, moved into the range low to high: clamp(15, 0, 10) is 10.
-cell num clamp(num n, num low, num high) {
+cell i32 clamp(i32 n, i32 low, i32 high) {
     if n < low {
         return low
     }
@@ -206,7 +206,7 @@ cell num clamp(num n, num low, num high) {
 }
 
 ## -1, 0 or 1: whether n is below, at or above 0.
-cell num sign(num n) {
+cell i32 sign(i32 n) {
     if n < 0 {
         return -1
     }
@@ -218,11 +218,11 @@ cell num sign(num n) {
 
 ## The greatest common divisor: the biggest number that divides both a and
 ## b. gcd(12, 18) is 6, and gcd(0, 0) is 0.
-cell num gcd(num a, num b) {
+cell i32 gcd(i32 a, i32 b) {
     a = abs(a)
     b = abs(b)
     chase b != 0 {
-        num rest = a % b
+        i32 rest = a % b
         a = b
         b = rest
     }
@@ -231,7 +231,7 @@ cell num gcd(num a, num b) {
 
 ## The least common multiple: the smallest number both a and b divide.
 ## lcm(4, 6) is 12, and 0 if a or b is 0.
-cell num lcm(num a, num b) {
+cell i32 lcm(i32 a, i32 b) {
     if a == 0 || b == 0 {
         return 0
     }
@@ -240,16 +240,16 @@ cell num lcm(num a, num b) {
 
 ## The square root, rounded down: sqrt(17) is 4. -1 for a negative n,
 ## which has no square root.
-cell num sqrt(num n) {
+cell i32 sqrt(i32 n) {
     if n < 0 {
         return -1
     }
     ## low * low <= n < high * high, and the answer is low. 46341 * 46341
-    ## is more than the biggest num, so high starts there.
-    num low = 0
-    num high = 46341
+    ## is more than the biggest int, so high starts there.
+    i32 low = 0
+    i32 high = 46341
     chase high - low > 1 {
-        num middle = (low + high) / 2
+        i32 middle = (low + high) / 2
         if middle * middle <= n {
             low = middle
         } else {
@@ -260,12 +260,12 @@ cell num sqrt(num n) {
 }
 
 ## 1 if n is a prime number (only divisible by 1 and itself), else 0.
-cell num is_prime(num n) {
+cell i32 is_prime(i32 n) {
     if n < 2 {
         return 0
     }
     ## d <= n / d is d * d <= n without overflowing for a big n.
-    num d = 2
+    i32 d = 2
     chase d <= n / d {
         if n % d == 0 {
             return 0
@@ -276,15 +276,15 @@ cell num is_prime(num n) {
 }
 
 ## 1 * 2 * ... * n: factorial(5) is 120, and factorial(0) is 1. 0 for a
-## negative n. From factorial(13) on, the result doesn't fit in a num (a
+## negative n. From factorial(13) on, the result doesn't fit in an int (a
 ## runtime error).
-cell num factorial(num n) {
+cell i32 factorial(i32 n) {
     if n < 0 {
         return 0
     }
     ## (Not repeat i in 2->n: for n below 2 that would count down.)
-    num result = 1
-    num i = 2
+    i32 result = 1
+    i32 i = 2
     chase i <= n {
         result = result * i
         i = i + 1

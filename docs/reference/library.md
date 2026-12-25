@@ -27,7 +27,7 @@ sheet of every cell and the full reference:
 ```
 fetch math;
 
-cell num main() {
+cell i32 main() {
     print(math.gcd(12, 18));
 }
 ```

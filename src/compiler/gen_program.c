@@ -106,7 +106,7 @@ static void gen_args_data(FILE *out) {
     fprintf(out, ".Largs_options:\n");
     for (int i = 0; i < option_count; i++) {
         Var v = vars[options[i].var];
-        /* the kind: 0 flag, 1 num (bits 8 ... 64), 2 dec, 3 text */
+        /* the kind: 0 flag, 1 int (bits 8 ... 64), 2 float, 3 text */
         int kind = v.type == T_DEC ? 2 : v.type == T_TEXT ? 3 : v.bits == 1 ? 0 : 1;
         fprintf(out, "    .quad .Largs_%d_0\n", i);
         fprintf(out, "    .quad .Largs_%d_1\n", i);
@@ -174,7 +174,7 @@ void generate(FILE *out) {
     }
     if (overflow) {
         fprintf(out, ".Lmx_overflow_message:\n");
-        fprintf(out, "    .string \"[RUNTIME ERROR - a whole number doesn't fit its num "
+        fprintf(out, "    .string \"[RUNTIME ERROR - a whole number doesn't fit its int "
                 "(it would wrap around; write wrap(...) if it should) on ln %%d]\\n\"\n");
     }
     if (uses_shift_check) {

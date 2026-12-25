@@ -79,7 +79,7 @@ Make a file called `hello.mx` in the Monorax folder, with any text
 editor, and put this in it:
 
 ```
-cell num main() {
+cell i32 main() {
     print("Hello, world!");
 }
 ```
@@ -91,7 +91,7 @@ Hello, world!
 Or make it from the terminal in one go:
 
 ```sh
-printf 'cell num main() {\n    print("Hello, world!");\n}\n' > hello.mx
+printf 'cell i32 main() {\n    print("Hello, world!");\n}\n' > hello.mx
 ```
 
 Now compile it and run it:
@@ -107,7 +107,7 @@ what changed, so compiling takes a fraction of a second.
 
 What the lines mean:
 
-- `cell num main()` is the program's start. A `cell` is a function, and
+- `cell i32 main()` is the program's start. A `cell` is a function, and
   every program has one called `main`.
 - `print(...)` shows a value and ends the line.
 - `hello` is an ordinary Linux program. You can copy it to another Linux
@@ -196,7 +196,7 @@ icon and live error checking while you type. See
 | `monorax: can't find hello.mx` | the file isn't in this folder | `ls` to see the files; `cd` to the folder that has it |
 | `cannot find -lm`, `crt1.o: No such file`, or `stdio.h: No such file` | gcc is there, but not the C library's files | Ubuntu, Debian: `sudo apt install build-essential`; Fedora: `sudo dnf install glibc-devel` |
 | `./hello: No such file or directory` | the program has another name, or is in another folder | `ls`: it's named after the `.mx` file, in the folder where you ran `monorax` |
-| `[ERROR 6 - Expected a cell called main ...]` | the program has no `main` | every program needs `cell num main() { ... }` |
+| `[ERROR 6 - Expected a cell called main ...]` | the program has no `main` | every program needs `cell i32 main() { ... }` |
 | `[ERROR n - ...]`, other numbers | a mistake in the program, with its line number | [Errors](../reference/errors.md) explains each number |
 
 ## Next steps

@@ -15,7 +15,7 @@ behind it.
 ## Hello, world
 
 ```
-cell num main() {
+cell i32 main() {
     print("Hello, world!");
 }
 ```
@@ -25,7 +25,7 @@ Hello, world!
 ```
 
 Every program needs a [`cell`](../reference/language.md#keywords) called `main`. It takes
-no parameters and returns a `num`. A cell that ends without `return` returns
+no parameters and returns an `i32`. A cell that ends without `return` returns
 `0`, so this program exits with `0`.
 
 `print` always takes parentheses and ends the line; its twin
@@ -35,9 +35,9 @@ in double quotes; see [Text](../reference/language.md#text).
 ## Variables and arithmetic
 
 ```
-cell num main() {
-    num a = 17;
-    num b = 5;
+cell i32 main() {
+    i32 a = 17;
+    i32 b = 5;
     print("${a} / ${b} = ${a / b}");
     print("${a} % ${b} = ${a % b}");
     print("2 ** 10 = ${2 ** 10}");
@@ -50,7 +50,7 @@ cell num main() {
 2 ** 10 = 1024
 ```
 
-- `num` is a 32-bit integer. `num` and `num(32)` mean the same; see
+- `i32` is a 32-bit integer. `i32` and `i32` mean the same; see
   [Numbers](../reference/language.md#whole-numbers) for smaller and bigger ones,
   and for decimals.
 - `/` rounds toward zero and `%` is the remainder. `**` is the power.
@@ -63,25 +63,25 @@ cell num main() {
   `;`. See
   [Statements and line breaks](../reference/language.md#line-breaks-end-statements).
 
-## Big numbers and decimals: num(64) and dec
+## Big numbers and decimals: i64 and float
 
 ```
-cell num main() {
-    num(64) stars = 100000000000;
+cell i32 main() {
+    i64 stars = 100000000000;
     print("${stars * 4} stars");
 
-    dec price = 2.50;
-    num count = 3;
-    dec total = price * count;
+    f64 price = 2.50;
+    i32 count = 3;
+    f64 total = price * count;
     print("total: ${total}");
     print("rounded: ${10 / 3.0|.2}");
-    print("whole: ${num(total)}");
+    print("whole: ${i32(total)}");
 
-    num(8) small = 127;
+    i8 small = 127;
     small = wrap(small + 1);
     print("small: ${small}");
 
-    num empty;
+    i32 empty;
     print("empty: ${empty}");
 }
 ```
@@ -95,15 +95,15 @@ small: -128
 empty: 0
 ```
 
-- `num` comes in four sizes: `num(8)`, `num(16)`, `num(32)` (the same as
-  `num`) and `num(64)`. A result that gets too big for its num stops the
+- `i32` comes in four sizes: `i8`, `i16`, `i32` (the same as
+  `i32`) and `i64`. A result that gets too big for its int stops the
   program with a runtime error (and numbers written in the code that don't
   fit are a compile error), so a mistake never goes unnoticed. When going
   around is what you want, as for `small` here, say so with `wrap(...)`:
   127 + 1 then becomes -128.
-- `dec` is a number with decimals. A `num` mixed with a `dec` gives a
-  `dec`, so `10 / 3.0` is `3.333...`, while `10 / 3` is still `3`.
-  `${...|.2}` shows two decimals, and `num(d)` drops the decimals.
+- `f64` is a number with decimals. An `i32` mixed with an `f64` gives a
+  `f64`, so `10 / 3.0` is `3.333...`, while `10 / 3` is still `3`.
+  `${...|.2}` shows two decimals, and `i32(d)` drops the decimals.
 - A variable declared without a value starts at `0` (`""` for a text, `[]`
   for a collection).
 
@@ -114,7 +114,7 @@ See [Numbers](../reference/language.md#whole-numbers) for all the rules.
 The value `main` returns becomes the program's exit code.
 
 ```
-cell num main() {
+cell i32 main() {
     return 300;
 }
 ```
@@ -132,7 +132,7 @@ The shell only keeps the lowest 8 bits, so `300` shows up as `44`.
 ## Conditions: if and else
 
 ```
-cell num sign(num n) {
+cell i32 sign(i32 n) {
     if n > 0 {
         return 1;
     } else if n < 0 {
@@ -141,7 +141,7 @@ cell num sign(num n) {
     return 0;
 }
 
-cell num main() {
+cell i32 main() {
     print(sign(-7));
     print(sign(0));
     print(sign(12));
@@ -166,7 +166,7 @@ values or ranges, and the first that holds the value runs. Only that arm
 runs, then the program goes on after the route.
 
 ```
-cell text day_kind(num day) {
+cell text day_kind(i32 day) {
     route day {
         1->5 {
             return "work";
@@ -180,7 +180,7 @@ cell text day_kind(num day) {
     }
 }
 
-cell num main() {
+cell i32 main() {
     print(day_kind(3));
     print(day_kind(7));
     print(day_kind(9));
@@ -202,18 +202,18 @@ no such day
 halt
 ```
 
-The value is a `num` or a `text`; the arm values are written out (or
+The value is an `i32` or a `text`; the arm values are written out (or
 latches), and each may be in one arm only (see
 [route](../reference/language.md#route)).
 
 ## Yes or no: flag
 
 ```
-cell flag is_leap(num year) {
+cell flag is_leap(i32 year) {
     return year % 4 == 0 && year % 100 != 0 || year % 400 == 0;
 }
 
-cell num main() {
+cell i32 main() {
     flag found;
     repeat year in 1897->1905 {
         if !found && is_leap(year) {
@@ -232,7 +232,7 @@ first leap year: 1904
 
 A `flag` holds `0` or `1`. It starts at `0`, and a condition takes it as
 it is: `if found {`, `if !found {`. It only takes values that are always
-0 or 1, like a comparison or another flag; `flag(x)` turns a num into one.
+0 or 1, like a comparison or another flag; `flag(x)` turns an int into one.
 See [Numbers](../reference/language.md#whole-numbers).
 
 ## Loops: chase
@@ -240,9 +240,9 @@ See [Numbers](../reference/language.md#whole-numbers).
 `chase` is a while loop. This program adds 1 to 10 and returns the total.
 
 ```
-cell num main() {
-    num total = 0;
-    num i = 1;
+cell i32 main() {
+    i32 total = 0;
+    i32 i = 1;
     chase i <= 10 {
         total = total + i;
         i = i + 1;
@@ -262,7 +262,7 @@ cell num main() {
 `repeat` counts. Both ends of the range are included.
 
 ```
-cell num main() {
+cell i32 main() {
     repeat i in 1->5 {
         print("${i|2} squared is ${i * i|3}");
     }
@@ -280,7 +280,7 @@ cell num main() {
 Count down by putting the bigger number first, and set a step with `by`:
 
 ```
-cell num main() {
+cell i32 main() {
     repeat i in 10->0 by 5 {
         print(i);
     }
@@ -303,11 +303,11 @@ steps and direction are in [What the parser accepts](../reference/language.md#re
 prints the prime numbers below 50.
 
 ```
-cell num is_prime(num n) {
+cell i32 is_prime(i32 n) {
     if n < 2 {
         return 0;
     }
-    num d = 2;
+    i32 d = 2;
     chase d * d <= n {
         if n % d == 0 {
             return 0;
@@ -317,7 +317,7 @@ cell num is_prime(num n) {
     return 1;
 }
 
-cell num main() {
+cell i32 main() {
     repeat n in 1->50 {
         if !is_prime(n) {
             skip;
@@ -340,8 +340,8 @@ cell num main() {
 And `stop`, to find the first square bigger than 200:
 
 ```
-cell num main() {
-    num n = 1;
+cell i32 main() {
+    i32 n = 1;
     chase 1 {
         if n * n > 200 {
             stop;
@@ -365,15 +365,15 @@ A cell can call any cell in the file, including itself:
 
 ```
 ## Prints the first 20 Fibonacci numbers, using a recursive cell.
-cell num fib(num n) {
+cell i32 fib(i32 n) {
     if n < 2 {
         return n;
     }
     return fib(n - 1) + fib(n - 2);
 }
 
-cell num main() {
-    num i = 0;
+cell i32 main() {
+    i32 i = 0;
     chase i < 20 {
         print(fib(i));
         i = i + 1;
@@ -392,31 +392,31 @@ cell num main() {
 4181
 ```
 
-A comment starts with `##`. A `num` parameter is a copy, so changing `n`
+A comment starts with `##`. An `i32` parameter is a copy, so changing `n`
 inside `fib` doesn't change the caller's value. A cell has at most 32
 parameters.
 
 ## Cells as values
 
 A cell can be handed to another cell by its name. The parameter's type
-says what the cell takes and gives, `cell dec(dec)`, and it is called like
+says what the cell takes and gives, `cell f64(f64)`, and it is called like
 any cell:
 
 ```
-cell dec square(dec x) {
+cell f64 square(f64 x) {
     return x * x;
 }
 
-cell dec half(dec x) {
+cell f64 half(f64 x) {
     return x / 2.0;
 }
 
-cell num show(cell dec(dec) f) {
+cell i32 show(cell f64(f64) f) {
     print("${f(1.0)} ${f(2.0)} ${f(3.0)}");
     return 0;
 }
 
-cell num main() {
+cell i32 main() {
     show(square);
     show(half);
 }
@@ -437,8 +437,8 @@ the slope, the zeros and the area of any function:
 Options after `|` inside `${...}` change how a number is shown.
 
 ```
-cell num main() {
-    num n = 42;
+cell i32 main() {
+    i32 n = 42;
     print("decimal ${n}");
     print("hex     ${n|x}");
     print("binary  ${n|b|08}");
@@ -461,9 +461,9 @@ Options can be combined in any order. All of them are listed in
 ## Bits: & | ^ << >> ~
 
 ```
-cell num main() {
-    num a = 12;
-    num b = 10;
+cell i32 main() {
+    i32 a = 12;
+    i32 b = 10;
     print("${a|04|b} and ${b|04|b}");
     print("&  ${a & b|04|b}");
     print("|  ${(a | b)|04|b}");
@@ -494,7 +494,7 @@ single `|` there starts an option. See
 A `trail` grows and shrinks, like a Python list.
 
 ```
-cell num main() {
+cell i32 main() {
     trail t = [3, 1, 4];
     push(t, 1);
     push(t, 5);
@@ -522,7 +522,7 @@ An `atlas` maps keys to values, like a Python dict. A missing key reads as
 `0`, which makes counting short:
 
 ```
-cell num main() {
+cell i32 main() {
     trail rolls = [3, 1, 3, 6, 1, 3];
     atlas counts = [];
     repeat r in rolls {
@@ -552,14 +552,14 @@ Passing a collection to a cell **shares** it: the cell changes the
 caller's collection.
 
 ```
-cell num add_squares(trail t, num n) {
+cell i32 add_squares(trail t, i32 n) {
     repeat i in 1->n {
         push(t, i * i);
     }
     return len(t);
 }
 
-cell num main() {
+cell i32 main() {
     trail sq = [];
     add_squares(sq, 4);
     print(sq);
@@ -573,7 +573,7 @@ cell num main() {
 A cell can also make a collection and return it. The caller gets it to keep:
 
 ```
-cell trail evens(num n) {
+cell trail evens(i32 n) {
     trail out = [];
     repeat i in 0->n by 2 {
         push(out, i);
@@ -581,7 +581,7 @@ cell trail evens(num n) {
     return out;
 }
 
-cell num main() {
+cell i32 main() {
     trail e = evens(10);
     print(e);
 }
@@ -598,14 +598,14 @@ see [Memory](../reference/language.md#memory) and
 ## Collections of text
 
 ```
-cell num main() {
+cell i32 main() {
     trail parts = split("Celeron|Ryzen|Xeon", "|");
     push(parts, "Pentium");
     print(parts);
     repeat p in parts {
         print("${p} has ${len(p)} letters");
     }
-    atlas(text: num) price = ["Celeron": 800, "Ryzen": 2500];
+    atlas(text: i32) price = ["Celeron": 800, "Ryzen": 2500];
     price["Xeon"] = 6000;
     print("A Ryzen costs ${price["Ryzen"]} Cr");
     print(join(parts, ", "));
@@ -622,7 +622,7 @@ A Ryzen costs 2500 Cr
 Celeron, Ryzen, Xeon, Pentium
 ```
 
-A collection holds nums or texts: `trail(text)`, `atlas(text: num)` and
+A collection holds ints or texts: `trail(text)`, `atlas(text: i32)` and
 so on. `parts` gets its kind from `split`, which gives a `trail(text)`.
 See [What it holds](../reference/language.md#what-a-collection-holds).
 
@@ -634,18 +634,18 @@ cells, one field per line, with a start value if it needs one:
 
 ```
 shape Enemy {
-    num x;
-    num y;
-    num hp = 3;
+    i32 x;
+    i32 y;
+    i32 hp = 3;
     text name = "drone";
 }
 
-cell num hit(Enemy e, num damage) {
+cell i32 hit(Enemy e, i32 damage) {
     e.hp -= damage;
     return e.hp;
 }
 
-cell num main() {
+cell i32 main() {
     Enemy boss = Enemy(x: 70, y: 4, name: "boss");
     hit(boss, 1);
     print("${boss.name} has ${boss.hp} hp");
@@ -673,9 +673,9 @@ themselves. See [Shapes](../reference/language.md#shapes).
 ## Menus
 
 ```
-cell num main() {
+cell i32 main() {
     trail options = ["Status", "Reboot", "Exit"];
-    num running = 1;
+    i32 running = 1;
     chase running {
         route menu(options) {
             0 {
@@ -730,7 +730,7 @@ joins, `*` repeats, `[i]` and `[a:b]` pick characters, and comparisons
 compare character by character.
 
 ```
-cell num main() {
+cell i32 main() {
     text name = "Monorax";
     text line = "=" * len(name);
     print(name);
@@ -754,8 +754,8 @@ changes: to change one, give the variable a new text, like
 `name = name + "!"`. `repeat c in t` goes through the characters:
 
 ```
-cell num count_letter(text t, text letter) {
-    num n = 0;
+cell i32 count_letter(text t, text letter) {
+    i32 n = 0;
     repeat c in t {
         if c == letter {
             n = n + 1;
@@ -764,7 +764,7 @@ cell num count_letter(text t, text letter) {
     return n;
 }
 
-cell num main() {
+cell i32 main() {
     print(count_letter("banana", "a"));
 }
 ```
@@ -779,7 +779,7 @@ Every rule is in [Working with text](../reference/language.md#text-expressions).
 ## Text functions
 
 Python's string methods are functions in Monorax: `upper(t)`, `strip(t)`,
-`find(t, part)`, `replace(t, old, new)`, `num(t)` and more.
+`find(t, part)`, `replace(t, old, new)`, `i32(t)` and more.
 
 ```
 cell text title_case(text t) {
@@ -796,14 +796,14 @@ cell text title_case(text t) {
     return out;
 }
 
-cell num main() {
+cell i32 main() {
     print(title_case("the monorax manual"));
     text answer = "  Yes ";
     if lower(strip(answer)) == "yes" {
         print("You said yes");
     }
     text date = "2026-12-05";
-    num year = num(date[:4]);
+    i32 year = i32(date[:4]);
     print("Next year is ${year + 1}");
     print("${replace(date, "-", "/")} has ${count(date, "-")} dashes");
 }
@@ -816,7 +816,7 @@ Next year is 2027
 2026/12/05 has 2 dashes
 ```
 
-`num(t)` turns text into a number, like Python's `int()`; use
+`i32(t)` turns text into a number, like Python's `int()`; use
 `isnum(t)` first when the text might not be one. All of them, and `ord`,
 `chr` and `${t|asc}` for characters, are in
 [Text functions](../reference/builtins.md#text-functions) and
@@ -828,10 +828,10 @@ Next year is 2027
 With a prompt, the question and the answer share a line:
 
 ```
-cell num main() {
+cell i32 main() {
     text name;
     scan("Name: ", name);
-    num age;
+    i32 age;
     chase !scan("Age: ", age) {
         print("Please type a whole number.");
     }
@@ -850,15 +850,15 @@ Hello Ada, next year you'll be 37.
 ```
 
 `scan` gives `1` when it stored a value and `0` when it didn't, here
-because `thirty` isn't a whole number. (`text name` and `num age` start
+because `thirty` isn't a whole number. (`text name` and `i32 age` start
 empty: `""` and `0`, so they need no value.) At the end of the input it gives
 `0` too, so a program can read numbers until there are no more:
 
 ```
-cell num main() {
-    num n;
-    num total;
-    num count;
+cell i32 main() {
+    i32 n;
+    i32 total;
+    i32 count;
     chase scan(n) {
         total = total + n;
         count = count + 1;
@@ -890,7 +890,7 @@ A `scroll` is an open file. `push` adds a line at its end, and `pull`,
 trail:
 
 ```
-cell num main() {
+cell i32 main() {
     scroll diary = scroll("diary.txt");
     push(diary, "Monday: started Monorax");
     push(diary, "Tuesday: wrote a file");
@@ -921,7 +921,7 @@ with an error or Ctrl-C, so no line is lost on the way. See
 ```
 fetch math;
 
-cell num main() {
+cell i32 main() {
     repeat n in 1->30 {
         if math.is_prime(n) {
             print("${n|2} is prime");
@@ -959,18 +959,18 @@ is a value that can never change:
 fetch math;
 
 Orbit {
-    num games = 0;
+    i32 games = 0;
     trail(text) winners;
-    latch num POINTS = 3;
+    latch i32 POINTS = 3;
 }
 
-cell num record(text winner) {
+cell i32 record(text winner) {
     games = games + 1;
     push(winners, winner);
     return games * POINTS;
 }
 
-cell num main() {
+cell i32 main() {
     record("Ada");
     record("Linus");
     print("${games} games, ${winners}, ${games * POINTS} points");
@@ -989,7 +989,7 @@ pi is about 3.14
   are fixed: numbers, texts, lists and latches, not calls.
 - Another file reads them with its name in front, like `math.PI`, but
   can't change them: only the file itself does.
-- A latch can be declared in a cell too: `latch num LIMIT = 10`.
+- A latch can be declared in a cell too: `latch i32 LIMIT = 10`.
 
 See [Orbits and latches](../reference/language.md#orbits-and-latches).
 
@@ -1001,12 +1001,12 @@ cheat sheet made from the block:
 
 ```
 Args "count: counts to a number" {
-    num  upto    "-u, --upto"   "Where to stop"     = 3;
+    i32  upto    "-u, --upto"   "Where to stop"     = 3;
     flag quiet   "-q, --quiet"  "Only print the total";
 }
 
-cell num main() {
-    num total = 0;
+cell i32 main() {
+    i32 total = 0;
     repeat i in 1->upto {
         total += i;
         if !quiet {
@@ -1035,7 +1035,7 @@ The compiler stops at the first error and says what it expected. Words from
 other languages get a hint:
 
 ```
-cell num main() {
+cell i32 main() {
     repeat i in 1->10 {
         if i == 3 {
             break;
@@ -1052,7 +1052,7 @@ Some errors can only happen while the program runs. They stop it with exit
 code `1`, after everything printed so far:
 
 ```
-cell num main() {
+cell i32 main() {
     trail t = [1, 2, 3];
     print(t[5]);
 }

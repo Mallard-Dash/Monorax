@@ -1,7 +1,7 @@
 /* text.c: the text type.
  *
  * Making and growing texts, building "...${value}..." piece by piece
- * (numbers, decs, texts, collections, character codes), and the text
+ * (numbers, floats, texts, collections, character codes), and the text
  * operators: join, repeat, compare, t[i], t[a:b], rev[t], len, has. */
 
 #include "runtime.h"
@@ -60,7 +60,7 @@ void drop(MxColl *t, int free_it) {
 
 /* One number with the options of ${...}: base 10, 16 or 2, padded to
  * width with spaces or zeros. A negative number shows all its bits in hex
- * and binary: 8 for a num(8), 32 for a num, 64 for a num(64). */
+ * and binary: 8 for an i8, 32 for an int, 64 for an i64. */
 static void text_add_number(MxColl *t, long long value, int base, int width,
                             int zero_pad, int bits) {
     char digits[80];
@@ -88,7 +88,7 @@ static void text_add_number(MxColl *t, long long value, int base, int width,
 }
 
 /* A collection as text: [1, 2, 3], or [1: 30, 2: 41] for an atlas. */
-/* One element (or key) of a collection: a num with the options of
+/* One element (or key) of a collection: an int with the options of
  * ${...}, or a text in quotes, like ["Status", "Exit"]. */
 static void text_add_element(MxColl *t, long long x, int is_text, int base,
                              int width, int zero_pad) {
@@ -155,7 +155,7 @@ void mx_text_add_int(MxColl *t, long long value, int base, int width,
     text_add_number(t, value, base, width, zero_pad, bits);
 }
 
-/* A dec with the options of ${...}: a width, zero padding, and a number of
+/* A float with the options of ${...}: a width, zero padding, and a number of
  * decimals (-1: as many as it takes, see format_dec). */
 void mx_text_add_dec(MxColl *t, double value, int width, int decimals,
                      int zero_pad) {
@@ -354,7 +354,7 @@ int mx_walk_text(MxColl *t, int *pos, MxColl *c, int reversed) {
 }
 
 /* ${t|asc}: the codes of t's characters, separated by spaces, with the
- * options of a num: ${"Hi"|asc|x} is "48 69". */
+ * options of an int: ${"Hi"|asc|x} is "48 69". */
 void mx_text_add_codes(MxColl *dst, MxColl *t, int base, int width, int zero_pad,
                        int free_t) {
     for (int i = 0; i < t->len; i++) {

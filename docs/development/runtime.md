@@ -13,11 +13,11 @@ library; all their names start with `mx_`.
 | File | Holds |
 |---|---|
 | [`runtime.h`](../../src/runtime/runtime.h) | `MxColl`, the kinds, and every function the generated code calls |
-| [`collections.c`](../../src/runtime/collections.c) | making, copying and freeing collections; array, trail and atlas of nums; the hash table; walking |
+| [`collections.c`](../../src/runtime/collections.c) | making, copying and freeing collections; array, trail and atlas of ints; the hash table; walking |
 | [`colltext.c`](../../src/runtime/colltext.c) | collections with texts in them; `split` and `join` |
 | [`shape.c`](../../src/runtime/shape.c) | shapes: making, copying, assigning, freeing, comparing, showing; collections of shapes |
 | [`text.c`](../../src/runtime/text.c) | texts: making, joining, comparing, indexing, slicing; building `"${...}"` |
-| [`textfn.c`](../../src/runtime/textfn.c) | the text functions (`upper`, `find`, `replace`, `num(t)` ...) |
+| [`textfn.c`](../../src/runtime/textfn.c) | the text functions (`upper`, `find`, `replace`, `i32(t)` ...) |
 | [`io.c`](../../src/runtime/io.c) | `print` and `emit` of texts and collections, `scan`, showing decimals |
 | [`scroll.c`](../../src/runtime/scroll.c) | scrolls (files): open, push, pull, has, save, wipe, found; writing what waits at exit and on signals |
 | [`menu.c`](../../src/runtime/menu.c) | the built-in `menu` |
@@ -103,7 +103,7 @@ route.
 ## Arrays and trails
 
 An array or trail is `values[0..len)`, an array of 64-bit places. A place
-holds a num, or for a collection of texts the address of a text that
+holds an int, or for a collection of texts the address of a text that
 belongs to the collection; `NULL` means `""`, so `array(text) a[1000000]`
 costs only zeroed memory (made with `calloc`). When a trail is full, its
 room doubles (`reserve()`). Every index is checked (`check_index()`), so a
@@ -118,7 +118,7 @@ a hash table to find a key quickly:
 - **The hash table** (`slots[]`) has a power-of-two size and is at most
   half full. Each slot holds a key's position plus one, `0` for empty.
   Lookups probe slot after slot from the key's hash (open addressing). A
-  num key is hashed by mixing its bits; a text key with FNV-1a over its
+  int key is hashed by mixing its bits; a text key with FNV-1a over its
   characters, and compared by its characters.
 - **Pulling a key** doesn't move the others: its place is marked dead
   (`dead[]`) and its slot set to `-1` (so probing goes on past it). This
@@ -140,7 +140,7 @@ Collections with texts in them use the same struct and table, but their
 own functions in [`colltext.c`](../../src/runtime/colltext.c):
 `mx_get_any`, `mx_set_any`, `mx_push_any`, `mx_pull_any`,
 `mx_pull_key_any`, `mx_has_any` and `mx_walk_any`. A key or value travels
-as a `long long`: a num, or a text's address. The rules for who owns a
+as a `long long`: an int, or a text's address. The rules for who owns a
 text:
 
 - **A text going in** is copied, unless it is temporary: then the
@@ -150,7 +150,7 @@ text:
   always safe.
 - **Freeing or copying** the collection frees or copies its texts.
 
-Collections of nums keep their own functions (`mx_get`, `mx_set` ...), so
+Collections of ints keep their own functions (`mx_get`, `mx_set` ...), so
 adding texts didn't slow them down.
 
 ## Shapes
@@ -187,7 +187,7 @@ the loop's shape.
 
 - **Numbers** are formatted by `text_add_number()`: decimal, hex or binary,
   with a width and zero padding, showing a negative number's bits at its
-  own width (`${-1|x}` is `ffffffff` for a num, `ff` for a `num(8)`).
+  own width (`${-1|x}` is `ffffffff` for an int, `ff` for an `i8`).
 - **Decimals** are shown like Python shows a float (`format_dec()`): the
   fewest digits that read back as exactly the same number, always with a
   dot, and with an exponent below `1e-4` or from `1e16`. It tries 1 to 17
@@ -195,7 +195,7 @@ the loop's shape.
 - **Collections** print as `[1, 2]`, `[1: 30]` or `["a", "b"]`
   (`text_add_collection()`).
 - **`scan`** reads one line with `getline` (any length), removes the line
-  break, and parses it with the same functions as `num(t)` and `dec(t)`.
+  break, and parses it with the same functions as `i32(t)` and `f64(t)`.
   It gives `0`, and leaves the variable alone, when the line isn't a
   valid number or the input has ended.
 
@@ -280,8 +280,8 @@ closes it (`scroll_close`) when the scroll's block ends.
 `mx_args(argc, argv, spec)` runs before `main` in a program with an `Args`
 block. `spec` (`MxArgs`, with one `MxOption` per option) is a table the
 compiler writes, so its layout must not change on its own. Each option
-points at its variable's 8 bytes: a flag or num is stored as an `int` (a
-`long long` for `num(64)`) after `parse_int` checks it fits, a dec with
+points at its variable's 8 bytes: a flag or int is stored as an `int` (a
+`long long` for `i64`) after `parse_int` checks it fits, a float with
 `parse_dec`, and a text option's text gets the new characters. The other
 arguments are pushed to the rest trail. The cheat sheet shows each
 option's default as it was before the command line was read. `--help`
