@@ -168,7 +168,7 @@ runs, then the program goes on after the route.
 ```
 cell text day_kind(i32 day) {
     route day {
-        1->5 {
+        [1..5] {
             return "work";
         }
         6, 7 {
@@ -215,7 +215,7 @@ cell flag is_leap(i32 year) {
 
 cell i32 main() {
     flag found;
-    repeat year in 1897->1905 {
+    repeat year in [1897..1905] {
         if !found && is_leap(year) {
             print("first leap year: ${year}");
             found = 1;
@@ -259,11 +259,12 @@ cell i32 main() {
 
 ## Loops: repeat
 
-`repeat` counts. Both ends of the range are included.
+`repeat` counts through a range. A square bracket includes that end, a
+round one leaves it out: `[1..5]` is 1 to 5, `[1..5)` is 1 to 4.
 
 ```
 cell i32 main() {
-    repeat i in 1->5 {
+    repeat i in [1..5] {
         print("${i|2} squared is ${i * i|3}");
     }
 }
@@ -277,11 +278,11 @@ cell i32 main() {
  5 squared is  25
 ```
 
-Count down by putting the bigger number first, and set a step with `by`:
+Set a step with `by`. With a step below 0 the loop counts down:
 
 ```
 cell i32 main() {
-    repeat i in 10->0 by 5 {
+    repeat i in [10..0] by -5 {
         print(i);
     }
 }
@@ -318,7 +319,7 @@ cell i32 is_prime(i32 n) {
 }
 
 cell i32 main() {
-    repeat n in 1->50 {
+    repeat n in [1..50] {
         if !is_prime(n) {
             skip;
         }
@@ -553,7 +554,7 @@ caller's collection.
 
 ```
 cell i32 add_squares(trail t, i32 n) {
-    repeat i in 1->n {
+    repeat i in [1..n] {
         push(t, i * i);
     }
     return len(t);
@@ -575,7 +576,7 @@ A cell can also make a collection and return it. The caller gets it to keep:
 ```
 cell trail evens(i32 n) {
     trail out = [];
-    repeat i in 0->n by 2 {
+    repeat i in [0..n] by 2 {
         push(out, i);
     }
     return out;
@@ -922,7 +923,7 @@ with an error or Ctrl-C, so no line is lost on the way. See
 fetch math;
 
 cell i32 main() {
-    repeat n in 1->30 {
+    repeat n in [1..30] {
         if math.is_prime(n) {
             print("${n|2} is prime");
         }
@@ -1007,7 +1008,7 @@ Args "count: counts to a number" {
 
 cell i32 main() {
     i32 total = 0;
-    repeat i in 1->upto {
+    repeat i in [1..upto] {
         total += i;
         if !quiet {
             print(i);
@@ -1036,7 +1037,7 @@ other languages get a hint:
 
 ```
 cell i32 main() {
-    repeat i in 1->10 {
+    repeat i in [1..10] {
         if i == 3 {
             break;
         }

@@ -13,10 +13,13 @@
 
 #include "runtime.h"
 
-static void count_made(void) {
+static void count_made(MxShape *s) {
     mx_stats.made[MX_SHAPE]++;
     if (++mx_stats.alive > mx_stats.peak_alive) {
         mx_stats.peak_alive = mx_stats.alive;
+    }
+    if (mx_tracing) {
+        trace_made(s, MX_SHAPE, s->info->name);
     }
 }
 
@@ -51,9 +54,9 @@ static long long field_start(const MxField *f) {
 MxShape *mx_shape_new(const MxShapeInfo *info) {
     MxShape *s = checked(malloc(sizeof *s + sizeof(long long) * (size_t)info->count));
     s->kind = MX_SHAPE;
-    s->unused = 0;
+    s->borrows = 0;
     s->info = info;
-    count_made();
+    count_made(s);
     for (int k = 0; k < info->count; k++) {
         s->f[k] = field_start(&info->fields[k]);
     }
@@ -78,9 +81,9 @@ MxShape *mx_shape_copy(MxShape *s) {
     const MxShapeInfo *info = s->info;
     MxShape *c = checked(malloc(sizeof *c + sizeof(long long) * (size_t)info->count));
     c->kind = MX_SHAPE;
-    c->unused = 0;
+    c->borrows = 0;
     c->info = info;
-    count_made();
+    count_made(c);
     for (int k = 0; k < info->count; k++) {
         c->f[k] = copy_field(&info->fields[k], s->f[k]);
     }
@@ -89,6 +92,16 @@ MxShape *mx_shape_copy(MxShape *s) {
 
 /* mx_free of a shape: its texts, collections and shapes, then itself. */
 void shape_free(MxShape *s) {
+    if (s->borrows) {
+        s->borrows |= 1;           /* in use: mx_give_back frees it (borrow.c) */
+        if (mx_tracing) {
+            trace_waits(s);
+        }
+        return;
+    }
+    if (mx_tracing) {
+        trace_freed(s);
+    }
     mx_stats.freed++;
     mx_stats.alive--;
     const MxShapeInfo *info = s->info;
@@ -122,6 +135,10 @@ static void shape_move(MxShape *dst, MxShape *src) {
         default:
             dst->f[k] = v;
         }
+    }
+    if (mx_tracing) {
+        trace_swap(dst, src);       /* dst is the new one now ...  */
+        trace_freed(src);           /* ... and the old one is gone */
     }
     mx_stats.freed++;
     mx_stats.alive--;
@@ -313,6 +330,9 @@ void text_add_shape(MxColl *t, MxShape *s) {
 
 /* print(e), without the line break (the generated code adds it). */
 void mx_print_shape(MxShape *s, int free_s) {
+    if (mx_tracing) {
+        trace_pause();
+    }
     MxColl *t = mx_new(MX_TEXT, 0, 0);
     text_add_shape(t, s);
     fwrite(t->chars, 1, (size_t)t->len, stdout);

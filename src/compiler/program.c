@@ -196,6 +196,7 @@ static void parse_function(int index) {
     f->body = parse_block();
     scroll_warnings(index);
     f->frame_vars = max_vars;
+    check_dumps(index);
     choose_registers(f);
 }
 
@@ -218,6 +219,10 @@ static void parse_program(void) {
         while (peek().type != TOK_EOF) {
             if (is_keyword(peek(), "fetch")) {
                 fail(30, "fetch at the top of the file, before the first cell", peek());
+            }
+            if (peek().type == TOK_SYMBOL && is_text(peek(), "@")) {
+                fail(37, "@memory trace at the top of the file, before the "
+                     "first fetch", peek());
             }
             if (is_keyword(peek(), "Orbit")) {
                 skip_orbit();
@@ -318,6 +323,40 @@ static const char *default_lib_dir(void) {
     return lib;
 }
 
+int trace_memory = 0;
+
+/*   setting = "@" "memory" "trace" NEWLINE
+ * The settings of the program, at the top of its own file. They say how to
+ * run it and never change what the code means, so a fetched file can't
+ * have them. */
+static void parse_settings(void) {
+    while (peek().type == TOK_SYMBOL && is_text(peek(), "@")) {
+        Token at = advance();
+        if (current_module != 0) {
+            fail(37, "settings only in the program's own file (a fetched file "
+                 "can't change how the program runs)", at);
+        }
+        if (!is_word(peek(), "memory")) {
+            fail(37, "@memory trace (the only setting there is)", peek());
+        }
+        advance();
+        if (is_word(peek(), "manual")) {
+            fail(37, "@memory trace (@memory manual is planned, but isn't "
+                 "there yet)", peek());
+        }
+        if (!is_word(peek(), "trace")) {
+            fail(37, "trace (like @memory trace)", peek());
+        }
+        if (trace_memory) {
+            fail(37, "each setting once", peek());
+        }
+        advance();
+        expect_type(TOK_NEWLINE, "newline");
+        skip_newlines();
+        trace_memory = 1;
+    }
+}
+
 /* Read a file, lex it, read its fetch lines, and load every file it
  * fetches (each file only once). Gives its index in modules[]. */
 static int load_module(const char *name, const char *path) {
@@ -349,9 +388,10 @@ static int load_module(const char *name, const char *path) {
         exit(1);
     }
 
-    /* The fetch lines at the top. */
+    /* The settings and the fetch lines at the top. */
     pos = 0;
     skip_newlines();
+    parse_settings();
     int start = pos, count = 0;
     while (is_keyword(peek(), "fetch")) {
         advance();

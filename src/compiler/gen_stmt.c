@@ -43,7 +43,7 @@ static int gen_text_append(Stmt s, FILE *out) {
     if (count == 0 || nodes[n].kind != EXPR_VARIABLE || nodes[n].value != s.var) {
         return 0;
     }
-    for (int i = 0; i < count && is_global(s.var); i++) {
+    for (int i = 0; i < count && (is_global(s.var) || is_path(s.var)); i++) {
         if (has_call(pieces[i])) {
             return 0;           /* g = g + f(): f may change g first */
         }
@@ -63,7 +63,45 @@ static int gen_text_append(Stmt s, FILE *out) {
     return 1;
 }
 
+/* dump x: free it now. Its slot then holds 0, which mx_free leaves alone,
+ * so freeing it again at the end of its block does nothing. */
+static void gen_dump(Stmt s, FILE *out) {
+    gen_load_collection(s.var, "rdi", out);
+    gen_runtime_call("mx_free", out);
+    fprintf(out, "    movq $0, %s\n", where(s.var));
+}
+
+/* x = value when x may have been dumped: if it was, it starts as a new
+ * empty value, which the assignment can fill. */
+static void gen_renew(Stmt s, FILE *out) {
+    int id = label_count++;
+    fprintf(out, "    cmpq $0, %s\n", where(s.var));
+    fprintf(out, "    jne .Lrenewed_%d\n", id);
+    gen_empty(s.type, s.name.line, out);
+    fprintf(out, "    movq %%rax, %s\n", where(s.var));
+    fprintf(out, ".Lrenewed_%d:\n", id);
+}
+
 static void gen_stmt(Stmt s, FILE *out) {
+    if ((s.kind == STMT_DECLARE && s.hold) || (s.kind == STMT_ASSIGN && s.renew == 1)) {
+        /* hold trail t = ...: declared, but not in owned[], so nothing
+         * frees it. t = ... after a dump: made like a declaration would;
+         * if its block frees it, it is in owned[] since that. */
+        int height = owned_count;
+        s.kind = STMT_DECLARE;
+        s.hold = 0;
+        gen_stmt(s, out);
+        owned_count = height;
+        return;
+    }
+    gen_trace_line(s.line, out);
+    if (s.kind == STMT_DUMP) {
+        gen_dump(s, out);
+        return;
+    }
+    if (s.kind == STMT_ASSIGN && s.renew) {
+        gen_renew(s, out);
+    }
     if (s.kind == STMT_IF) {
         /*     <condition>                     if <condition> {
          *     cmpl $0, %eax                       <then>
@@ -95,10 +133,11 @@ static void gen_stmt(Stmt s, FILE *out) {
          * .Lchase_end_N:                                           */
         int id = label_count++;
         fprintf(out, ".Lchase_top_%d:\n", id);
+        gen_trace_line(s.line, out);
         char label[32];
         snprintf(label, sizeof label, ".Lchase_end_%d", id);
         gen_branch(s.value, 0, label, out);
-        loops[loop_count++] = (Loop){ id, "chase", "top", owned_count, -1 };
+        loops[loop_count++] = (Loop){ id, "chase", "top", owned_count, -1, 0 };
         gen_block(s.body, out);
         loop_count--;
         fprintf(out, "    jmp .Lchase_top_%d\n", id);
@@ -138,7 +177,7 @@ static void gen_stmt(Stmt s, FILE *out) {
     if (s.kind == STMT_SET && (s.type & ANY_FLAGS)) {
         /* t[key] = value with texts: mx_set_any(t, key, value, flags,
          * line); flags say which of the two are temporary texts. */
-        int key_temp = gen_any(s.end, key_type(s.type), out);
+        int key_temp = gen_kept(s.end, key_type(s.type), has_call(s.value), out);
         fprintf(out, "    pushq %%rax\n");
         push_depth++;
         int value_temp = gen_any(s.value, elem_type(s.type), out);
@@ -200,7 +239,7 @@ static void gen_stmt(Stmt s, FILE *out) {
     if (s.kind == STMT_DECLARE && is_collection(var_type)) {
         if (s.end >= 0) {
             /* array a[size]: size zeros. */
-            gen_expr(s.end, out);
+            gen_num32(s.end, out);
             fprintf(out, "    movl %%eax, %%esi\n");
             fprintf(out, "    movl $%d, %%edi\n", RUNTIME_KIND(var_type));
             fprintf(out, "    movl $%d, %%edx\n", s.name.line);
@@ -317,7 +356,7 @@ static void gen_stmt(Stmt s, FILE *out) {
         }
         int walks = 0;
         for (int i = 0; i < loop_count; i++) {
-            walks += loops[i].walked >= 0;
+            walks += loops[i].walked >= 0 || loops[i].borrowed;
         }
         if (owned_count > 0 || walks > 0) {
             fprintf(out, "    pushq %%rax\n");
@@ -327,6 +366,10 @@ static void gen_stmt(Stmt s, FILE *out) {
                 if (loops[i].walked >= 0) {
                     gen_load_collection(loops[i].walked, "rdi", out);
                     gen_runtime_call("mx_walk_end", out);
+                }
+                if (loops[i].borrowed) {
+                    gen_load_collection(loops[i].borrowed, "rdi", out);
+                    gen_runtime_call("mx_give_back", out);
                 }
             }
             gen_free_owned(0, keep, out);
@@ -415,6 +458,9 @@ static void gen_print(Stmt s, FILE *out) {
     } else {
         gen_runtime_call("mx_emit_end", out);
     }
+    if (trace_memory) {
+        gen_runtime_call("mx_trace_go_on", out);
+    }
 }
 
 /* x = x + e and x = x - e (counters, totals): add e to x where x is, in
@@ -437,7 +483,8 @@ static int gen_update_in_place(Stmt s, FILE *out) {
     char where[40], operand[40];
     loc(s.var, where);
     int in_register = reg_of(s.var) >= 0;
-    if (simple_operand(e.right, operand) && (in_register || operand[0] != '-')) {
+    if (simple_operand(e.right, operand) &&
+        (in_register || operand[0] == '$' || operand[0] == '%')) {
         /* addl $1, %ebx  or  addl %r12d, -8(%rbp): at most one in memory */
         fprintf(out, "    %s %s, %s\n", op, operand, where);
     } else {
@@ -453,6 +500,9 @@ void gen_block(int first, FILE *out) {
     int height = owned_count;
     for (int i = first; i >= 0; i = stmts[i].next) {
         gen_stmt(stmts[i], out);
+    }
+    if (first >= 0 && owned_count > height) {
+        gen_trace_line(stmts[first].close_line, out);
     }
     gen_free_owned(height, -1, out);
     owned_count = height;
@@ -502,6 +552,9 @@ void generate_function(int index, FILE *out) {
     fprintf(out, "    movq %%rsp, %%rbp\n");
     if (frame > 0) {
         fprintf(out, "    subq $%d, %%rsp\n", frame);
+    }
+    if (trace_memory && f.module == 0 && is_text(f.name, "main") && orbit_cell < 0) {
+        fprintf(out, "    movl $1, mx_tracing(%%rip)\n");
     }
     /* Save the registers this cell keeps variables in (see gen_return). */
     for (int k = 0; k < f.reg_count; k++) {

@@ -282,12 +282,9 @@ cell i32 factorial(i32 n) {
     if n < 0 {
         return 0
     }
-    ## (Not repeat i in 2->n: for n below 2 that would count down.)
     i32 result = 1
-    i32 i = 2
-    chase i <= n {
+    repeat i in [2..n] {
         result = result * i
-        i = i + 1
     }
     return result
 }

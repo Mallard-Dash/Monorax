@@ -14,18 +14,19 @@ static const char *KEYWORDS[] = {
     "print", "emit", "flag", "mass", "fetch", "route", "shape", "cell",
     "array", "trail", "atlas", "rev", "text", "scan",
     "i8", "i16", "i32", "i64", "f64",
-    "return", "extern", "latch", "Orbit", "Args", "scroll", NULL
+    "return", "extern", "latch", "Orbit", "Args", "scroll",
+    "hold", "dump", NULL
 };
  
 /* 2. One-character symbols. ';' is handled on its own: it works like a
  *    line break (see 6). */
-static const char *SYMBOLS = "(){}[]<>*+=-|/!,%:&^~";
+static const char *SYMBOLS = "(){}[]<>*+=-|/!,%:&^~@";
  
 /* 3. What starts a comment? "" means no comments yet. */
 static const char *COMMENT_START = "##";
 
 /* 2b. Two-character operators. Checked before SYMBOLS so "==" wins over "=". */
-static const char *OPERATORS[] = { "==", "+=", "-=", "!=", ">=", "<=", "**", "->",
+static const char *OPERATORS[] = { "==", "+=", "-=", "!=", ">=", "<=", "**", "->", "..",
                                    "&&", "||", "<<", ">>", NULL };
 
 /* 4. Which characters may START a name? */
@@ -288,11 +289,6 @@ int lex_from_line(const char *p, Token *out, int max, int first_line) {
             /* f().x: a field of a value that isn't in a variable */
             lex_error(8, "a valid character (to use a field, store the shape in "
                       "a variable first: Point p = f(), then p.x)", p, 1, line);
-            return -1;
-        } else if (c == '.' && p[1] == '.') {
-            /* A range from Rust, Kotlin or Ruby: 0..3 */
-            lex_error(8, "a valid character (write a range with ->, like "
-                      "repeat i in 1->10)", p, 2, line);
             return -1;
         } else if (c == '.') {
             /* Python's t.append(5) or t.pop(): Monorax has no methods. */

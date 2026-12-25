@@ -9,7 +9,8 @@
 static int parse_statement(void);
 
 int new_stmt(StmtKind kind) {
-    Stmt s = { kind, -1, 0, peek(), -1, -1, -1, -1, -1, -1, T_NUM, 32, 0 };
+    Stmt s = { kind, -1, 0, peek(), -1, -1, -1, -1, -1, -1, T_NUM, 32, 0, 0, 0,
+               0, 0, peek().line, 0 };
     stmts[stmt_count] = s;
     return stmt_count++;
 }
@@ -19,7 +20,7 @@ int is_keyword(Token t, const char *text) {
 }
 
 /* A name with this exact spelling, like the "in" and "by" of repeat. */
-static int is_word(Token t, const char *word) {
+int is_word(Token t, const char *word) {
     return t.type == TOK_NAME && is_text(t, word);
 }
 
@@ -58,13 +59,18 @@ int parse_block(void) {
     int saved_vars = var_count;   /* variables declared in here end at } */
     int first = -1, last = -1;
     while (!is_text(peek(), "}") && peek().type != TOK_EOF) {
+        int line = peek().line;
         int s = parse_statement();
+        stmts[s].line = line;
         if (first < 0) {
             first = s;
         } else {
             stmts[last].next = s;
         }
         last = s;
+    }
+    if (first >= 0) {
+        stmts[first].close_line = peek().line;
     }
     expect_symbol("}");
     var_count = saved_vars;
@@ -119,11 +125,21 @@ static int parse_if(void) {
  *           | ( "array" | "trail" ) NAME "[" expr "]"     (size zeros)
  * (without the NEWLINE after it). Without "= expr" the variable starts
  * empty: 0 for an int or float, "" for a text, [] for a collection.
+ * hold in front: it is only freed by dump (parse_dump.c).
  * A latch is a variable that never changes: it needs its value here, and
  * holds an int, f64, flag or text. */
 int parse_declare(void) {
     int s = new_stmt(STMT_DECLARE);
-    int latch = 0;
+    int latch = 0, hold = 0;
+    Token hold_at = peek();
+    if (is_keyword(peek(), "hold")) {
+        if (declaring_orbit) {
+            fail(38, "a declaration without hold (an orbit variable already "
+                 "lives until the program ends)", hold_at);
+        }
+        advance();
+        hold = 1;
+    }
     Token latch_at = peek();
     if (is_keyword(peek(), "latch")) {
         advance();
@@ -132,6 +148,9 @@ int parse_declare(void) {
     int bits;
     Type type = parse_type(&bits);
     int given = type_given;
+    if (hold) {
+        need_holdable(latch ? T_NUM : type, hold_at);
+    }
     if (latch) {
         need_no_scroll(type, latch_at, "i32, f64, flag or text after latch");
     }
@@ -188,6 +207,7 @@ int parse_declare(void) {
     stmts[s].name = name;
     stmts[s].type = type;
     stmts[s].bits = bits;
+    stmts[s].hold = hold;
     stmts[s].var = add_var(name, type, 0);
     if (bits) {
         vars[stmts[s].var].bits = bits;
@@ -326,7 +346,67 @@ static int parse_assign(void) {
     return s;
 }
 
-/*   repeat = "repeat" NAME "in" expr "->" expr [ "by" expr ] block
+/* Is a range next? A [ always starts one where this is asked (repeat and
+ * route); a ( does when a .. follows before its closing bracket, because
+ * it may also start an expression, like (A + 1). */
+int is_range_start(void) {
+    if (peek().type != TOK_SYMBOL) {
+        return 0;
+    }
+    if (is_text(peek(), "[")) {
+        return 1;
+    }
+    if (!is_text(peek(), "(")) {
+        return 0;
+    }
+    int depth = 0;
+    for (int i = 0; peek_at(i).type != TOK_EOF && peek_at(i).type != TOK_NEWLINE; i++) {
+        Token t = peek_at(i);
+        if (t.type != TOK_SYMBOL) {
+            continue;
+        }
+        if (is_text(t, "(") || is_text(t, "[")) {
+            depth++;
+        } else if ((is_text(t, ")") || is_text(t, "]")) && --depth == 0) {
+            return 0;
+        } else if (depth == 1 && is_text(t, "..")) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*   range = ( "[" | "(" ) expr ".." expr ( "]" | ")" )
+ * A square bracket includes its end, a round one leaves it out. */
+void parse_range(Range *r) {
+    r->open_start = is_text(advance(), "(");
+    r->start = parse_expr();
+    if (peek().type == TOK_SYMBOL && is_text(peek(), ",")) {
+        fail(28, "a range like [1..10] (to go through a [...] of values, store "
+             "it in a variable first)", peek());
+    }
+    if (peek().type != TOK_SYMBOL || !is_text(peek(), "..")) {
+        fail(1, ".. between the start and the end (like [1..10])", peek());
+    }
+    advance();
+    r->end_at = peek();
+    if (peek().type == TOK_SYMBOL && is_text(peek(), "=")) {
+        fail(27, "the end of the range (] after it includes it, ) leaves it out)",
+             peek());
+    }
+    r->end = parse_expr();
+    if (peek().type != TOK_SYMBOL || !(is_text(peek(), "]") || is_text(peek(), ")"))) {
+        fail(1, "] or ) after the range (] includes the end, ) leaves it out)", peek());
+    }
+    r->open_end = is_text(advance(), ")");
+}
+
+/* A number written in the code (not a latch or worked out)? */
+static int is_written(int n) {
+    return nodes[n].kind == EXPR_NUMBER && nodes[n].op.type != TOK_NAME;
+}
+
+/*   repeat = "repeat" NAME "in" range [ "by" expr ] block
  * NAME is a new variable that only exists inside the loop. "in" and "by"
  * are ordinary names everywhere else. */
 static int parse_repeat(void) {
@@ -337,23 +417,25 @@ static int parse_repeat(void) {
         fail(13, "a new variable name", name);
     }
     if (!is_word(peek(), "in")) {
-        fail(1, "in (like repeat i in 1->10)", peek());
+        fail(1, "in (like repeat i in [1..10])", peek());
     }
     advance();
 
     /* repeat x in t { or repeat x in rev[t] {: every element of t (t may
      * be a field, like e.path, or another file's orbit variable, like
-     * lexer.kinds). A name that holds a text, collection or shape starts
-     * one, unless -> follows (repeat i in e.n->10). */
+     * lexer.kinds). A bracket starts a range instead. */
     int first = -1;
-    int is_each = peek().type == TOK_KEYWORD && is_text(peek(), "rev");
-    int other_file = peek().type == TOK_NAME && find_var(peek()) < 0 &&
-                     peek_at(1).type == TOK_SYMBOL && is_text(peek_at(1), ".") &&
-                     !is_call_start();
-    if (!is_each && peek().type == TOK_NAME &&
-        (other_file || (find_var(peek()) >= 0 && is_heap(vars[find_var(peek())].type)))) {
+    int is_each = !(peek().type == TOK_SYMBOL &&
+                    (is_text(peek(), "[") || is_text(peek(), "(")));
+    if (is_each && !(peek().type == TOK_KEYWORD && is_text(peek(), "rev"))) {
         first = parse_expr();
-        is_each = !(peek().type == TOK_SYMBOL && is_text(peek(), "->"));
+        if (peek().type == TOK_SYMBOL && is_text(peek(), "->")) {
+            fail(27, "a range in brackets (1->10 is now [1..10])", peek());
+        }
+        if (peek().type == TOK_SYMBOL && is_text(peek(), "..")) {
+            fail(1, "a bracket around the range (like [1..10], or [0..n) without n)",
+                 peek());
+        }
     }
     if (is_each) {
         stmts[s].kind = STMT_EACH;
@@ -366,7 +448,7 @@ static int parse_repeat(void) {
                 fail(28, IS_SHAPE(e.type)
                      ? "a collection or text to go through (a shape has no "
                        "elements; go through one of its collections, like e.path)"
-                     : "a collection or text to go through, or a range like 1->10",
+                     : "a collection or text to go through, or a range like [1..10]",
                      e.op);
             }
             stmts[s].value = first;
@@ -380,25 +462,31 @@ static int parse_repeat(void) {
         Type item = of == T_TEXT || of == T_SCROLL ? T_TEXT
                   : BASE(of) == T_ATLAS ? key_type(of) : elem_type(of);
         stmts[s].var = add_var(name, item, IS_SHAPE(item));   /* shared */
+        vars[stmts[s].var].looped = 1;
         stmts[s].type = item;                   /* for the code */
         stmts[s].hidden = new_hidden_var();     /* the position */
         ban_slot(stmts[s].var);                 /* mx_walk gets their */
         ban_slot(stmts[s].hidden);              /* addresses          */
+        Expr through = nodes[stmts[s].value];
+        if (in_element(through.kind == EXPR_REV ? through.left : (int)through.value)) {
+            ban_slot(new_hidden_var());         /* the one it borrows */
+        }
         stmts[s].body = parse_loop_body();
         var_count = saved_vars;
         return s;
     }
 
-    /* The range is read before the counter exists, so 1->i can't use it. */
-    /* The counter is an i32, so the range must fit in one. */
-    stmts[s].value = first >= 0 ? first : parse_expr();
-    need_fit_bits(T_NUM, 32, stmts[s].value);
-    if (peek().type != TOK_SYMBOL || !is_text(peek(), "->")) {
-        fail(1, "-> between the start and the end (like 1->10)", peek());
-    }
-    advance();
-    stmts[s].end = parse_expr();
-    need_fit_bits(T_NUM, 32, stmts[s].end);
+    /* The range is read before the counter exists, so [1..i] can't use it.
+     * The counter is an i32, so the range must fit in one. */
+    Range r;
+    parse_range(&r);
+    need_fit_bits(T_NUM, 32, r.start);
+    need_fit_bits(T_NUM, 32, r.end);
+    stmts[s].value = r.start;
+    stmts[s].end = r.end;
+    stmts[s].open_start = r.open_start;
+    stmts[s].open_end = r.open_end;
+    int down = 0;                           /* counts down, or -1: not known */
     if (is_word(peek(), "by")) {
         Token by = advance();
         stmts[s].by = parse_expr();
@@ -406,6 +494,18 @@ static int parse_repeat(void) {
         Expr e = nodes[stmts[s].by];
         if (e.kind == EXPR_NUMBER && e.value == 0) {
             fail(26, "a step that isn't 0", by);
+        }
+        down = e.kind != EXPR_NUMBER ? -1 : e.value < 0;
+    }
+    /* [5..1] written out never runs: the step's sign is forgotten. */
+    if (is_written(r.start) && is_written(r.end)) {
+        long long a = nodes[r.start].value, b = nodes[r.end].value;
+        if (down == 0 && a > b) {
+            fail(26, "a range that counts up (add by -1 to count down)", r.end_at);
+        }
+        if (down == 1 && a < b) {
+            fail(26, "a range that counts down (a step below 0 needs a start "
+                 "above the end)", r.end_at);
         }
     }
 
@@ -447,6 +547,8 @@ static void hint_other_language(Token start) {
         { "global", "Orbit" }, { "static", "Orbit" },
         { "switch", "route" }, { "match", "route" }, { "file", "scroll" },
         { "with", "scroll" },
+        { "free", "dump" }, { "delete", "dump" }, { "del", "dump" },
+        { "drop", "dump" }, { "keep", "hold" },
         { NULL, NULL }
     };
     if (peek_at(1).type == TOK_SYMBOL &&
@@ -471,6 +573,7 @@ static void hint_other_language(Token start) {
  *               | "chase" expr block
  *               | repeat
  *               | "stop" | "skip"
+ *               | "dump" NAME           (parse_dump.c)
  *               | ( "print" | "emit" ) "(" [ expr | STRING ] ")"
  *               | call ) NEWLINE NEWLINE*
  * Returns the index of the new statement in stmts[]. */
@@ -481,11 +584,14 @@ static int parse_statement(void) {
     int length;
     if (is_number_word(start) ||
         is_keyword(start, "flag") || is_keyword(start, "latch") ||
+        is_keyword(start, "hold") ||
         is_keyword(start, "array") || is_keyword(start, "trail") ||
         is_keyword(start, "atlas") || is_keyword(start, "text") ||
         is_keyword(start, "scroll") || is_keyword(start, "cell") ||
         (shape_type_at(&length) >= 0 && peek_at(length).type == TOK_NAME)) {
         s = parse_declare();
+    } else if (is_keyword(start, "dump")) {
+        s = parse_dump();
     } else if (is_keyword(start, "scan")) {
         /* scan(x) on its own: its result (1 or 0) isn't used. */
         s = new_stmt(STMT_CALL);

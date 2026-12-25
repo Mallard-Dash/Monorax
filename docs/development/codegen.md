@@ -173,7 +173,8 @@ The operators live in [`gen_math.c`](../../src/compiler/gen_math.c):
   with itself, so a value that changes didn't fit. It covers `i8` and
   `i16` variables, fields, parameters and results
   (`gen_fits_small()`), an `i64` turned into an `i32` (`convert()` in
-  `gen_util.c`) or put into a collection (`gen_num32()`), and `i32(d)`
+  `gen_util.c`) or put into a collection, or used as an index, a range's end or a size
+  (`gen_num32()`), and `i32(d)`
   (`cvttsd2si` gives the smallest i64 for an `f64` too big, which
   `cmpq $1` catches as an overflow). Inside `wrap(...)` the global
   `wrapping` is above 0 and none of this is written; `may_wrap()` also
@@ -212,11 +213,14 @@ generator is inside. Before jumping, they free what the loop's body made
 [`gen_loops.c`](../../src/compiler/gen_loops.c) writes both kinds of
 `repeat`.
 
-**Over a range**, `repeat i in a->b by s` keeps the counter and three
+**Over a range**, `repeat i in [a..b] by s` keeps the counter and three
 hidden slots (the end, the step size, the direction), computed once:
 
 ```text
-    i = a;  end = b;  size = |s|;  up = (a <= b)
+    i = a;  end = b;  size = |s|;  up = (s >= 0)
+    ..b):   end = end - 1  (down: + 1)
+    [a..:   done if i is already past the end
+    (a..:   jmp .Lrepeat_next_N  ## a itself is stepped over
 .Lrepeat_top_N:
     <body>
 .Lrepeat_next_N:                 ## skip jumps here
@@ -230,8 +234,8 @@ hidden slots (the end, the step size, the direction), computed once:
 
 The distance to the end is compared as an unsigned number *before*
 stepping, so the counter never passes the end and can't overflow, even
-for `0->2147483647`. When both ends are numbers in the code, only the code
-for the known direction is written; `repeat i in 1->n` with `i` in a
+for `[0..2147483647]`. Without `by`, or with a step written as a number, only the
+code for the known direction is written; `repeat i in [0..n)` with `i` in a
 register steps with just `cmpl`, `jge` and `incl`.
 
 **Over a collection**, `repeat x in t` asks the runtime for the next
@@ -242,7 +246,9 @@ collection, so it keeps every key in its place meanwhile (see
 [Runtime library](runtime.md#atlas)). Over a text, `mx_walk_text` gives one
 character at a time. Over a [scroll](runtime.md#scrolls), `mx_scroll_walk`
 reads the next line into the loop's text; there is no position slot, since
-the file keeps its own place.
+the file keeps its own place. When `t` is in an element (`g[i].path`), its
+address is kept in a second hidden slot and borrowed until the loop is
+done (`stop` and `return` give it back too).
 
 ## Route
 
@@ -270,7 +276,7 @@ Then the values, sorted, become one of two dispatches:
   ```
 
 - **A chain of compares** otherwise, and always for an `i64`: `cmpl`
-  and `je` per value; a range `lo->hi` is one unsigned compare,
+  and `je` per value; a range `[lo..hi]` is one unsigned compare,
   `leal -lo(%rax), %edx`, `cmpl $(hi - lo), %edx`, `jbe`.
 
 A text route calls `mx_route_text` with the subject and a table of its
@@ -332,6 +338,14 @@ One case is copied even for a lent parameter: `f(t, scan(t))`, where a
 later argument scans into the same variable (`scans_into()`), since the
 cell must see `t` from before the `scan`. That copy is freed after the
 call like a `"..."`.
+
+**An element** passed to a cell (`f(t[i])`, or a collection in it) belongs
+to `t`, which frees it when the cell takes it out. `borrow_element()`
+therefore calls `mx_borrow` on it before it is pushed, and
+`mx_give_back` after the call (see
+[Borrowed elements](runtime.md#borrowed-elements)). A whole variable, or a
+field of one, needs none of this: it stays the same object for as long as
+its owner's block runs.
 
 **The runtime library** is called the same way, through
 `gen_runtime_call()`, which also keeps the stack aligned. Its functions
@@ -418,15 +432,18 @@ length.
 The generator computes the right side of an operator first when that is
 faster (`gen_operands()`): a number or local variable on the left can be
 read afterwards, because nothing in between can change it. A call can
-change an orbit variable, though, so when the left side reads one and the
-right side calls something (`left_first()`, with the walkers
-`reads_global()` and `has_call()`), the left side goes first, as written.
-The same rule holds for i64s (`gen_binary64()`), floats
-(`gen_binary_dec()`) and texts, where an orbit text on the left is copied
-before the call (a text variable keeps its address when it changes),
-and for `g[f()]` and `g[f():]`. `x = x + e` and `t = t + e` are only done
+change an orbit variable, though, or what is in a collection or shape, so
+when the left side reads one of those and the right side calls something
+(`left_first()`, with the walkers `may_change()` and `has_call()`), the
+left side goes first, as written. The same rule holds for i64s
+(`gen_binary64()`) and floats (`gen_binary_dec()`). A text or shape stays
+at its address when it changes, and one in an element may even be freed,
+so `gen_kept()` copies it when something worked out after it makes a call:
+for `+` and comparisons, the arguments of the text functions and of C
+functions, and a key before its value. It also holds for `g[f()]` and
+`g[f():]`. `x = x + e` and `t = t + e` are only done
 in place when `e` can't change `x`, and an orbit text is never lent to a
-cell. Programs without an orbit get exactly the code they got before.
+cell.
 
 ## Shapes and fields
 
@@ -481,6 +498,12 @@ Texts and collections are freed at a point known while compiling:
   still owns the original.
 - **Results nobody keeps** (a call used as a statement, a result printed
   directly) are freed straight away.
+- **`dump x`** calls `mx_free` and puts 0 in the variable's slot.
+  `mx_free` leaves 0 alone, so the end of the block can still free it: no
+  code has to know whether the `dump` ran. `x = value` after a `dump` is
+  made like a declaration, or, when only some ways to it dumped `x`, first
+  puts an empty value in a slot that is 0 (`gen_renew()`). A `hold`
+  variable isn't in `owned[]`, so only `dump` frees it.
 - **A collection variable keeps its address.** `t = other` copies the new
   elements into `t` (`mx_assign`) instead of pointing `t` at a new
   collection, so a cell that shares `t` still sees the right one.

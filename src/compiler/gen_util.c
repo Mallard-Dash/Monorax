@@ -272,6 +272,20 @@ int gen_any(int n, Type kind, FILE *out) {
     return 0;
 }
 
+/* The same, when `later` says that something worked out after it, but
+ * before it is used, calls a cell. That cell may change the variable n
+ * reads, or free the element it is in (g[0].name == f(), with f pulling
+ * from g), so a copy is taken. */
+int gen_kept(int n, Type kind, int later, FILE *out) {
+    if (!later || nodes[n].kind != EXPR_VARIABLE || !may_change(n) ||
+        !(kind == T_TEXT || IS_SHAPE(kind))) {
+        return gen_any(n, kind, out);
+    }
+    gen_load_collection((int)nodes[n].value, "rdi", out);
+    gen_runtime_call(kind == T_TEXT ? "mx_text_copy" : "mx_shape_copy", out);
+    return 1;
+}
+
 /* Node n, an int or i64, as an int in %eax for a collection, which holds
  * i32s (an element, a key or an index): an i64 must fit. */
 void gen_num32(int n, FILE *out) {
@@ -310,7 +324,8 @@ void gen_new_collection(int n, Type kind, FILE *out) {
     Type held = e.type;                 /* texts or ints, keys and values */
     for (int i = 0; i < e.right; i++) {
         if (BASE(kind) == T_ATLAS && (held & ANY_FLAGS)) {
-            int key_temp = gen_any(args[e.left + 2 * i], key_type(held), out);
+            int key_temp = gen_kept(args[e.left + 2 * i], key_type(held),
+                                    has_call(args[e.left + 2 * i + 1]), out);
             fprintf(out, "    pushq %%rax\n");
             push_depth++;
             int value_temp = gen_any(args[e.left + 2 * i + 1], elem_type(held), out);
@@ -386,4 +401,24 @@ void gen_free_owned(int height, int except, FILE *out) {
         gen_load_collection(owned[i], "rdi", out);
         gen_runtime_call("mx_free", out);
     }
+}
+
+/* With @memory trace, the program always knows which line it is on, and in
+ * which cell (runtime/trace.c). gen_trace_line says so before a statement;
+ * gen_trace_again after a call, because the cell called said its own. Both
+ * change only %r11, which is free there. */
+static int traced_line;
+
+void gen_trace_line(int line, FILE *out) {
+    traced_line = line;
+    gen_trace_again(out);
+}
+
+void gen_trace_again(FILE *out) {
+    if (!trace_memory) {
+        return;
+    }
+    fprintf(out, "    movl $%d, mx_trace_line(%%rip)\n", traced_line);
+    fprintf(out, "    leaq .Lcell_name_%d(%%rip), %%r11\n", current_func);
+    fprintf(out, "    movq %%r11, mx_trace_cell(%%rip)\n");
 }

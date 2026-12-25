@@ -24,7 +24,7 @@ cell i32 fib(i32 n) {
 }
 
 cell i32 main() {
-    repeat i in 0->19 {
+    repeat i in [0..19] {
         print("fib(${i}) = ${fib(i)}");
     }
 }
@@ -70,7 +70,7 @@ table.
   error instead of a silent wrap-around; `wrap(...)` asks for one
 - `if` / `else`, `chase` (while) and `repeat` (counting) loops, with `stop`
   and `skip` (break and continue)
-- `route` (switch) on a number or text, with ranges (`90->100`) and
+- `route` (switch) on a number or text, with ranges (`[90..100]`) and
   `else`; dense numbers compile to a jump table
 - Text (`text`) with formatted values (`"${n|x}"`) and Python-like text
   functions

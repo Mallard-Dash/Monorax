@@ -50,7 +50,7 @@ void skip_orbit(void) {
 }
 
 static int is_declare_start(Token t) {
-    static const char *WORDS[] = { "latch", "i8", "i16", "i32", "i64", "f64", "flag", "text",
+    static const char *WORDS[] = { "latch", "hold", "i8", "i16", "i32", "i64", "f64", "flag", "text",
                                    "array", "trail", "atlas", "scroll", "cell", NULL };
     for (int i = 0; WORDS[i] != NULL; i++) {
         if (is_keyword(t, WORDS[i])) {

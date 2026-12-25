@@ -22,6 +22,9 @@ static void gen_orbits(FILE *out) {
     fprintf(out, "main:\n");
     fprintf(out, "    pushq %%rbp\n");
     fprintf(out, "    movq %%rsp, %%rbp\n");
+    if (trace_memory) {
+        fprintf(out, "    movl $1, mx_tracing(%%rip)\n");
+    }
     if (args_used) {
         /* main(argc, argv): keep them for mx_args, which reads the
          * command line once the defaults are set (see gen_args_data). */
@@ -37,6 +40,9 @@ static void gen_orbits(FILE *out) {
     }
     fprintf(out, "    call mxc_main\n");
     fprintf(out, "    pushq %%rax\n");             /* the exit code */
+    if (trace_memory) {
+        fprintf(out, "    movl $0, mx_trace_line(%%rip)\n");  /* "at the end" */
+    }
     fprintf(out, "    subq $8, %%rsp\n");
     fprintf(out, "    call mx_orbits_end\n");
     fprintf(out, "    addq $8, %%rsp\n");
@@ -135,6 +141,26 @@ static void gen_orbit_data(FILE *out) {
     }
 }
 
+/* The cells' names as @memory trace shows them: main, math.abs, and Orbit
+ * for the start values of the orbits. */
+static void gen_cell_names(FILE *out) {
+    if (!trace_memory) {
+        return;
+    }
+    fprintf(out, "    .section .rodata\n");
+    for (int i = 0; i < func_count; i++) {
+        Function *f = &funcs[i];
+        fprintf(out, ".Lcell_name_%d:\n    .string \"", i);
+        if (f->orbit_start) {
+            fprintf(out, "Orbit\"\n");
+        } else if (f->module == 0) {
+            fprintf(out, "%.*s\"\n", f->name.len, f->name.start);
+        } else {
+            fprintf(out, "%s.%.*s\"\n", modules[f->module].name, f->name.len, f->name.start);
+        }
+    }
+}
+
 void generate(FILE *out) {
     gen_out = out;
     fprintf(out, "    .text\n");
@@ -196,6 +222,7 @@ void generate(FILE *out) {
             fprintf(out, "\n");
         }
     }
+    gen_cell_names(out);
     gen_orbit_data(out);
     gen_shape_data(out);
     /* Tell the linker this program doesn't need an executable stack. */

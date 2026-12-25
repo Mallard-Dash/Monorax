@@ -62,6 +62,9 @@ double mx_dec_pow(double a, double b) {
 /* print(t) and emit(t) for a text, without the line break (the compiler
  * adds it for print). */
 void mx_text_print(MxColl *t, int free_t) {
+    if (mx_tracing) {
+        trace_pause();
+    }
     fwrite(t->chars, 1, (size_t)t->len, stdout);
     drop(t, free_t);
 }
@@ -84,6 +87,9 @@ void mx_emit_end(void) {
  * cell's result that nothing else uses, so it is freed. */
 void mx_print(MxColl *c, int reversed, int base, int width, int zero_pad,
               int free_after) {
+    if (mx_tracing) {
+        trace_pause();
+    }
     MxColl *t = mx_new(MX_TEXT, 0, 0);
     text_add_collection(t, c, reversed, base, width, zero_pad);
     fwrite(t->chars, 1, (size_t)t->len, stdout);

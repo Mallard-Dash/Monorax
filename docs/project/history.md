@@ -1,6 +1,7 @@
 # First design notes
 
-`num` and `dec` on this page are the old names of `i32` and `f64`.
+`num` and `dec` on this page are the old names of `i32` and `f64`, and
+`1->10` is the old way to write the range `[1..10]`.
 
 These are the notes Monorax started from: the first keyword table, the
 decisions for version 1 and the pseudocode the first parser was written

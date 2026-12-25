@@ -58,7 +58,7 @@ cell Matrix zeros(i32 rows, i32 cols) {
         fail("zeros: a size of ${rows}x${cols}, rows and cols must be 1 or more")
     }
     Matrix m = Matrix(rows: rows, cols: cols)
-    repeat i in 1->rows * cols {
+    repeat i in [1..rows * cols] {
         push(m.at, Entry(v: 0.0))
     }
     return m
@@ -67,7 +67,7 @@ cell Matrix zeros(i32 rows, i32 cols) {
 ## The n x n identity: 1.0 on the diagonal, 0.0 elsewhere.
 cell Matrix identity(i32 n) {
     Matrix m = zeros(n, n)
-    repeat i in 0->n - 1 {
+    repeat i in [0..n) {
         m.at[i * n + i].v = 1.0
     }
     return m
@@ -152,7 +152,7 @@ cell i32 size(Matrix m) {
 ## Row r as a 1 x cols matrix, and column c as a vector.
 cell Matrix row(Matrix m, i32 r) {
     Matrix out = zeros(1, m.cols)
-    repeat c in 0->m.cols - 1 {
+    repeat c in [0..m.cols) {
         out.at[c].v = at(m, r, c)
     }
     return out
@@ -160,7 +160,7 @@ cell Matrix row(Matrix m, i32 r) {
 
 cell Matrix column(Matrix m, i32 c) {
     Matrix out = zeros(m.rows, 1)
-    repeat r in 0->m.rows - 1 {
+    repeat r in [0..m.rows) {
         out.at[r].v = at(m, r, c)
     }
     return out
@@ -183,20 +183,20 @@ cell text number(f64 v) {
 ##     [3  4]
 cell text show(Matrix m) {
     trail widths = []
-    repeat c in 0->m.cols - 1 {
+    repeat c in [0..m.cols) {
         i32 w = 1
-        repeat r in 0->m.rows - 1 {
+        repeat r in [0..m.rows) {
             w = math.max(w, len(number(at(m, r, c))))
         }
         push(widths, w)
     }
     text out = ""
-    repeat r in 0->m.rows - 1 {
+    repeat r in [0..m.rows) {
         if r > 0 {
             out = out + "\n"
         }
         out = out + "["
-        repeat c in 0->m.cols - 1 {
+        repeat c in [0..m.cols) {
             text n = number(at(m, r, c))
             if c > 0 {
                 out = out + "  "
@@ -215,7 +215,7 @@ cell Matrix add(Matrix a, Matrix b) {
         fail("add: a ${size_of(a)} and a ${size_of(b)} matrix, they need the same size")
     }
     Matrix out = a
-    repeat i in 0->size(a) - 1 {
+    repeat i in [0..size(a)) {
         out.at[i].v += b.at[i].v
     }
     return out
@@ -240,10 +240,10 @@ cell Matrix mul(Matrix a, Matrix b) {
         fail("mul: a ${size_of(a)} times a ${size_of(b)} matrix, the first one's columns must be the second one's rows")
     }
     Matrix out = zeros(a.rows, b.cols)
-    repeat r in 0->a.rows - 1 {
-        repeat c in 0->b.cols - 1 {
+    repeat r in [0..a.rows) {
+        repeat c in [0..b.cols) {
             f64 sum = 0.0
-            repeat k in 0->a.cols - 1 {
+            repeat k in [0..a.cols) {
                 sum += a.at[r * a.cols + k].v * b.at[k * b.cols + c].v
             }
             out.at[r * b.cols + c].v = sum
@@ -255,8 +255,8 @@ cell Matrix mul(Matrix a, Matrix b) {
 ## Rows become columns.
 cell Matrix transpose(Matrix m) {
     Matrix out = zeros(m.cols, m.rows)
-    repeat r in 0->m.rows - 1 {
-        repeat c in 0->m.cols - 1 {
+    repeat r in [0..m.rows) {
+        repeat c in [0..m.cols) {
             out.at[c * m.rows + r].v = m.at[r * m.cols + c].v
         }
     }
@@ -287,7 +287,7 @@ cell flag close(Matrix a, Matrix b, f64 tolerance) {
     if a.rows != b.rows || a.cols != b.cols {
         return 0
     }
-    repeat i in 0->size(a) - 1 {
+    repeat i in [0..size(a)) {
         if math.absd(a.at[i].v - b.at[i].v) > tolerance {
             return 0
         }
@@ -308,7 +308,7 @@ cell i32 need_square(Matrix m, text what) {
 cell f64 trace(Matrix m) {
     need_square(m, "trace")
     f64 sum = 0.0
-    repeat i in 0->m.rows - 1 {
+    repeat i in [0..m.rows) {
         sum += m.at[i * m.cols + i].v
     }
     return sum
@@ -316,7 +316,7 @@ cell f64 trace(Matrix m) {
 
 ## Swap rows a and b of m (changes m).
 cell i32 swap_rows(Matrix m, i32 a, i32 b) {
-    repeat c in 0->m.cols - 1 {
+    repeat c in [0..m.cols) {
         f64 keep = m.at[a * m.cols + c].v
         m.at[a * m.cols + c].v = m.at[b * m.cols + c].v
         m.at[b * m.cols + c].v = keep
@@ -329,7 +329,7 @@ cell i32 swap_rows(Matrix m, i32 a, i32 b) {
 cell i32 pivot_row(Matrix m, i32 c, i32 from) {
     i32 best = -1
     f64 biggest = 0.000000000001
-    repeat r in from->m.rows - 1 {
+    repeat r in [from..m.rows) {
         f64 v = math.absd(m.at[r * m.cols + c].v)
         if v > biggest {
             biggest = v
@@ -345,7 +345,7 @@ cell f64 det(Matrix m) {
     Matrix a = m
     i32 n = a.rows
     f64 result = 1.0
-    repeat c in 0->n - 1 {
+    repeat c in [0..n) {
         i32 p = pivot_row(a, c, c)
         if p < 0 {
             return 0.0
@@ -357,9 +357,9 @@ cell f64 det(Matrix m) {
         f64 top = a.at[c * n + c].v
         result = result * top
         if c < n - 1 {
-            repeat r in c + 1->n - 1 {
+            repeat r in [c + 1..n) {
                 f64 k = a.at[r * n + c].v / top
-                repeat j in c->n - 1 {
+                repeat j in [c..n) {
                     a.at[r * n + j].v = a.at[r * n + j].v - k * a.at[c * n + j].v
                 }
             }
@@ -378,7 +378,7 @@ cell Matrix eliminate(Matrix a, Matrix b, text what) {
     Matrix l = a
     Matrix x = b
     i32 n = l.rows
-    repeat c in 0->n - 1 {
+    repeat c in [0..n) {
         i32 p = pivot_row(l, c, c)
         if p < 0 {
             fail("${what}: the matrix has no inverse (its determinant is 0)")
@@ -386,19 +386,19 @@ cell Matrix eliminate(Matrix a, Matrix b, text what) {
         swap_rows(l, p, c)
         swap_rows(x, p, c)
         f64 top = l.at[c * n + c].v
-        repeat j in 0->n - 1 {
+        repeat j in [0..n) {
             l.at[c * n + j].v = l.at[c * n + j].v / top
         }
-        repeat j in 0->x.cols - 1 {
+        repeat j in [0..x.cols) {
             x.at[c * x.cols + j].v = x.at[c * x.cols + j].v / top
         }
-        repeat r in 0->n - 1 {
+        repeat r in [0..n) {
             f64 k = l.at[r * n + c].v
             if r != c && k != 0.0 {
-                repeat j in 0->n - 1 {
+                repeat j in [0..n) {
                     l.at[r * n + j].v = l.at[r * n + j].v - k * l.at[c * n + j].v
                 }
-                repeat j in 0->x.cols - 1 {
+                repeat j in [0..x.cols) {
                     x.at[r * x.cols + j].v = x.at[r * x.cols + j].v - k * x.at[c * x.cols + j].v
                 }
             }
@@ -422,16 +422,16 @@ cell Matrix solve(Matrix a, Matrix b) {
 cell i32 rank(Matrix m) {
     Matrix a = m
     i32 found = 0
-    repeat c in 0->a.cols - 1 {
+    repeat c in [0..a.cols) {
         if found < a.rows {
             i32 p = pivot_row(a, c, found)
             if p >= 0 {
                 swap_rows(a, p, found)
                 f64 top = a.at[found * a.cols + c].v
-                repeat r in 0->a.rows - 1 {
+                repeat r in [0..a.rows) {
                     if r != found {
                         f64 k = a.at[r * a.cols + c].v / top
-                        repeat j in 0->a.cols - 1 {
+                        repeat j in [0..a.cols) {
                             a.at[r * a.cols + j].v = a.at[r * a.cols + j].v - k * a.at[found * a.cols + j].v
                         }
                     }
@@ -463,7 +463,7 @@ cell i32 need_same_count(Matrix a, Matrix b, text what) {
 cell f64 dot(Matrix a, Matrix b) {
     need_same_count(a, b, "dot")
     f64 sum = 0.0
-    repeat i in 0->size(a) - 1 {
+    repeat i in [0..size(a)) {
         sum += a.at[i].v * b.at[i].v
     }
     return sum
@@ -515,11 +515,11 @@ cell Matrix project(Matrix a, Matrix b) {
 cell Eigen dominant(Matrix m) {
     need_square(m, "dominant")
     Matrix v = zeros(m.rows, 1)
-    repeat i in 0->m.rows - 1 {
+    repeat i in [0..m.rows) {
         v.at[i].v = 1.0 + f64(i) * 0.1
     }
     v = unit(v)
-    repeat step in 1->10000 {
+    repeat step in [1..10000] {
         Matrix w = mul(m, v)
         f64 n = norm(w)
         if n == 0.0 {
@@ -544,14 +544,14 @@ cell Matrix eigenvalues(Matrix m) {
     need_square(m, "eigenvalues")
     i32 n = m.rows
     Matrix a = m
-    repeat step in 1->2000 {
+    repeat step in [1..2000] {
         Matrix q = zeros(n, n)
         Matrix r = zeros(n, n)
         ## Gram-Schmidt: a = q r
-        repeat j in 0->n - 1 {
+        repeat j in [0..n) {
             Matrix v = column(a, j)
             if j > 0 {
-                repeat i in 0->j - 1 {
+                repeat i in [0..j) {
                     Matrix qi = column(q, i)
                     f64 k = dot(qi, column(a, j))
                     r.at[i * n + j].v = k
@@ -561,7 +561,7 @@ cell Matrix eigenvalues(Matrix m) {
             f64 size = norm(v)
             r.at[j * n + j].v = size
             if size > 0.0 {
-                repeat i in 0->n - 1 {
+                repeat i in [0..n) {
                     q.at[i * n + j].v = v.at[i].v / size
                 }
             }
@@ -575,7 +575,7 @@ cell Matrix eigenvalues(Matrix m) {
         fail("eigenvalues: this matrix has complex eigenvalues")
     }
     Matrix out = zeros(n, 1)
-    repeat i in 0->n - 1 {
+    repeat i in [0..n) {
         out.at[i].v = a.at[i * n + i].v
     }
     return sort_down(out)

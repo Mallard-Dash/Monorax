@@ -156,6 +156,8 @@ These words are reserved and can't be used as names:
 | `fetch` | use another file | `import` |
 | `Orbit` | the block of a file's global variables | global variables |
 | `latch` | a value that never changes | `const`, `final` |
+| `hold` | a value that is only freed by `dump` | `malloc` |
+| `dump` | free a value now | `free`, `del` |
 | `Args` | the block of the program's command-line options | `argparse` |
 | `shape` | a value with named fields | `struct`, a dataclass |
 | `scroll` | an open file, read and written line by line | `open()`, a file object |
@@ -173,7 +175,7 @@ Two-character operators, each one token (the longest match wins, so `==`
 is one token and `= =` two):
 
 ```text
-==  !=  <=  >=  **  ->  &&  ||  <<  >>  +=  -=
+==  !=  <=  >=  **  ..  &&  ||  <<  >>  +=  -=
 ```
 
 A `.` is only allowed between two names, as in `math.abs` (Monorax has no
@@ -716,7 +718,7 @@ cell i32 main() {
 12.5664
 ```
 
-### Order: when a cell changes an orbit variable
+### Order: when a cell changes what an expression reads
 
 A program runs one cell at a time, so two cells never change an orbit
 variable at the same moment. A cell called in the middle of an
@@ -725,7 +727,9 @@ expression can still change a variable the expression also reads, as in
 always as if the expression were read from left to right: `score` is
 read before `bonus()` runs, a cell that changes an orbit text it was
 passed still sees the text from before, and a `repeat` over an orbit
-collection is safe while a called cell changes it.
+collection is safe while a called cell changes it. The same goes for a
+collection or shape a cell shares: in `t[0] + f(t)`, `t[0]` is read before
+`f` changes it.
 
 ```
 Orbit {
@@ -762,7 +766,7 @@ Args "greet: says hello to someone" {
 }
 
 cell i32 main() {
-    repeat i in 1->times {
+    repeat i in [1..times] {
         if loud {
             print(upper("hello ${name}!"));
         } else {
@@ -985,7 +989,9 @@ with
 This covers `+ - *`, `**`, `-x`, `+=` and `-=`, the smallest int divided
 by `-1`, and storing a value where it doesn't fit: an `i8` or
 `i16` (a variable, field, parameter or a cell's result), an `i64`
-into an `i32` or into a collection (also as an index), and a conversion
+into an `i32` or into a collection, or where an `i32` is needed (an
+index, the ends and step of a `repeat`, an array's size, `n` in `t * n`
+and `chr(n)`), and a conversion
 such as `i32(d)` whose value is too big for that size. The check is one instruction after each
 operation, so it costs very little.
 
@@ -1183,7 +1189,7 @@ hint (`ERROR 27`).
 ```text
 route = "route" expr "{" { arm } [ "else" block ] "}"
 arm   = value { "," value } block
-value = expr [ "->" expr ]
+value = expr | range
 ```
 
 `route` picks one block by a value, in place of a long `if` / `else if`
@@ -1195,10 +1201,10 @@ when no arm matches, or nothing when there is no `else`.
 ```
 cell text grade(i32 score) {
     route score {
-        90->100 {
+        [90..100] {
             return "A";
         }
-        80->89 {
+        [80..89] {
             return "B";
         }
         else {
@@ -1237,8 +1243,9 @@ unknown: fly
   worked out once. An `f64` is `ERROR 28`: decimals are rarely exactly
   equal, so compare them with `if`.
 - Each arm starts on its own line with one or more values, separated by
-  commas, then its block. An int route also takes ranges: `1->5` holds 1
-  to 5, both ends included, from low to high.
+  commas, then its block. An int route also takes
+  [ranges](#repeat-over-a-range), from low to high: `[1..5]` holds 1 to 5,
+  `[1..5)` holds 1 to 4.
 - The values are fixed: numbers and texts written out (a text with no
   `${...}`), constant expressions like `-1` or `2 * 8`, and latches.
   They must fit the subject (`ERROR 4` for `200` in an `i8` route) and
@@ -1269,30 +1276,37 @@ every round, like `while`. It may run zero times.
 ### repeat over a range
 
 ```text
-repeat = "repeat" NAME "in" expr "->" expr [ "by" expr ] block
+repeat = "repeat" NAME "in" range [ "by" expr ] block
+range  = ( "[" | "(" ) expr ".." expr ( "]" | ")" )
 ```
 
-`repeat i in a->b` counts `i` from `a` to `b`. **Both ends are included**.
-When `a` is bigger than `b` it counts down. `by s` sets the step size.
+`repeat i in [a..b]` counts `i` from `a` up to `b`. The brackets say
+whether each end counts, as in mathematics: **a square bracket includes
+its end, a round one leaves it out.**
 
 ```
-repeat i in 1->5 { }          ## 1 2 3 4 5
-repeat i in 5->1 { }          ## 5 4 3 2 1
-repeat i in 0->10 by 4 { }    ## 0 4 8 (stops before passing 10)
+repeat i in [0..5] { }          ## 0 1 2 3 4 5
+repeat i in [0..5) { }          ## 0 1 2 3 4
+repeat i in (0..5] { }          ## 1 2 3 4 5
+repeat i in (0..5) { }          ## 1 2 3 4
+repeat i in [0..10] by 4 { }    ## 0 4 8 (stops before passing 10)
+repeat i in (0..9] by 3 { }     ## 3 6 9 (starts one step after 0)
+repeat i in [5..1] by -1 { }    ## 5 4 3 2 1
 ```
 
 - The counter is a new `i32` that only exists inside the loop; its name
   must not be in use (`ERROR 13`).
-- `a`, `b` and `s` are computed once, before the first round. The
-  direction is decided then, from `a` and `b`, and the loop always runs at
-  least once. (`repeat i in 0->n - 1` with `n` = 0 runs for `0` and `-1`;
-  use `chase` when a loop may need to run zero times.)
-- Only the size of the step counts, not its sign: `10->0 by -5` and
-  `10->0 by 5` are the same. `by 0` written as a number is `ERROR 26`; a
-  step that works out to 0 counts as 1.
+- `by s` sets the step. **The loop counts up, unless the step is below 0**:
+  `[5..1]` written out without `by -1` is `ERROR 26`, and so is
+  `[1..5] by -1`.
+- A range with nothing in it runs zero times: with an empty `t`,
+  `[0..len(t))` and `[1..len(t))` don't run at all.
+- `a`, `b` and `s` are computed once, before the first round. `by 0`
+  written as a number is `ERROR 26`; a step that works out to 0 counts
+  as 1.
 - The body may change the counter; the loop continues from its new value
   and ends once it reaches or passes the end. Ranges up to the 32-bit
-  limits are safe: `0->2147483647` ends normally.
+  limits are safe: `[0..2147483647]` ends normally.
 
 ### repeat over a collection or text
 
@@ -1306,7 +1320,10 @@ line of a [scroll](#scrolls-files) that is left to read, from the
 first to the last; `rev[t]` goes from the last to the first. Changing the
 collection in the loop is safe: the length is checked every round, so
 elements pushed in the loop are visited too, and `pull(a, k)` on an atlas
-never makes the loop skip one of the other keys.
+never makes the loop skip one of the other keys. `repeat x in t[i].path`
+finds its collection once, before the first round: the loop goes on
+through that one when its body changes `i` or takes the element out of
+`t`.
 
 ### stop and skip
 
@@ -1385,6 +1402,9 @@ cell i32 main() {
   result or `split(...)`, is made, shared for the call, and freed after
   it, so `total([1, 2, 3])` works.
 - A **shape** parameter is shared the same way.
+- An **element** of a collection of shapes, as in `f(t[i])` or
+  `f(t[i].path)`, stays alive until the call ends, even when the cell
+  takes it out of `t`. What `pull` gives the cell is then a copy.
 - A **cell** parameter holds a cell: see [Cells as values](#cells-as-values).
 
 ### Cells as values
@@ -1515,10 +1535,125 @@ or shape a cell returns is handed to the caller instead of being freed.
 An orbit variable's lives until the program ends. A
 [scroll](#scrolls-files) is closed the same way, at the end of its block,
 after writing the lines pushed to it. A shape frees its
-texts, collections and shapes with it. There is nothing to free by
-hand, and no garbage collector: when memory is freed is known when the
+texts, collections and shapes with it. Nothing has to be freed by
+hand ([`dump`](#dump-and-hold) does it earlier when that helps), and there
+is no garbage collector: when memory is freed is known when the
 program is compiled. See [Values, copies and
 sharing](../concepts/overview.md#values-copies-and-sharing).
+
+### dump and hold
+
+```text
+dump    = "dump" NAME
+declare = "hold" type NAME [ "=" expr ]
+```
+
+`dump x` frees `x` now instead of at the end of its block, for a big value
+that is only needed for a while. For a scroll it closes the file.
+
+```
+cell i32 main() {
+    trail numbers = [];
+    repeat i in [1..1000] {
+        push(numbers, i * i);
+    }
+    i32 count = len(numbers);
+    dump numbers;                ## its memory is free from here on
+    print("${count} numbers");
+    numbers = [1, 2];            ## a new value: it can be used again
+    print(numbers);
+}
+```
+
+```output
+1000 numbers
+[1, 2]
+```
+
+After a `dump` the variable has no value. The compiler follows every way
+the cell can run, and using the variable where it may have been dumped is
+an error, until it gets a new value:
+
+```text
+[ERROR 38 - Expected a variable that has a value (t may have been dumped on ln 4; give it a new value first), Got t on ln 6]
+```
+
+- That includes a `dump` on one side of an `if`, and one in a loop that
+  the next round would run into again.
+- So nothing is freed twice or used after it is freed, and nothing has to
+  be checked while the program runs.
+- Only a variable declared in the cell can be dumped: not a parameter, the
+  variable of a `repeat`, a latch, an orbit variable (give it an empty
+  value: `cache = []`), or a field or element. A collection can't be dumped
+  inside a `repeat` that goes through it.
+- A `dump` isn't needed: what isn't dumped is freed at the end of its
+  block, also when only some ways through the cell dump it.
+
+`hold` in front of a declaration turns that last part off for one
+variable: nothing frees it but `dump`. The compiler warns when there is a
+way out of its block without one. `return x` counts, since it hands the
+value to the caller.
+
+```
+cell i32 main() {
+    hold trail(text) names = ["Ada", "Alan"];
+    print(join(names, ", "));
+    dump names;
+}
+```
+
+```output
+Ada, Alan
+```
+
+`hold` works for texts, collections, shapes and scrolls; anything else has
+nothing to free (`ERROR 38`).
+
+### @memory trace
+
+`@memory trace` at the top of the program's file, above its `fetch` lines,
+shows all of this while the program runs: one line on stderr for each
+text, collection, shape or scroll that is made, needs more room, or is
+freed. Each gets a number (`#1`), so its lines can be matched.
+
+```text
+@memory trace
+
+cell i32 main() {
+    trail(i32) t = [1, 2];
+    if len(t) == 2 {
+        text s = "inside";
+    }
+    t = [7];
+    print(t[0]);
+}
+```
+
+```text
+[memory] ln 4 in main: made trail #1
+[memory] ln 6 in main: made text #2
+[memory] ln 7 in main: freed text #2, made on ln 6 in main ("inside")
+[memory] ln 8 in main: made trail #3
+[memory] ln 8 in main: made trail #4
+[memory] ln 8 in main: freed trail #1, made on ln 4 in main (2 elements)
+[memory] ln 8 in main: freed trail #3, made on ln 8 in main (1 element)
+7
+[memory] ln 10 in main: freed trail #4, made on ln 8 in main (1 element)
+[memory] 4 made, 4 freed
+```
+
+- What a block made is freed on the line of its `}`.
+- `t = [7]` makes two trails: the `[7]` itself, and the copy of it that
+  `t` gets. `t`'s old elements are freed.
+- `not yet freed (still in use)` is an element that was taken out of its
+  collection while a cell or a `repeat` still used it. It is freed when
+  they are done.
+- A runtime error ends the program without freeing what it had: the last
+  line then lists what was never freed.
+
+The setting doesn't change what the program does or prints, only a
+program's own file can have it, and `trace` is the only setting so far
+(`ERROR 37`).
 
 ## Not supported yet
 

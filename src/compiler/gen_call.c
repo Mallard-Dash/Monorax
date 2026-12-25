@@ -54,7 +54,11 @@ static void gen_extern_call(Expr e, FILE *out) {
         int arg = args[e.left + i];
         frees[i] = -1;
         if (want == T_TEXT) {
-            int free_it = gen_text(arg, out);
+            int later = 0;              /* does an argument after it call? */
+            for (int j = i + 1; j < count; j++) {
+                later |= has_call(args[e.left + j]);
+            }
+            int free_it = gen_kept(arg, T_TEXT, later, out);
             if (free_it) {
                 fprintf(out, "    pushq %%rax\n");
                 push_depth++;
@@ -64,6 +68,9 @@ static void gen_extern_call(Expr e, FILE *out) {
             gen_runtime_call("mx_text_chars", out);
         } else {
             gen_as(arg, want, out);
+            if (want == T_NUM) {            /* an i8 or i16 param */
+                gen_fits_small(f->param_bits[i], arg, out);
+            }
             number_to_rax(want, out);
         }
         fprintf(out, "    pushq %%rax\n");
@@ -169,13 +176,28 @@ static void gen_builtin_any(Expr e, FILE *out) {
     }
 }
 
+/* A cell shares a collection or shape argument with its owner. When that
+ * is an element (f(t[i]), or f(t[i].path)), the cell, or a later argument,
+ * may take the element out of t, which frees it. So borrow the argument
+ * (in %rax) until the call is done (runtime/borrow.c). Gives 1 when it
+ * did, to give it back then. */
+static int borrow_element(int arg, FILE *out) {
+    if (nodes[arg].kind != EXPR_VARIABLE || !in_element((int)nodes[arg].value)) {
+        return 0;
+    }
+    fprintf(out, "    movq %%rax, %%rdi\n");
+    gen_runtime_call("mx_borrow", out);
+    return 1;
+}
+
 /* f(x) through a cell variable f (parse_cellvalue.c): the arguments go in
  * registers as for any cell (at most 6, no texts), then an indirect call
  * to the address f holds. An extern cell is reached through its wrapper
  * (gen_value_wrappers), so every cell value is called the same way. */
 static void gen_value_call(Expr e, FILE *out) {
     Signature s = sigs[e.bits];
-    int temps = 0;                      /* bit i: argument i is freed after */
+    int temps = 0;                      /* bit i: argument i is freed after, */
+    int lent = 0;                       /* or given back after               */
     for (int i = 0; i < e.right; i++) {
         int arg = args[e.left + i];
         if (is_collection(s.params[i]) && nodes[arg].kind != EXPR_VARIABLE) {
@@ -186,9 +208,13 @@ static void gen_value_call(Expr e, FILE *out) {
             temps |= 1 << i;
         } else if (is_number(s.params[i])) {
             gen_as(arg, s.params[i], out);
+            if (s.params[i] == T_NUM) {     /* an i8 or i16 param */
+                gen_fits_small(s.bits[i], arg, out);
+            }
             number_to_rax(s.params[i], out);
         } else {
             gen_expr(arg, out);         /* a collection, shape or cell */
+            lent |= borrow_element(arg, out) << i;
         }
         fprintf(out, "    pushq %%rax\n");
         push_depth++;
@@ -196,7 +222,7 @@ static void gen_value_call(Expr e, FILE *out) {
     /* With values to free afterwards, the arguments stay on the stack
      * (argument i at 8 * (count - 1 - i)) until the call is done. */
     for (int i = e.right - 1; i >= 0; i--) {
-        if (temps) {
+        if (temps | lent) {
             fprintf(out, "    movq %d(%%rsp), %%%s\n", 8 * (e.right - 1 - i), ARG_REGS64[i]);
         } else {
             fprintf(out, "    popq %%%s\n", ARG_REGS64[i]);
@@ -209,16 +235,17 @@ static void gen_value_call(Expr e, FILE *out) {
         fprintf(out, "    subq $8, %%rsp\n");
     }
     fprintf(out, "    call *%%r11\n");
+    gen_trace_again(out);
     if (misaligned) {
         fprintf(out, "    addq $8, %%rsp\n");
     }
-    if (temps) {
+    if (temps | lent) {
         fprintf(out, "    pushq %%rax\n");     /* the result, safe meanwhile */
         push_depth++;
         for (int i = 0; i < e.right; i++) {
-            if (temps >> i & 1) {
+            if ((temps | lent) >> i & 1) {
                 fprintf(out, "    movq %d(%%rsp), %%rdi\n", 8 * (e.right - i));
-                gen_runtime_call("mx_free", out);
+                gen_runtime_call(lent >> i & 1 ? "mx_give_back" : "mx_free", out);
             }
         }
         fprintf(out, "    popq %%rax\n");
@@ -309,7 +336,8 @@ void gen_call(Expr e, FILE *out) {
      * When a later argument scans into the same variable, as in
      * f(t, scan(t)), the cell must see t from before: it is lent a copy,
      * made for the call and freed after it like a "...". */
-    int lent_temp[MAX_PARAMS];
+    int lent_temp[MAX_PARAMS];          /* 1: free it after the call; 2:
+                                         * give it back (borrow_element)  */
     int any_temp = 0;
     for (int i = 0; i < e.right; i++) {
         Type want = funcs[e.value].param_types[i];
@@ -349,6 +377,8 @@ void gen_call(Expr e, FILE *out) {
             number_to_rax(want, out);
         } else {
             gen_expr(arg, out);
+            lent_temp[i] = borrow_element(arg, out) ? 2 : 0;
+            any_temp |= lent_temp[i];
         }
         fprintf(out, "    pushq %%rax\n");
         push_depth++;
@@ -388,6 +418,7 @@ void gen_call(Expr e, FILE *out) {
     fprintf(out, "    call ");
     put_func_name((int)e.value, out);
     fprintf(out, "\n");
+    gen_trace_again(out);
     if (misaligned) {
         fprintf(out, "    addq $8, %%rsp\n");
     }
@@ -403,7 +434,7 @@ void gen_call(Expr e, FILE *out) {
         for (int i = 0; i < e.right; i++) {
             if (lent_temp[i]) {
                 fprintf(out, "    movq %d(%%rsp), %%rdi\n", 8 * (e.right - i));
-                gen_runtime_call("mx_free", out);
+                gen_runtime_call(lent_temp[i] == 2 ? "mx_give_back" : "mx_free", out);
             }
         }
         fprintf(out, "    popq %%rax\n");

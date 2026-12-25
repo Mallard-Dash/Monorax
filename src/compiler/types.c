@@ -402,11 +402,12 @@ int declaring_orbit = 0;
 int add_var(Token name, Type type, int borrowed) {
     if (declaring_orbit) {
         int g = global_base + global_count++;
-        Var v = { name, type, type == T_NUM64 ? 64 : 32, 0, 0, current_module, -1, 0, g, 0, 0 };
+        Var v = { name, type, type == T_NUM64 ? 64 : 32, 0, 0, current_module, -1, 0, g, 0, 0, 0 };
         vars[g] = v;
         return g;
     }
     vars[var_count].latch = 0;
+    vars[var_count].looped = 0;
     vars[var_count].start = -1;
     vars[var_count].module = current_module;
     vars[var_count].name = name;

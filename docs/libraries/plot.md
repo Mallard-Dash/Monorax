@@ -136,7 +136,7 @@ cell f64 curve(f64 x) {
 cell i32 main() {
     plot.Plot p = plot.new("k x^2 for k = 1, 2, 3", -1.0, 1.0);
     plot.size(p, 32, 7);
-    repeat i in 1->3 {
+    repeat i in [1..3] {
         k = f64(i);
         plot.add(p, curve, "k=${i}");
     }
@@ -171,7 +171,7 @@ fetch math;
 cell i32 main() {
     trail temps = [-2, 0, 4, 9, 14, 18, 20, 19, 15, 9, 4, 0];
     trail(math.Point) points;
-    repeat i in 0->len(temps) - 1 {
+    repeat i in [0..len(temps)) {
         push(points, math.Point(x: f64(i + 1), y: f64(temps[i])));
     }
     plot.Plot p = plot.new("Temperature by month", 1.0, 12.0);
@@ -208,7 +208,7 @@ cell i32 main() {
     trail hours = [1, 2, 2, 3, 4, 5, 6, 7];
     trail score = [52, 58, 55, 63, 66, 74, 73, 82];
     trail(math.Point) seen;
-    repeat i in 0->len(hours) - 1 {
+    repeat i in [0..len(hours)) {
         push(seen, math.Point(x: f64(hours[i]), y: f64(score[i])));
     }
     trail(math.Point) trend = [math.Point(x: 1.0, y: 52.0), math.Point(x: 7.0, y: 81.0)];

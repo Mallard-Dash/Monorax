@@ -159,7 +159,7 @@ typedef struct {
  *   <name> = <expr>              change one that already exists
  *   if <expr> { ... } [ else { ... } | else if ... ]
  *   chase <expr> { ... }         loop while <expr> is not 0
- *   repeat <name> in <a>-><b> [by <s>] { ... }
+ *   repeat <name> in [<a>..<b>] [by <s>] { ... }   (or ( and ))
  *                                counting loop: <name> goes from a to b,
  *                                both included, up or down, in steps of s
  *   repeat <name> in <t> { ... } every element of a collection (or key
@@ -191,6 +191,7 @@ typedef enum { STMT_RETURN, STMT_DECLARE, STMT_ASSIGN,
                                  * else block or -1, end = its first
                                  * value in route_items[], by = how many,
                                  * type / bits = x's                    */
+               STMT_DUMP,       /* dump x: frees var now               */
                STMT_ARM         /* one arm of a route (only reached
                                  * through it): body = its block, next =
                                  * the next arm, var = its number       */
@@ -217,7 +218,14 @@ typedef struct {
                          * direction                                     */
     Type type;          /* STMT_DECLARE / STMT_ASSIGN: the variable's type */
     int bits;           /* the same, for an int: its width (8 ... 64)     */
+    int open_start;     /* STMT_REPEAT: 1 for (a..: a itself is left out */
+    int open_end;       /* ... and 1 for ..b): b is left out             */
     int latch;          /* STMT_DECLARE: 1 for a latch                   */
+    int hold;           /* STMT_DECLARE: 1 for hold (never freed by itself) */
+    int renew;          /* STMT_ASSIGN: 1 when the variable was dumped
+                         * before, 2 when it may have been (parse_dump.c) */
+    int line;           /* where it starts, and where the block it is    */
+    int close_line;     /* the first statement of ends (for @memory trace) */
 } Stmt;
 
 /* One value of a route arm: a number or a range lo->hi (lo == hi for a
@@ -323,6 +331,8 @@ typedef struct {
                          * starts from                                   */
     int step;           /* ... where its steps start in steps[]          */
     int step_count;     /* ... and how many                              */
+    int looped;         /* the x of repeat x in t: the loop's, not to be
+                         * dumped                                        */
 } Var;
 
 /* Fields: e.x, e.pos.x, t[i].x, game.enemies[i].hp. Each one the parser
@@ -369,6 +379,7 @@ extern int shape_count;
  * and live in the data section (see where() in gen_util.c). */
 extern int global_base;
 extern int global_count;
+extern int trace_memory;        /* 1 with @memory trace                 */
 extern int orbit_cell;
 
 /* The program's command-line options: its Args { ... } (parse_args). Each
@@ -399,6 +410,8 @@ typedef struct {
     int owned_height;   /* owned_count when its body started            */
     int walked;         /* "each": the slot of the collection it goes
                          * through (a return must end that walk); else -1 */
+    int borrowed;       /* "each": the hidden slot with the element it
+                         * borrows (see gen_each), or 0 for none         */
 } Loop;
 
 /* The built-in cells for text, like Python's str methods: upper(t) is
@@ -504,6 +517,13 @@ void fail(int code, const char *expected, Token got);
 void fail_text(int code, const char *expected, const char *text, int len, int line);
 void warn(int line, const char *format, ...) __attribute__((format(printf, 2, 3)));
 void print_warnings(void);
+/* A range: [a..b], [a..b), (a..b] or (a..b). */
+typedef struct {
+    int start, end;             /* nodes[] of a and b                    */
+    int open_start, open_end;   /* 1 for ( and ): that end is left out   */
+    Token end_at;               /* where b starts, for messages          */
+} Range;
+
 void expect_keyword(const char *text);
 void expect_symbol(const char *text);
 Token expect_type(TokenType type, const char *description);
@@ -511,6 +531,8 @@ void skip_newlines(void);
 
 /* types.c */
 extern int type_given;
+int is_range_start(void);
+void parse_range(Range *r);
 int int_word(Token t);
 int is_number_word(Token t);
 const char *article(Type t);
@@ -586,6 +608,12 @@ int parse_scroll_builtin(Token name, int start, int count);
 void need_no_scroll(Type t, Token at, const char *where);
 void scroll_warnings(int func);
 
+/* parse_dump.c */
+extern int uses_dump;
+void need_holdable(Type type, Token at);
+int parse_dump(void);
+void check_dumps(int func);
+
 /* parse_route.c */
 int parse_route(void);
 
@@ -594,6 +622,7 @@ void gen_route(Stmt s, FILE *out);
 
 /* parse_stmt.c */
 int is_keyword(Token t, const char *text);
+int is_word(Token t, const char *word);
 void expect_open_brace(void);
 int parse_block(void);
 int parse_declare(void);
@@ -643,6 +672,7 @@ void gen_as(int n, Type to, FILE *out);
 void number_to_rax(Type type, FILE *out);
 void gen_narrow(int bits, FILE *out);
 int gen_any(int n, Type kind, FILE *out);
+int gen_kept(int n, Type kind, int later, FILE *out);
 void gen_num32(int n, FILE *out);
 void gen_fresh(int n, FILE *out);
 void store_number(int v, Type type, int bits, int value, FILE *out);
@@ -652,6 +682,8 @@ void gen_load_collection(int v, const char *reg, FILE *out);
 void gen_new_collection(int n, Type kind, FILE *out);
 void gen_print_collection(int n, int base, int width, int zero_pad, FILE *out);
 void gen_free_owned(int height, int except, FILE *out);
+void gen_trace_line(int line, FILE *out);
+void gen_trace_again(FILE *out);
 
 /* gen_math.c */
 void gen_division(Expr e, FILE *out);
@@ -684,8 +716,10 @@ void gen_expr(int n, FILE *out);
 
 /* expr_info.c */
 int mentions(int n, int var);
+int place_mentions(int v, int var);
 int scans_into(int n, int var);
-int reads_global(int n);
+int may_change(int n);
+int in_element(int v);
 int has_call(int n);
 int left_first(int left, int right);
 

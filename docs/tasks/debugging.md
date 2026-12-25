@@ -111,6 +111,21 @@ freed twice, or used after it was freed, with the C function where it
 happened. A correct Monorax program never has any of these, so a report
 points at a bug in the compiler or the runtime library.
 
+## See what is made and freed
+
+Put `@memory trace` at the top of the program to see every text,
+collection and shape it makes and frees, with the line and the cell where
+that happens:
+
+```text
+[memory] ln 13 in squares: made trail #3
+[memory] ln 26 in main: freed trail #3, made on ln 13 in squares (5 elements)
+```
+
+The lines go to stderr, so `./program 2>memory.txt` keeps them apart from
+what the program prints. See [@memory
+trace](../reference/language.md#memory-trace).
+
 ## Measure time and memory
 
 `monorax --stats program.mx` builds the program, runs it and shows how

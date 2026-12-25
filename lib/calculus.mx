@@ -70,7 +70,7 @@ cell f64 integrate(cell f64(f64) f, i32 what, f64 a, f64 b) {
     i32 pieces = 16
     f64 step = (b - a) / f64(pieces)
     f64 sum = 0.0
-    repeat i in 0->pieces - 1 {
+    repeat i in [0..pieces) {
         f64 x0 = a + f64(i) * step
         f64 x1 = a + f64(i + 1) * step
         if i == pieces - 1 {
@@ -98,7 +98,7 @@ cell f64 integral_inf(cell f64(f64) f, f64 a) {
     i32 n = 200000
     f64 h = 1.0 / f64(n)
     f64 sum = 0.0
-    repeat i in 0->n - 1 {
+    repeat i in [0..n) {
         f64 t = (f64(i) + 0.5) * h
         f64 rest = 1.0 - t
         sum += f(a + t / rest) / (rest * rest)
@@ -123,7 +123,7 @@ cell f64 trapezoid(cell f64(f64) f, f64 a, f64 b, i32 n) {
 cell f64 midpoint(cell f64(f64) f, f64 a, f64 b, i32 n) {
     f64 h = (b - a) / f64(n)
     f64 sum = 0.0
-    repeat i in 0->n - 1 {
+    repeat i in [0..n) {
         sum += f(a + (f64(i) + 0.5) * h)
     }
     return sum * h
@@ -219,7 +219,7 @@ cell math.Point extreme(cell f64(f64) f, f64 a, f64 b, f64 sign) {
     f64 step = (b - a) / f64(n)
     i32 best = 0
     f64 low = sign * f(a)
-    repeat i in 1->n {
+    repeat i in [1..n] {
         f64 y = sign * f(a + f64(i) * step)
         if y < low {
             low = y
@@ -233,7 +233,7 @@ cell math.Point extreme(cell f64(f64) f, f64 a, f64 b, f64 sign) {
     f64 d = lo + g * (hi - lo)
     f64 fc = sign * f(c)
     f64 fd = sign * f(d)
-    repeat i in 1->200 {
+    repeat i in [1..200] {
         if hi - lo < 0.000000000001 * math.maxd(1.0, math.absd(lo)) {
             stop
         }
@@ -280,7 +280,7 @@ cell f64 rk4_step(cell f64(f64, f64) f, f64 x, f64 y, f64 h) {
 cell f64 ode(cell f64(f64, f64) f, f64 x0, f64 y0, f64 x1, i32 steps) {
     f64 h = (x1 - x0) / f64(steps)
     f64 y = y0
-    repeat i in 0->steps - 1 {
+    repeat i in [0..steps) {
         y = rk4_step(f, x0 + f64(i) * h, y, h)
     }
     return y
@@ -290,7 +290,7 @@ cell f64 ode(cell f64(f64, f64) f, f64 x0, f64 y0, f64 x1, i32 steps) {
 cell f64 euler(cell f64(f64, f64) f, f64 x0, f64 y0, f64 x1, i32 steps) {
     f64 h = (x1 - x0) / f64(steps)
     f64 y = y0
-    repeat i in 0->steps - 1 {
+    repeat i in [0..steps) {
         y += h * f(x0 + f64(i) * h, y)
     }
     return y
@@ -302,7 +302,7 @@ cell trail(math.Point) ode_path(cell f64(f64, f64) f, f64 x0, f64 y0, f64 x1, i3
     f64 h = (x1 - x0) / f64(steps)
     f64 y = y0
     trail(math.Point) points = [math.Point(x: x0, y: y0)]
-    repeat i in 0->steps - 1 {
+    repeat i in [0..steps) {
         y = rk4_step(f, x0 + f64(i) * h, y, h)
         push(points, math.Point(x: x0 + f64(i + 1) * h, y: y))
     }

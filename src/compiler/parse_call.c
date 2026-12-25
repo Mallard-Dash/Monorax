@@ -368,7 +368,7 @@ static int parse_builtin(Token name) {
 /* Unknown cells that are well known from other languages. */
 static void hint_unknown_cell(Token name) {
     static const char *HINTS[][2] = {
-        { "append", "push" }, { "pop", "pull" }, { "length", "len" },
+        { "free", "dump" }, { "append", "push" }, { "pop", "pull" }, { "length", "len" },
         { "size", "len" }, { "contains", "has" }, { "reversed", "rev[...]" },
         { "reverse", "rev[...]" }, { "printf", "print" }, { "input", "scan" },
         { "read", "scan" }, { "scanf", "scan" }, { "str", "text" },

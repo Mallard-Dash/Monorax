@@ -1,18 +1,20 @@
 /* gen_loops.c: code for repeat loops.
  *
- * repeat i in a->b [by s] (gen_repeat) and repeat x in t / rev[t]
+ * repeat i in [a..b] [by s] (gen_repeat) and repeat x in t / rev[t]
  * (gen_each), called from gen_stmt. chase is short enough to stay there. */
 
 #include "monorax.h"
 
 void gen_repeat(Stmt s, FILE *out) {
-    /* repeat i in a->b by s: i, the end, the step size and the
+    /* repeat i in [a..b] by s: i, the end, the step size and the
      * direction each get a slot. a, b and s are computed once, before
-     * the first round, and the direction is fixed then too. The loop
-     * always runs at least once, since both ends are included:
+     * the first round. The step's sign is the direction (up without by):
      *
      *     i = a;  end = b;  size = |s| (1 without by, 1 if s is 0)
-     *     up = (i <= end)
+     *     up = (s >= 0)
+     *     ..b):    end = end - 1 (down: + 1); done if that overflows
+     *     [a..:    done if i is already past the end
+     *     (a..:    jmp .Lrepeat_next_N    (a itself is stepped over)
      * .Lrepeat_top_N:
      *     <body>
      * .Lrepeat_next_N:                    (skip jumps here)
@@ -24,7 +26,7 @@ void gen_repeat(Stmt s, FILE *out) {
      * .Lrepeat_end_N:                     (stop jumps here)
      *
      * Checking the distance (as an unsigned number) before stepping
-     * means i never goes past the end, so 0->2147483647 can't overflow
+     * means i never goes past the end, so [0..2147483647] can't overflow
      * and loop forever. Checking i against the end first means a body
      * that moves i past the end still ends the loop. */
     int id = label_count++;
@@ -33,21 +35,25 @@ void gen_repeat(Stmt s, FILE *out) {
     loc(s.hidden, end_at);
     loc(s.hidden + 1, size_at);
     loc(s.hidden + 2, up_at);
-    /* When both ends are numbers, the direction is known now: the
-     * loop only needs the code for that one. Without by, the step is
-     * 1, so "end - i < size" is the same as "i >= end" and the
-     * distance check can go. */
-    int known_up = -1;
-    if (nodes[s.value].kind == EXPR_NUMBER && nodes[s.end].kind == EXPR_NUMBER) {
-        known_up = nodes[s.value].value <= nodes[s.end].value;
-    }
+    /* Without by, or with a step written as a number, the direction is
+     * known now: the loop only needs the code for that one. Without by,
+     * the step is 1, so "end - i < size" is the same as "i >= end" and
+     * the distance check can go. */
+    int known_up = s.by < 0 ? 1
+                 : nodes[s.by].kind == EXPR_NUMBER ? nodes[s.by].value > 0 : -1;
 
-    gen_expr(s.value, out);
+    gen_num32(s.value, out);
     fprintf(out, "    movl %%eax, %s\n", i_at);
-    gen_expr(s.end, out);
+    gen_num32(s.end, out);
     fprintf(out, "    movl %%eax, %s\n", end_at);
     if (s.by >= 0) {
-        gen_expr(s.by, out);
+        gen_num32(s.by, out);
+        if (known_up < 0) {
+            fprintf(out, "    xorl %%ecx, %%ecx\n");   /* up = (s >= 0) */
+            fprintf(out, "    testl %%eax, %%eax\n");
+            fprintf(out, "    setns %%cl\n");
+            fprintf(out, "    movl %%ecx, %s\n", up_at);
+        }
         fprintf(out, "    movl %%eax, %%ecx\n");      /* size = |s| */
         fprintf(out, "    negl %%ecx\n");
         fprintf(out, "    cmovns %%ecx, %%eax\n");
@@ -57,21 +63,42 @@ void gen_repeat(Stmt s, FILE *out) {
         fprintf(out, ".Lrepeat_size_%d:\n", id);
         fprintf(out, "    movl %%eax, %s\n", size_at);
     }
-    if (known_up < 0) {
-        fprintf(out, "    movl %s, %%eax\n", i_at);    /* up?  */
+    if (s.open_end) {                       /* ..b): the last one is before b */
+        if (known_up < 0) {
+            fprintf(out, "    movl %s, %%eax\n", up_at);   /* up: -1, down: +1 */
+            fprintf(out, "    negl %%eax\n");
+            fprintf(out, "    leal 1(%%rax,%%rax), %%eax\n");
+            fprintf(out, "    addl %%eax, %s\n", end_at);
+        } else {
+            fprintf(out, "    %s $1, %s\n", known_up ? "subl" : "addl", end_at);
+        }
+        fprintf(out, "    jo .Lrepeat_end_%d\n", id);
+    }
+    if (s.open_start) {
+        fprintf(out, "    jmp .Lrepeat_next_%d\n", id);
+    } else if (known_up < 0) {
+        fprintf(out, "    movl %s, %%eax\n", i_at);
+        fprintf(out, "    cmpl $0, %s\n", up_at);
+        fprintf(out, "    je .Lrepeat_first_down_%d\n", id);
         fprintf(out, "    cmpl %s, %%eax\n", end_at);
-        fprintf(out, "    setle %%al\n");
-        fprintf(out, "    movzbl %%al, %%eax\n");
-        fprintf(out, "    movl %%eax, %s\n", up_at);
+        fprintf(out, "    jg .Lrepeat_end_%d\n", id);
+        fprintf(out, "    jmp .Lrepeat_top_%d\n", id);
+        fprintf(out, ".Lrepeat_first_down_%d:\n", id);
+        fprintf(out, "    cmpl %s, %%eax\n", end_at);
+        fprintf(out, "    jl .Lrepeat_end_%d\n", id);
+    } else {
+        fprintf(out, "    movl %s, %%eax\n", i_at);
+        fprintf(out, "    cmpl %s, %%eax\n", end_at);
+        fprintf(out, "    %s .Lrepeat_end_%d\n", known_up ? "jg" : "jl", id);
     }
 
     fprintf(out, ".Lrepeat_top_%d:\n", id);
-    loops[loop_count++] = (Loop){ id, "repeat", "next", owned_count, -1 };
+    loops[loop_count++] = (Loop){ id, "repeat", "next", owned_count, -1, 0 };
     gen_block(s.body, out);
     loop_count--;
     fprintf(out, ".Lrepeat_next_%d:\n", id);
     if (reg_of(s.var) >= 0 && known_up == 1 && s.by < 0) {
-        /* The usual repeat i in 1->n, with i in a register: compare and
+        /* The usual repeat i in [0..n), with i in a register: compare and
          * step it where it is. */
         fprintf(out, "    cmpl %s, %s\n", end_at, i_at);
         fprintf(out, "    jge .Lrepeat_end_%d\n", id);
@@ -122,6 +149,13 @@ void gen_repeat(Stmt s, FILE *out) {
     return;
 }
 
+static void give_back(int borrowed, FILE *out) {
+    if (borrowed) {
+        gen_load_collection(borrowed, "rdi", out);
+        gen_runtime_call("mx_give_back", out);
+    }
+}
+
 void gen_each(Stmt s, FILE *out) {
     /* repeat x in t: the runtime keeps a hidden position and hands
      * out one element per round (see mx_walk in runtime/collections.c). The
@@ -144,6 +178,18 @@ void gen_each(Stmt s, FILE *out) {
     int t = reversed ? coll.left : coll.value;
     int pos = slot(s.hidden);
 
+    /* repeat x in g[i].path: the body may take g[i] out of g, which frees
+     * it, or change i. So find the collection once, keep its address in
+     * the second hidden slot, and borrow it (runtime/borrow.c) until the loop
+     * is done. */
+    int borrowed = 0;
+    if (in_element(t)) {
+        gen_load_collection(t, "rdi", out);
+        gen_runtime_call("mx_borrow", out);
+        t = borrowed = s.hidden + 1;
+        fprintf(out, "    movq %%rax, %s\n", where(t));
+    }
+
     if (coll.type == T_TEXT) {
         /* repeat c in t: c is the loop's own text, made before the
          * first round and freed after the last (stop jumps to the end
@@ -157,6 +203,7 @@ void gen_each(Stmt s, FILE *out) {
         owned[owned_count++] = s.var;
         fprintf(out, "    movl $%d, %d(%%rbp)\n", reversed ? 2147483647 : 0, pos);
         fprintf(out, ".Leach_top_%d:\n", id);
+        gen_trace_line(s.line, out);
         fprintf(out, "    movq %s, %%rdi\n", where(t));
         fprintf(out, "    leaq %d(%%rbp), %%rsi\n", pos);
         fprintf(out, "    movq %s, %%rdx\n", where(s.var));
@@ -164,15 +211,17 @@ void gen_each(Stmt s, FILE *out) {
         gen_runtime_call("mx_walk_text", out);
         fprintf(out, "    cmpl $0, %%eax\n");
         fprintf(out, "    je .Leach_end_%d\n", id);
-        loops[loop_count++] = (Loop){ id, "each", "next", owned_count, -1 };
+        loops[loop_count++] = (Loop){ id, "each", "next", owned_count, -1, borrowed };
         gen_block(s.body, out);
         loop_count--;
         fprintf(out, ".Leach_next_%d:\n", id);
         fprintf(out, "    jmp .Leach_top_%d\n", id);
         fprintf(out, ".Leach_end_%d:\n", id);
+        gen_trace_line(s.line, out);
         fprintf(out, "    movq %s, %%rdi\n", where(s.var));
         gen_runtime_call("mx_free", out);
         owned_count--;
+        give_back(borrowed, out);
         return;
     }
 
@@ -187,21 +236,24 @@ void gen_each(Stmt s, FILE *out) {
         fprintf(out, "    movq %%rax, %s\n", where(s.var));
         owned[owned_count++] = s.var;
         fprintf(out, ".Leach_top_%d:\n", id);
+        gen_trace_line(s.line, out);
         gen_load_collection(t, "rdi", out);
         fprintf(out, "    movq %s, %%rsi\n", where(s.var));
         fprintf(out, "    movl $%d, %%edx\n", s.name.line);
         gen_runtime_call("mx_scroll_walk", out);
         fprintf(out, "    cmpl $0, %%eax\n");
         fprintf(out, "    je .Leach_end_%d\n", id);
-        loops[loop_count++] = (Loop){ id, "each", "next", owned_count, -1 };
+        loops[loop_count++] = (Loop){ id, "each", "next", owned_count, -1, borrowed };
         gen_block(s.body, out);
         loop_count--;
         fprintf(out, ".Leach_next_%d:\n", id);
         fprintf(out, "    jmp .Leach_top_%d\n", id);
         fprintf(out, ".Leach_end_%d:\n", id);
+        gen_trace_line(s.line, out);
         fprintf(out, "    movq %s, %%rdi\n", where(s.var));
         gen_runtime_call("mx_free", out);
         owned_count--;
+        give_back(borrowed, out);
         return;
     }
 
@@ -219,6 +271,7 @@ void gen_each(Stmt s, FILE *out) {
         gen_runtime_call("mx_walk_start", out);
         fprintf(out, "    movl $%d, %d(%%rbp)\n", reversed ? 2147483647 : 0, pos);
         fprintf(out, ".Leach_top_%d:\n", id);
+        gen_trace_line(s.line, out);
         gen_load_collection(t, "rdi", out);
         fprintf(out, "    leaq %d(%%rbp), %%rsi\n", pos);
         fprintf(out, "    movq %s, %%rdx\n", where(s.var));
@@ -226,17 +279,19 @@ void gen_each(Stmt s, FILE *out) {
         gen_runtime_call("mx_walk_any", out);
         fprintf(out, "    cmpl $0, %%eax\n");
         fprintf(out, "    je .Leach_end_%d\n", id);
-        loops[loop_count++] = (Loop){ id, "each", "next", owned_count, t };
+        loops[loop_count++] = (Loop){ id, "each", "next", owned_count, t, borrowed };
         gen_block(s.body, out);
         loop_count--;
         fprintf(out, ".Leach_next_%d:\n", id);
         fprintf(out, "    jmp .Leach_top_%d\n", id);
         fprintf(out, ".Leach_end_%d:\n", id);
+        gen_trace_line(s.line, out);
         gen_load_collection(t, "rdi", out);
         gen_runtime_call("mx_walk_end", out);
         fprintf(out, "    movq %s, %%rdi\n", where(s.var));
         gen_runtime_call("mx_free", out);
         owned_count--;
+        give_back(borrowed, out);
         return;
     }
 
@@ -253,13 +308,14 @@ void gen_each(Stmt s, FILE *out) {
     gen_runtime_call(IS_SHAPE(s.type) ? "mx_walk_shape" : "mx_walk", out);
     fprintf(out, "    cmpl $0, %%eax\n");
     fprintf(out, "    je .Leach_end_%d\n", id);
-    loops[loop_count++] = (Loop){ id, "each", "next", owned_count, t };
+    loops[loop_count++] = (Loop){ id, "each", "next", owned_count, t, borrowed };
     gen_block(s.body, out);
     loop_count--;
     fprintf(out, ".Leach_next_%d:\n", id);
     fprintf(out, "    jmp .Leach_top_%d\n", id);
     fprintf(out, ".Leach_end_%d:\n", id);
+    gen_trace_line(s.line, out);
     gen_load_collection(t, "rdi", out);
     gen_runtime_call("mx_walk_end", out);
-    return;
+    give_back(borrowed, out);
 }

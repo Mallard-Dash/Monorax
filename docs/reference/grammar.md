@@ -27,8 +27,10 @@ statement (a name, a number, a text, `)`, `]`, `}`, `return`, `print`,
 ## Programs and cells
 
 ```text
-program    = NEWLINE* { "fetch" NAME NEWLINE NEWLINE* }
+program    = NEWLINE* { setting NEWLINE NEWLINE* }   (only in the program's file)
+             { "fetch" NAME NEWLINE NEWLINE* }
              part { NEWLINE* part } NEWLINE* EOF
+setting    = "@" "memory" "trace"
 part       = function | shape | orbit | args    (at most one orbit per file;
                                                  args: once, in the program's file)
 function   = "cell" type NAME "(" [ param { "," param } ] ")" block
@@ -41,8 +43,8 @@ args       = "Args" [ STRING ] "{" NEWLINE* { option NEWLINE NEWLINE* } "}"
 option     = ( "flag" | int | "f64" | "text" )
              NAME STRING STRING [ "=" expr ]
            | "trail" "(" "text" ")" NAME [ STRING ]
-declare    = [ "latch" ] type NAME [ "=" expr ]
-           | ( "array" | "trail" ) [ "(" element ")" ] NAME "[" expr "]"
+declare    = [ "latch" | "hold" ] type NAME [ "=" expr ]
+           | [ "hold" ] ( "array" | "trail" ) [ "(" element ")" ] NAME "[" expr "]"
 int        = "i8" | "i16" | "i32" | "i64"
 type       = int | "f64" | "flag" | "text" | "scroll"
            | "cell" type "(" [ type { "," type } ] ")"   (a cell value)
@@ -67,6 +69,7 @@ statement  = ( "return" expr
              | repeat
              | "stop"
              | "skip"
+             | "dump" NAME
              | ( "print" | "emit" ) "(" [ expr ] ")"
              | scan
              | call
@@ -75,8 +78,9 @@ if         = "if" expr block [ "else" ( if | block ) ]
 route      = "route" expr "{" NEWLINE* { arm NEWLINE* }
              [ "else" block NEWLINE* ] "}"   (else also as } else {)
 arm        = value { "," value } block
-value      = expr [ "->" expr ]             (fixed values; ranges for ints)
-repeat     = "repeat" NAME "in" expr "->" expr [ "by" expr ] block
+value      = expr | range                   (fixed values; ranges for ints)
+range      = ( "[" | "(" ) expr ".." expr ( "]" | ")" )
+repeat     = "repeat" NAME "in" range [ "by" expr ] block
            | "repeat" NAME "in" ( place | rev ) block
 place      = NAME { "." NAME | "[" expr "]" }   (fields, and elements of
                                                  collections of shapes: t[i].x)

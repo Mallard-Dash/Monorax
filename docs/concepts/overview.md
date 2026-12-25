@@ -134,11 +134,17 @@ program is compiled**: each one when the block that made it ends (also
 when `stop`, `skip` or `return` leave the block early). A text or
 collection that a cell returns is handed over to the caller instead.
 
-There is no garbage collector and no reference counting, so a program
-never pauses to clean up, and there is nothing to free by hand. The price
+There is no garbage collector, so a program never pauses to clean up, and
+nothing has to be freed by hand; [`dump`](../reference/language.md#dump-and-hold)
+frees a value earlier when that helps. (One case is decided while the program
+runs: an element that is taken out of its collection while a cell still
+uses it is freed when that cell is done.) The price
 is the rule above: a collection belongs to exactly one variable, and
 others get copies or borrow it as a parameter. How the compiler keeps track
 is explained in [Code generation](../development/codegen.md#freeing-texts-and-collections).
+
+To watch it happen, put [`@memory
+trace`](../reference/language.md#memory-trace) at the top of a program.
 
 ## Talking to the world
 

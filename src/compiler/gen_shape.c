@@ -167,7 +167,7 @@ int gen_shape(int n, FILE *out) {
 
 /* a == b or a != b of two shapes: mx_shape_equal(a, b, flags). */
 void gen_shape_compare(Expr e, FILE *out) {
-    int free_left = gen_shape(e.left, out);
+    int free_left = gen_kept(e.left, nodes[e.left].type, has_call(e.right), out);
     fprintf(out, "    pushq %%rax\n");
     push_depth++;
     int free_right = gen_shape(e.right, out);

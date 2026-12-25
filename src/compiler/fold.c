@@ -86,8 +86,8 @@ void need_no_overflow(Token op, long long a, long long b, int bits) {
         fail(4, expected, op);
     }
     if (over) {
-        snprintf(expected, sizeof expected, "a result that fits a %s (it is "
-                 "outside %s)", bits == 32 ? "int" : "i64",
+        snprintf(expected, sizeof expected, "a result that fits an %s (it is "
+                 "outside %s)", bits == 32 ? "i32" : "i64",
                  bits == 32 ? "-2147483648 to 2147483647"
                             : "-9223372036854775808 to 9223372036854775807");
         fail(4, expected, op);

@@ -276,7 +276,7 @@ cell math.Roots zero_in(Poly p, f64 a, f64 b) {
     if (fa < 0.0) == (fb < 0.0) {
         return math.Roots(count: 0)
     }
-    repeat i in 1->200 {
+    repeat i in [1..200] {
         f64 middle = (a + b) / 2.0
         if middle == a || middle == b {
             stop
@@ -325,7 +325,7 @@ cell math.Roots solve(cell f64(f64) f, f64 a, f64 b) {
     if (fa < 0.0) == (fb < 0.0) {
         return math.Roots(count: 0)
     }
-    repeat i in 1->200 {
+    repeat i in [1..200] {
         f64 middle = (a + b) / 2.0
         if middle == a || middle == b {
             stop
@@ -348,7 +348,7 @@ cell math.Roots solve(cell f64(f64) f, f64 a, f64 b) {
 ## A zero of f near the guess x, with Newton's method: fast, but it may
 ## miss (count 0) when the slope is flat or the guess is far away.
 cell math.Roots newton(cell f64(f64) f, f64 x) {
-    repeat i in 1->100 {
+    repeat i in [1..100] {
         f64 y = f(x)
         if math.absd(y) < 0.000000000001 {
             return math.Roots(count: 1, x1: x, x2: x)
@@ -368,7 +368,7 @@ cell f64 area(cell f64(f64) f, f64 a, f64 b) {
     i32 n = 1000
     f64 h = (b - a) / f64(n)
     f64 sum = f(a) + f(b)
-    repeat i in 1->n - 1 {
+    repeat i in [1..n) {
         f64 x = a + f64(i) * h
         if i % 2 == 1 {
             sum += 4.0 * f(x)

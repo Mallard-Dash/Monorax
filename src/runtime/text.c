@@ -29,6 +29,9 @@ static void text_reserve(MxColl *t, long long need) {
         cap = INT_MAX - 1;
     }
     t->chars = checked(realloc(t->chars, (size_t)cap + 1));
+    if (mx_tracing && t->cap > 0) {
+        trace_grew(t, cap);
+    }
     t->cap = (int)cap;
     mx_stats.grown++;
 }
@@ -199,14 +202,21 @@ MxColl *mx_text_copy(MxColl *t) {
     return text_make(t->chars, t->len);
 }
 
-/* dst = src: dst takes over src's characters; src is used up. dst stays
- * the same text object, so its variable doesn't change address. */
+/* dst = src: dst takes over src's characters; src gets dst's old ones and
+ * is freed. dst stays the same text object, so its variable doesn't change
+ * address. */
 void mx_text_set(MxColl *dst, MxColl *src) {
-    free(dst->chars);
+    char *chars = dst->chars;
+    int len = dst->len, cap = dst->cap;
     dst->chars = src->chars;
     dst->len = src->len;
     dst->cap = src->cap;
-    src->chars = NULL;
+    src->chars = chars;
+    src->len = len;
+    src->cap = cap;
+    if (mx_tracing) {
+        trace_swap(dst, src);
+    }
     mx_free(src);
 }
 

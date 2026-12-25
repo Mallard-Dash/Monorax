@@ -3,7 +3,8 @@
  *
  * The compiler turns a .mx file into assembly; `monorax` links it with the
  * files in src/runtime/ (built into build/runtime.o): errors.c,
- * collections.c, colltext.c, shape.c, scroll.c, menu.c, keys.c, text.c, textfn.c, io.c and stats.c. It holds the collections (array, trail, atlas) and text:
+ * collections.c, colltext.c, shape.c, borrow.c, scroll.c, menu.c, keys.c,
+ * text.c, textfn.c, io.c, args.c, stats.c and trace.c. It holds the collections (array, trail, atlas) and text:
  * making them, growing them, finding keys, joining and cutting text,
  * printing, reading input with scan, and the runtime errors that go with
  * them. The generated code calls these functions with the normal
@@ -89,7 +90,7 @@ struct MxShapeInfo {
  * The generated code reads field k at offset 16 + 8 * k. */
 typedef struct {
     int kind;                   /* MX_SHAPE */
-    int unused;
+    int borrows;                /* see borrow.c */
     const MxShapeInfo *info;
     long long f[];
 } MxShape;
@@ -120,6 +121,7 @@ typedef struct {
     const MxShapeInfo *shape;   /* array, trail, atlas: the elements (an
                                  * atlas's values) are shapes of this kind,
                                  * kept as their addresses; else NULL    */
+    int borrows;        /* see borrow.c                                 */
 } MxColl;
 
 /* An atlas holds at most this many keys, so its hash table (four slots
@@ -131,6 +133,11 @@ typedef struct {
 /* collections.c */
 MxColl *mx_new(int kind, int len, int line);
 void mx_free(MxColl *c);
+
+/* borrow.c */
+MxColl *mx_borrow(MxColl *c);
+void mx_give_back(MxColl *c);
+
 MxColl *mx_copy(MxColl *src, int kind, int reversed);
 void mx_assign(MxColl *dst, MxColl *src);
 void mx_assign_free(MxColl *dst, MxColl *src);
@@ -271,6 +278,9 @@ void runtime_error(int line, const char *format, ...);
 __attribute__((noreturn)) void fatal(const char *message);
 void *checked(void *p);
 
+/* borrow.c */
+MxShape *own_pulled(MxShape *s);
+
 /* collections.c */
 int places(MxColl *c);
 int is_dead(MxColl *c, int i);
@@ -330,5 +340,17 @@ typedef struct {
     long long grown;                /* times a collection or text grew    */
 } MxStats;
 extern MxStats mx_stats;
+
+/* trace.c: @memory trace. Only call these when mx_tracing is set. */
+extern int mx_tracing;
+extern int mx_trace_line;
+extern const char *mx_trace_cell;
+void trace_made(void *at, int kind, const char *name);
+void trace_freed(void *at);
+void trace_waits(void *at);
+void trace_grew(void *at, long long room);
+void trace_swap(void *a, void *b);
+void trace_pause(void);
+void mx_trace_go_on(void);
 
 #endif

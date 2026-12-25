@@ -9,15 +9,7 @@
 
 /* Two texts: left in %rdi, right in %rsi, their flags in %edx and %ecx. */
 static void gen_two_texts(int left, int right, FILE *out) {
-    int free_left;
-    if (nodes[left].kind == EXPR_VARIABLE && left_first(left, right)) {
-        /* g + f() with g an orbit text: f may change g, so take a copy
-         * of g first (a text variable keeps its address when it changes). */
-        gen_text_owned(left, out);
-        free_left = 1;
-    } else {
-        free_left = gen_text(left, out);
-    }
+    int free_left = gen_kept(left, T_TEXT, has_call(right), out);
     fprintf(out, "    pushq %%rax\n");
     push_depth++;
     int free_right = gen_text(right, out);
@@ -130,15 +122,20 @@ static void gen_text_function(Expr e, FILE *out) {
     int flags = 0;
     for (int i = 0; i < e.right; i++) {
         int arg = args[e.left + i];
+        int later = 0;                      /* does an argument after it call? */
+        for (int j = i + 1; j < e.right; j++) {
+            later |= has_call(args[e.left + j]);
+        }
         if (fn->args[i] == T_TEXT) {
-            flags |= gen_text(arg, out) << i;
-        } else if (is_collection(fn->args[i]) && nodes[arg].kind == EXPR_VARIABLE) {
+            flags |= gen_kept(arg, T_TEXT, later, out) << i;
+        } else if (is_collection(fn->args[i]) && nodes[arg].kind == EXPR_VARIABLE && !later) {
             gen_load_collection(nodes[arg].value, "rax", out);    /* join(t, ...) */
         } else if (is_collection(fn->args[i])) {
-            gen_new_collection(arg, fn->args[i], out);   /* a [...] or a result */
+            /* a [...], a result, or a copy of t in join(t, f()) */
+            gen_new_collection(arg, fn->args[i], out);
             flags |= 1 << i;
         } else {
-            gen_expr(arg, out);
+            gen_num32(arg, out);            /* chr(n) */
         }
         fprintf(out, "    pushq %%rax\n");
         push_depth++;
@@ -174,6 +171,21 @@ static void gen_get_any(Expr e, FILE *out) {
     gen_runtime_call("mx_get_any", out);
 }
 
+/* An end of t[a:b] in %eax. An end outside the text means the text's own
+ * end, so an i64 too big for an i32 becomes the biggest (or smallest) one
+ * instead of an error. */
+static void gen_slice_end(int n, FILE *out) {
+    gen_expr(n, out);
+    if (nodes[n].type == T_NUM64) {
+        fprintf(out, "    movq $2147483647, %%rcx\n");
+        fprintf(out, "    cmpq %%rcx, %%rax\n");
+        fprintf(out, "    cmovg %%rcx, %%rax\n");
+        fprintf(out, "    movq $-2147483648, %%rcx\n");
+        fprintf(out, "    cmpq %%rcx, %%rax\n");
+        fprintf(out, "    cmovl %%rcx, %%rax\n");
+    }
+}
+
 int gen_text(int n, FILE *out) {
     Expr e = nodes[n];
     switch (e.kind) {
@@ -197,13 +209,13 @@ int gen_text(int n, FILE *out) {
             gen_get_any(e, out);            /* an element of a trail(text) */
             return 1;
         }
-        if (is_global(e.left) && has_call(e.right)) {
+        if ((is_global(e.left) || is_path(e.left)) && has_call(e.right)) {
             /* g[f()]: f may change g, so read a copy taken before it. */
             fprintf(out, "    movq %s, %%rdi\n", where(e.left));
             gen_runtime_call("mx_text_copy", out);
             fprintf(out, "    pushq %%rax\n");
             push_depth++;
-            gen_expr(e.right, out);
+            gen_num32(e.right, out);
             fprintf(out, "    movl %%eax, %%esi\n");
             fprintf(out, "    popq %%rdi\n");
             push_depth--;
@@ -212,7 +224,7 @@ int gen_text(int n, FILE *out) {
             gen_runtime_call("mx_text_at", out);
             return 1;
         }
-        gen_expr(e.right, out);
+        gen_num32(e.right, out);
         fprintf(out, "    movl %%eax, %%esi\n");
         fprintf(out, "    movq %s, %%rdi\n", where(e.left));
         fprintf(out, "    movl $%d, %%edx\n", e.op.line);
@@ -223,7 +235,8 @@ int gen_text(int n, FILE *out) {
         int from = args[e.left], to = args[e.left + 1];
         /* g[f():b] of an orbit text g: f may change g, so slice a copy
          * taken before the ends are worked out. */
-        int copy = is_global((int)e.value) && (has_call(from) || has_call(to));
+        int copy = (is_global((int)e.value) || is_path((int)e.value)) &&
+                   (has_call(from) || has_call(to));
         if (copy) {
             fprintf(out, "    movq %s, %%rdi\n", where(e.value));
             gen_runtime_call("mx_text_copy", out);
@@ -232,12 +245,12 @@ int gen_text(int n, FILE *out) {
             push_depth += 2;
         }
         if (from >= 0) {
-            gen_expr(from, out);
+            gen_slice_end(from, out);
             fprintf(out, "    pushq %%rax\n");
             push_depth++;
         }
         if (to >= 0) {
-            gen_expr(to, out);
+            gen_slice_end(to, out);
             fprintf(out, "    movl %%eax, %%edx\n");
         } else {
             fprintf(out, "    movl $0, %%edx\n");
@@ -273,16 +286,16 @@ int gen_text(int n, FILE *out) {
         }
         /* t * count, or count * t */
         if (nodes[e.left].type == T_TEXT) {
-            int free_it = gen_text(e.left, out);
+            int free_it = gen_kept(e.left, T_TEXT, has_call(e.right), out);
             fprintf(out, "    pushq %%rax\n");
             push_depth++;
-            gen_expr(e.right, out);
+            gen_num32(e.right, out);
             fprintf(out, "    movl %%eax, %%esi\n");
             fprintf(out, "    popq %%rdi\n");
             push_depth--;
             fprintf(out, "    movl $%d, %%edx\n", free_it);
         } else {
-            gen_expr(e.left, out);
+            gen_num32(e.left, out);
             fprintf(out, "    pushq %%rax\n");
             push_depth++;
             int free_it = gen_text(e.right, out);

@@ -3,7 +3,7 @@
  *   route  = "route" expr "{" NEWLINE* { arm NEWLINE* }
  *            [ "else" block NEWLINE* ] "}"
  *   arm    = value { "," value } block
- *   value  = expr [ "->" expr ]          (a range: int routes only)
+ *   value  = expr | range                (a range: int routes only)
  *
  * The subject is an int (any width, a flag too) or a text, worked out
  * once. Exactly one arm runs: the first whose values hold the subject,
@@ -54,31 +54,45 @@ static long long read_number(int n, Type type, int bits, Token at) {
     return nodes[n].value;
 }
 
-/* value = expr [ "->" expr ] */
-static void parse_route_value(int s, int arm) {
-    RouteItem *item = &route_items[route_item_count++];
+/* value = expr | range */
+static void parse_route_value(int s, int arm, RouteItem *item) {
     item->arm = arm;
     item->at = peek();
-    int n = parse_expr();
-    item->node = n;
     Type type = stmts[s].type;
-    if (type == T_TEXT) {
-        need_fit(T_TEXT, n);
-        read_text_value(item, n);
-        if (peek().type == TOK_SYMBOL && is_text(peek(), "->")) {
-            fail(34, "a single text (ranges like 1->5 are for int routes)", peek());
+    if (is_range_start()) {
+        if (type == T_TEXT) {
+            fail(34, "a single text (ranges like [1..5] are for int routes)", peek());
+        }
+        Range r;
+        parse_range(&r);
+        item->node = r.start;
+        item->lo = read_number(r.start, type, stmts[s].bits, item->at);
+        item->hi = read_number(r.end, type, stmts[s].bits, r.end_at);
+        /* Without its open ends. (a > b first, so neither can overflow.) */
+        if (item->lo > item->hi || (item->lo == item->hi && (r.open_start || r.open_end))) {
+            fail(34, "a range from low to high (like [1..5])", r.end_at);
+        }
+        item->lo += r.open_start;
+        item->hi -= r.open_end;
+        if (item->lo > item->hi) {
+            fail(34, "a range with a number in it", r.end_at);
         }
         return;
     }
-    item->lo = item->hi = read_number(n, type, stmts[s].bits, item->at);
+    int n = parse_expr();
+    item->node = n;
     if (peek().type == TOK_SYMBOL && is_text(peek(), "->")) {
-        advance();
-        Token to = peek();
-        item->hi = read_number(parse_expr(), type, stmts[s].bits, to);
-        if (item->hi < item->lo) {
-            fail(34, "a range from low to high (like 1->5)", to);
-        }
+        fail(27, "a range in brackets (1->5 is now [1..5])", peek());
     }
+    if (peek().type == TOK_SYMBOL && is_text(peek(), "..")) {
+        fail(1, "a bracket around the range (like [1..5])", peek());
+    }
+    if (type == T_TEXT) {
+        need_fit(T_TEXT, n);
+        read_text_value(item, n);
+        return;
+    }
+    item->lo = item->hi = read_number(n, type, stmts[s].bits, item->at);
 }
 
 /* Orders for qsort: numbers by where they start, texts by length, then
@@ -143,8 +157,11 @@ int parse_route(void) {
     if (type == T_NUM && nodes[subject].kind == EXPR_VARIABLE) {
         stmts[s].bits = vars[nodes[subject].value].bits;
     }
-    stmts[s].end = route_item_count;
     stmts[s].else_body = -1;
+    /* This route's values. They go into route_items[] at its end, all in a
+     * row: a route inside one of its arms adds its own there first. */
+    RouteItem *items = NULL;
+    int count = 0, room = 0;
 
     expect_open_brace();
     skip_newlines();
@@ -161,7 +178,15 @@ int parse_route(void) {
             int arm = new_stmt(STMT_ARM);
             stmts[arm].var = arms;
             while (1) {
-                parse_route_value(s, arms);
+                if (count == room) {
+                    room = room ? 2 * room : 16;
+                    items = realloc(items, sizeof(RouteItem) * (size_t)room);
+                    if (items == NULL) {
+                        fprintf(stderr, "out of memory\n");
+                        exit(1);
+                    }
+                }
+                parse_route_value(s, arms, &items[count++]);
                 if (!(peek().type == TOK_SYMBOL && is_text(peek(), ","))) {
                     break;
                 }
@@ -183,7 +208,13 @@ int parse_route(void) {
         skip_newlines();
     }
     expect_symbol("}");
-    stmts[s].by = route_item_count - stmts[s].end;
+    stmts[s].end = route_item_count;
+    stmts[s].by = count;
+    if (count > 0) {
+        memcpy(&route_items[route_item_count], items, sizeof(RouteItem) * (size_t)count);
+        route_item_count += count;
+    }
+    free(items);
     check_overlaps(stmts[s].end, stmts[s].by, type == T_TEXT);
     leave();
     return s;

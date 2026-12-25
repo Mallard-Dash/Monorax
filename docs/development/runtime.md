@@ -16,6 +16,7 @@ library; all their names start with `mx_`.
 | [`collections.c`](../../src/runtime/collections.c) | making, copying and freeing collections; array, trail and atlas of ints; the hash table; walking |
 | [`colltext.c`](../../src/runtime/colltext.c) | collections with texts in them; `split` and `join` |
 | [`shape.c`](../../src/runtime/shape.c) | shapes: making, copying, assigning, freeing, comparing, showing; collections of shapes |
+| [`borrow.c`](../../src/runtime/borrow.c) | keeping an element alive while a cell or a loop uses it |
 | [`text.c`](../../src/runtime/text.c) | texts: making, joining, comparing, indexing, slicing; building `"${...}"` |
 | [`textfn.c`](../../src/runtime/textfn.c) | the text functions (`upper`, `find`, `replace`, `i32(t)` ...) |
 | [`io.c`](../../src/runtime/io.c) | `print` and `emit` of texts and collections, `scan`, showing decimals |
@@ -25,6 +26,7 @@ library; all their names start with `mx_`.
 | [`args.c`](../../src/runtime/args.c) | the command line of a program with `Args`: `mx_args`, the cheat sheet, "did you mean" |
 | [`errors.c`](../../src/runtime/errors.c) | runtime errors and the crash handler |
 | [`stats.c`](../../src/runtime/stats.c) | the counters `monorax --stats` shows |
+| [`trace.c`](../../src/runtime/trace.c) | the lines of `@memory trace` |
 
 `bin/monorax` compiles each file and joins them into one object,
 `build/runtime.o`, with `ld -r` (not into an archive, so every part is
@@ -183,6 +185,19 @@ itself. That is why pulling from a collection of shapes, or giving it a
 new value, while a loop goes through it is a runtime error: it would free
 the loop's shape.
 
+### Borrowed elements
+
+A cell called with an element (`f(t[i])`, `f(t[i].path)`) may take that
+element out of `t` while it uses it, and so may the body of
+`repeat x in t[i].path`. The generated code therefore calls `mx_borrow()`
+on the value first and `mx_give_back()` afterwards
+([`borrow.c`](../../src/runtime/borrow.c)). `mx_free` doesn't free a
+borrowed value: it sets the lowest bit of its `borrows` (the borrows are
+counted in steps of 2), and the last `mx_give_back()` frees it. When
+`pull` takes out a shape that is borrowed, or has something borrowed in
+it, `own_pulled()` gives the new owner a copy, so its changes don't show
+in the borrowed one. Everything else has one owner and needs no count.
+
 ## Print and scan
 
 - **Numbers** are formatted by `text_add_number()`: decimal, hex or binary,
@@ -322,6 +337,20 @@ numbers.
 A collection made or freed without `mx_new` / `mx_free` must keep the
 counts even, like `mx_assign` does: its copy is counted as made and the
 old elements (`gone`) as freed.
+
+## The trace
+
+With `@memory trace`, `main` sets `mx_tracing`, and the generated code
+stores the line and the cell's name in `mx_trace_line` and
+`mx_trace_cell` before every statement and after every call. Wherever the
+runtime makes, grows or frees a value it calls `trace_made()`,
+`trace_grew()` or `trace_freed()`, only when `mx_tracing` is set.
+[`trace.c`](../../src/runtime/trace.c) gives every value a number and
+finds it again by its address in a hash table. `=` moves contents between
+two addresses, and there `trace_swap()` moves the numbers along. While
+`print` writes a value the lines wait (`trace_pause()`), so they come
+after the line break. New code that makes or frees a value without
+`mx_new` / `mx_free` must call these too.
 
 ## Changing the runtime
 

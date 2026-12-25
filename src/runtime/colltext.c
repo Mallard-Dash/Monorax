@@ -110,7 +110,7 @@ long long mx_pull_any(MxColl *c, int line) {
     check_not_walked(c, line);
     long long v = c->values[--c->len];
     if (c->shape) {
-        return v;
+        return (long long)own_pulled((MxShape *)v);
     }
     if (!c->text_values) {
         return (int)v;
@@ -130,7 +130,8 @@ long long mx_pull_key_any(MxColl *c, long long key, int free_key) {
         long long v = c->values[at];
         c->values[at] = 0;
         remove_key(c, at, s);
-        result = c->shape ? v : !c->text_values ? (int)v
+        result = c->shape ? (long long)own_pulled((MxShape *)v)
+                 : !c->text_values ? (int)v
                  : v != 0 ? v : (long long)text_make("", 0);
     }
     drop_key(c, key, free_key);

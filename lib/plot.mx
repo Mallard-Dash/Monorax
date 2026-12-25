@@ -80,7 +80,7 @@ cell i32 add(Plot p, cell f64(f64) f, text name) {
     }
     Series s = Series(name: name, kind: 0)
     i32 n = 800
-    repeat i in 0->n {
+    repeat i in [0..n] {
         f64 x = p.x_min + (p.x_max - p.x_min) * f64(i) / f64(n)
         push(s.points, math.Point(x: x, y: f(x)))
     }
@@ -192,7 +192,7 @@ cell Segment clip(f64 x0, f64 y0, f64 x1, f64 y1, f64 w, f64 h) {
     f64 t1 = 1.0
     f64 dx = x1 - x0
     f64 dy = y1 - y0
-    repeat side in 0->3 {
+    repeat side in [0..3] {
         f64 pk = 0.0
         f64 qk = 0.0
         route side {
@@ -331,13 +331,13 @@ cell text picture(Plot given, flag colors) {
     ## the axes, where 0 is inside the ranges
     if p.y_min <= 0.0 && p.y_max >= 0.0 {
         i32 y0 = i32(math.round(p.y_max * ys))
-        repeat x in 0->columns * 2 - 1 {
+        repeat x in [0..columns * 2) {
             dot(bits, owner, columns, rows, x, y0, 1)
         }
     }
     if p.x_min <= 0.0 && p.x_max >= 0.0 {
         i32 x0 = i32(math.round(-p.x_min * xs))
-        repeat y in 0->rows * 4 - 1 {
+        repeat y in [0..rows * 4) {
             dot(bits, owner, columns, rows, x0, y, 1)
         }
     }
@@ -411,7 +411,7 @@ cell text picture(Plot given, flag colors) {
         i32 before = math.max(0, margin + 1 + (columns - len(p.title)) / 2)
         out = out + " " * before + p.title + "\n"
     }
-    repeat r in 0->rows - 1 {
+    repeat r in [0..rows) {
         text left = " " * margin + "│"
         if r == 0 {
             left = " " * (margin - len(top) - 1) + top + " ┤"
@@ -422,7 +422,7 @@ cell text picture(Plot given, flag colors) {
         }
         text line = left
         i32 now = 0
-        repeat c in 0->columns - 1 {
+        repeat c in [0..columns) {
             i32 at = r * columns + c
             i32 want = owner[at]
             if colors && want != now {
@@ -550,7 +550,7 @@ cell text svg_text(Plot given) {
     out = out + "<style>\n@media (prefers-color-scheme: dark) {\n"
     out = out + "  .bg { fill: #191919 } .grid { stroke: #2c2c2c } .axis { stroke: #5a5a5a } .tick { fill: #9c9c9c }\n"
     out = out + "  .title, .name { fill: #efefef } .dot { stroke: #191919 }\n"
-    repeat i in 0->7 {
+    repeat i in [0..7] {
         out = out + "  .k${i} { stroke: ${color_of(i, 1)} } .f${i} { fill: ${color_of(i, 1)} }\n"
     }
     out = out + "}\n</style>\n"
@@ -586,7 +586,7 @@ cell text svg_text(Plot given) {
     out = out + "<clipPath id=\"area\"><rect x=\"${left|.1}\" y=\"${top|.1}\" width=\"${right - left|.1}\" height=\"${bottom - top|.1}\"/></clipPath>\n<g clip-path=\"url(#area)\">\n"
     ## lines first, dots on top
     i32 i = 0
-    repeat pass in 0->1 {
+    repeat pass in [0..1] {
         i = 0
         repeat s in p.series {
             text paint = color_of(i, 0)
@@ -679,7 +679,7 @@ cell i32 svg(Plot p, text path) {
 ## The 8 series colors as JavaScript texts: '#257de0', ...
 cell text quoted(flag dark) {
     text out = ""
-    repeat i in 0->7 {
+    repeat i in [0..7] {
         if i > 0 {
             out = out + ", "
         }

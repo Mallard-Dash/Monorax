@@ -194,12 +194,18 @@ MxScroll *mx_scroll_open(MxColl *path, int free_path, int line) {
         open_scrolls->prev = s;
     }
     open_scrolls = s;
+    if (mx_tracing) {
+        trace_made(s, MX_SCROLL, s->path);
+    }
     return s;
 }
 
 /* At the end of the scroll's block (from mx_free): write what is
  * waiting, then close the file. */
 void scroll_close(MxScroll *s) {
+    if (mx_tracing) {
+        trace_freed(s);
+    }
     int err = write_waiting(s);
     if (s->fd >= 0 && close(s->fd) != 0 && err == 0) {
         err = errno;            /* some file systems report a failed write here */

@@ -48,8 +48,8 @@ from pieces, such as a row of a table or a picture, or for a prompt.
 
 ```
 cell i32 main() {
-    repeat row in 1->3 {
-        repeat col in 1->4 {
+    repeat row in [1..3] {
+        repeat col in [1..4] {
             emit("${row * col|4}");
         }
         print();

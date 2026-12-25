@@ -11,7 +11,7 @@ In this order, with `x += 1` first:
 |---|---|---|---|
 | 1 | **`x += 1`** *(done, and `-=`)* | Small | Less typing everywhere |
 | 2 | **Print without a line break** *(done: `emit`)*, **and a left-aligned width** | Small | Easier tables and drawings |
-| 3 | **Let `repeat` run zero times** when there's nothing to count | Small to medium | Fewer surprising bugs |
+| 3 | **Let `repeat` run zero times** *(done: `[a..b)`)* | Small to medium | Fewer surprising bugs |
 | 4 | **Global variables and constants** *(done: `Orbit` and `latch`)* | Medium | No more constants disguised as cells, and `random` becomes possible |
 | 5 | **Read and write files** *(done: `scroll`)* | Medium | Programs that keep their data between runs, and real tools |
 | 6 | **`route`** (switch) *(done)* | Medium | Replaces long `if / else if` chains |
@@ -25,9 +25,9 @@ In this order, with `x += 1` first:
    without ending the line. Still to do: the width option (`${t|10}`)
    only pads on the left, so a left-aligned column needs padding written
    by hand.
-3. **`repeat` that can run zero times.** Today `repeat i in a->b` always
-   runs at least once, so `repeat i in 0->len(t) - 1` runs for an empty
-   `t` too (for `0` and `-1`), and such loops need `chase` instead. See
+3. **`repeat` that can run zero times** *(done)*: ranges are written with
+   brackets, `[0..len(t))`, that include or leave out each end, and only
+   count down with a step below 0. An empty range doesn't run. See
    [repeat over a range](../reference/language.md#repeat-over-a-range).
 4. **Global variables and constants** *(done)*: a file's `Orbit`
    holds its global variables, and `latch` makes values that never change
@@ -55,7 +55,7 @@ In this order, with `x += 1` first:
    problems (open files kept too long, lost or interleaved lines), this
    can be changed to that one, or a second kind of scroll can be added.
 6. **`route`** *(done)*: picks one block by an int or text, with values,
-   `a->b` ranges and `else`; dense small numbers become a jump table (see
+   `[a..b]` ranges and `else`; dense small numbers become a jump table (see
    [route](../reference/language.md#route)). Possible later: a route that
    gives a value (`text name = route n { ... }`).
 7. **`shape`** *(done)*: values with named fields, collections of them,
@@ -251,7 +251,7 @@ like `t3 = add t1, t2`) would make two things much easier:
 - **Faster code**: building a constant `[...]` once instead of at every
   call, inlining small cells, and
   leaving out index checks that can never fail (`t[i]` in
-  `repeat i in 0->len(t) - 1`). These are hard to do on the tree, and
+  `repeat i in [0..len(t))`). These are hard to do on the tree, and
   natural on simple instructions.
 - **Other processors**: ARM64 (a Mac, a Raspberry Pi) would be a new back
   end that turns the intermediate form into its instructions, instead of
@@ -265,9 +265,10 @@ the old and new compiler compared on the same programs.
 ## Memory handling (planned)
 
 Today every collection is freed automatically at the end of the block that
-made it (see [Memory](../reference/language.md#memory)). This is the agreed plan
-for giving more control later. Each step is only built when a real program
-needs it.
+made it (see [Memory](../reference/language.md#memory)). `hold` and `dump`
+are the Monorax words for allocating and freeing by hand. This is the
+agreed plan for giving more control; what is left is built when a real
+program needs it.
 
 **The idea: decide per value, not per region.** A switch that changes how
 memory works for a whole file or block would make the same code mean
@@ -277,15 +278,15 @@ one value, where it is made:
 | Want | How | Example |
 |---|---|---|
 | A value that outlives its block | Return it, or assign it to an outer variable: it is handed over, not freed | `return numbers` (works today) |
-| Free memory early | `free x`; using `x` afterwards is a compile error | `free buffer` |
-| Full control over one value | `keep`: never freed automatically; the compiler warns if it is never freed | `keep trail cache = []` |
+| Free memory early | `dump x`; using `x` afterwards is a compile error, until it gets a new value | `dump buffer` (works today) |
+| Full control over one value | `hold`: never freed automatically, only by `dump`; the compiler warns if it may never be dumped | `hold trail cache = []` (works today) |
 
-**File settings with their own syntax** (`@` isn't a Monorax character
-yet, so it can't be confused with a variable). They don't change what the
+**File settings with their own syntax**: `@` is used for nothing else, so
+a setting can't be confused with a variable. They don't change what the
 code means:
 
 ```
-@memory trace       ## print every allocation and free while the program runs
+@memory trace       ## print every allocation and free while the program runs (done)
 @memory manual      ## practice mode: nothing is freed automatically, and the
                     ## compiler lists every value that is never freed
 ```
@@ -297,7 +298,10 @@ bytes: `mass(x)` is `4` for an `i32`, more for a collection.
 
 1. Automatic freeing at the end of the block, returning hands a value
    over, `=` copies. *(done, with the collections)*
-2. `@memory trace`: cheap to build, and it makes everything visible.
+2. `@memory trace`: every allocation and free, with its line. *(done, see
+   [@memory trace](../reference/language.md#memory-trace))*
 3. `mass(x)`.
-4. `free x`, then `keep`, then `@memory manual`, only if needed.
+4. `dump x` and `hold`. *(done, see [dump and
+   hold](../reference/language.md#dump-and-hold))*
+5. `@memory manual`, only if needed.
 

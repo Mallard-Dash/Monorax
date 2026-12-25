@@ -82,7 +82,7 @@
       "name": "entity.name.type.shape.monorax"
     },
     "repeat-header": {
-      "comment": "repeat i in 1->10 by 2 {   -> in and by are keywords only here",
+      "comment": "repeat i in [1..10] by 2 {   -> in and by are keywords only here",
       "begin": "\\b(repeat)\\s+([A-Za-z_][A-Za-z0-9_]*)",
       "beginCaptures": {
         "1": { "name": "keyword.control.monorax" },
@@ -110,11 +110,11 @@
         },
         {
           "name": "storage.modifier.monorax",
-          "match": "\\b(latch)\\b"
+          "match": "\\b(latch|hold)\\b"
         },
         {
           "name": "keyword.control.monorax",
-          "match": "\\b(if|else|chase|repeat|stop|skip|return|route)\\b"
+          "match": "\\b(if|else|chase|repeat|stop|skip|return|route|dump)\\b"
         },
         {
           "name": "storage.type.monorax",
@@ -123,6 +123,11 @@
         {
           "name": "keyword.other.monorax",
           "match": "\\b(cell|extern|shape|fetch|mass|rev)\\b"
+        },
+        {
+          "comment": "@memory trace: a setting of the program, at the top of its file",
+          "name": "keyword.other.setting.monorax",
+          "match": "^\\s*@\\s*[a-z]+(\\s+[a-z]+)?"
         },
         {
           "name": "constant.language.monorax",
@@ -150,7 +155,7 @@
         },
         {
           "name": "keyword.operator.range.monorax",
-          "match": "->"
+          "match": "\\.\\."
         },
         {
           "name": "keyword.operator.arithmetic.monorax",

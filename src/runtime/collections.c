@@ -43,6 +43,9 @@ void reserve(MxColl *c, int need) {
         c->keys = checked(realloc(c->keys, sizeof(long long) * (size_t)cap));
         c->dead = checked(realloc(c->dead, (size_t)cap));
     }
+    if (mx_tracing && c->cap > 0) {
+        trace_grew(c, cap);
+    }
     c->cap = (int)cap;
 }
 
@@ -60,6 +63,9 @@ MxColl *mx_new(int kind, int len, int line) {
     mx_stats.made[c->kind]++;
     if (++mx_stats.alive > mx_stats.peak_alive) {
         mx_stats.peak_alive = mx_stats.alive;
+    }
+    if (mx_tracing) {
+        trace_made(c, c->kind, NULL);
     }
     c->text_values = (kind & MX_TEXT_VALUES) != 0;
     c->text_keys = (kind & MX_TEXT_KEYS) != 0;
@@ -86,6 +92,16 @@ void mx_free(MxColl *c) {
     if (c->kind == MX_SCROLL) {
         scroll_close((MxScroll *)c);    /* writes what waits, closes the file */
         return;
+    }
+    if (c->borrows) {
+        c->borrows |= 1;           /* in use: mx_give_back frees it (borrow.c) */
+        if (mx_tracing) {
+            trace_waits(c);
+        }
+        return;
+    }
+    if (mx_tracing) {
+        trace_freed(c);
     }
     mx_stats.freed++;
     mx_stats.alive--;
@@ -296,15 +312,23 @@ void mx_assign(MxColl *dst, MxColl *src) {
     /* dst's own elements go: free them as mx_free would, keeping dst. */
     MxColl old = *dst;
     old.chars = NULL;
+    old.borrows = 0;
     MxColl *gone = checked(malloc(sizeof *gone));
     *gone = old;
+    if (mx_tracing) {
+        trace_swap(dst, gone);
+    }
     mx_free(gone);
     copy->kind = dst->kind;
     copy->text_values = dst->text_values;   /* src may be an empty [] */
     copy->text_keys = dst->text_keys;
     copy->shape = dst->shape;
-    copy->walking = dst->walking;   /* loops going through dst go on */
+    copy->walking = dst->walking;   /* loops going through dst go on, */
+    copy->borrows = dst->borrows;   /* and whoever borrows it too   */
     *dst = *copy;
+    if (mx_tracing) {
+        trace_swap(copy, dst);
+    }
     free(copy);     /* for mx_stats: copy counted as made, gone as freed */
 }
 

@@ -112,7 +112,7 @@ static void print_parts(int first, int count, int depth) {
 static void print_stmt(Stmt s, int depth) {
     printf("%*s", depth * 2, "");
     switch (s.kind) {
-    case STMT_DECLARE: printf("Declare %s%.*s\n", s.latch ? "latch " : "",
+    case STMT_DECLARE: printf("Declare %s%.*s\n", s.latch ? "latch " : s.hold ? "hold " : "",
                               s.name.len, s.name.start); break;
     case STMT_ASSIGN:  printf("Assign %.*s\n", s.name.len, s.name.start);  break;
     case STMT_RETURN:  printf("Return\n"); break;
@@ -122,6 +122,7 @@ static void print_stmt(Stmt s, int depth) {
     case STMT_EMIT:    printf("Emit\n");   break;
     case STMT_CALL:    printf("Call statement\n"); break;
     case STMT_REPEAT:  printf("Repeat %.*s\n", s.name.len, s.name.start); break;
+    case STMT_DUMP:    printf("Dump %.*s\n", s.name.len, s.name.start); break;
     case STMT_STOP:    printf("Stop\n");   break;
     case STMT_SKIP:    printf("Skip\n");   break;
     case STMT_SET:     printf("Set %.*s\n", s.name.len, s.name.start); break;
@@ -154,7 +155,7 @@ static void print_stmt(Stmt s, int depth) {
                 } else if (r.lo == r.hi) {
                     printf("%*s%lld\n", (depth + 2) * 2, "", r.lo);
                 } else {
-                    printf("%*s%lld->%lld\n", (depth + 2) * 2, "", r.lo, r.hi);
+                    printf("%*s[%lld..%lld]\n", (depth + 2) * 2, "", r.lo, r.hi);
                 }
             }
             printf("%*sDo\n", (depth + 1) * 2, "");
@@ -173,9 +174,9 @@ static void print_stmt(Stmt s, int depth) {
     }
 
     if (s.kind == STMT_REPEAT) {
-        printf("%*sFrom\n", (depth + 1) * 2, "");
+        printf("%*sFrom%s\n", (depth + 1) * 2, "", s.open_start ? " (left out)" : "");
         print_expr(s.value, depth + 2);
-        printf("%*sTo\n", (depth + 1) * 2, "");
+        printf("%*sTo%s\n", (depth + 1) * 2, "", s.open_end ? " (left out)" : "");
         print_expr(s.end, depth + 2);
         if (s.by >= 0) {
             printf("%*sBy\n", (depth + 1) * 2, "");

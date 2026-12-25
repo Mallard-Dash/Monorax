@@ -169,12 +169,13 @@ The compiler's files share their types and functions through
 | `compiler/parse_orbit.c` | parser | the top-level blocks: `Orbit` (global variables and latches) and `Args` (command-line options), into the hidden start cell |
 | `compiler/parse_route.c` | parser | the `route` statement: its arms, fixed values and ranges, overlap checks (ERROR 34) |
 | `compiler/parse_cellvalue.c` | parser | cells as values: the `cell f64(f64)` type and its signatures (`sigs[]`), a cell's name as a value, calls through a cell variable, where one can't go (ERROR 36) |
+| `compiler/parse_dump.c` | parser | `hold` and `dump`: what can be dumped, and the check that follows every way through a cell so nothing is used after its `dump` (ERROR 38) |
 | `compiler/parse_scroll.c` | parser | scrolls (files): `scroll(path)`, `push`/`pull`/`has`/`save`/`wipe` on one, `found`, where a scroll can't go (ERROR 35), the warnings about writes that never reach the file |
 | `compiler/parse_shape.c` | parser | shapes: finding and reading them, shape names in types, `Point(x: 1)` (`parse_new`), fields as paths (`parse_postfix`) |
 | `compiler/gen_util.c` | code generator | stack slots and registers, number conversions, runtime calls, building collections |
 | `compiler/gen_math.c` | code generator | operands, conditions (`gen_branch`), division, bitwise operators, `i64` and `f64` operators, runtime-error helpers, overflow checks (`gen_overflow_check`, `gen_fits`) |
 | `compiler/gen_expr.c` | code generator | `gen_expr`, texts (`gen_text`), text functions |
-| `compiler/expr_info.c` | code generator | questions about an expression: what it uses (`mentions`, `scans_into`), whether it reads an orbit variable or calls something (`left_first`) |
+| `compiler/expr_info.c` | code generator | questions about an expression: what it uses (`mentions`, `scans_into`), whether it reads something a call may change (`may_change`, `left_first`) |
 | `compiler/gen_shape.c` | code generator | shapes: where a field is (`path_where`), making one, comparing, the shape tables for the runtime |
 | `compiler/gen_call.c` | code generator | calls to cells and to C functions, calls through a cell value and the wrappers for extern cells used as values, the collection built-ins, `menu` and the scroll built-ins |
 | `compiler/gen_loops.c` | code generator | `repeat` loops (also over a scroll's lines) |
@@ -187,6 +188,7 @@ The compiler's files share their types and functions through
 | `runtime/collections.c` | runtime | array, trail and atlas, the hash table |
 | `runtime/colltext.c` | runtime | collections of text, `split`, `join` |
 | `runtime/shape.c` | runtime | shapes: making, copying, assigning, freeing, comparing and showing them; collections of shapes |
+| `runtime/borrow.c` | runtime | keeping an element alive while a cell or a loop uses it |
 | `runtime/text.c`, `textfn.c` | runtime | texts and building them; the text functions |
 | `runtime/io.c` | runtime | `print`, `scan`, showing decimals |
 | `runtime/scroll.c` | runtime | scrolls (files): reading and writing lines, writing what waits at exit and on Ctrl-C, `kill` or a crash |
@@ -194,6 +196,7 @@ The compiler's files share their types and functions through
 | `runtime/keys.c` | runtime | single key presses, for `lib/keys.mx` (extern cells) |
 | `runtime/args.c` | runtime | command-line options: `mx_args`, `--help`, "did you mean" |
 | `runtime/stats.c` | runtime | the counters for `monorax --stats` |
+| `runtime/trace.c` | runtime | the lines of `@memory trace` |
 | `tools/measure.c` | — | `build/measure`: times a command and reports its peak memory, for `monorax -v` and `--stats` |
 
 Files are kept at about 300 to 600 lines; one that grows past that is

@@ -9,7 +9,7 @@
  * runs, or the else block, or none.
  *
  *     <subject>                           route x {
- *     <dispatch to .Lroute_N_k>               1, 5->9 {
+ *     <dispatch to .Lroute_N_k>               1, [5..9] {
  *     jmp .Lroute_else_N                          <arm 0>
  * .Lroute_N_0:                                }
  *     <arm 0>                                 else {

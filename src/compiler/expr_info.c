@@ -1,8 +1,8 @@
 /* expr_info.c: questions about an expression, asked before its code is
  * written (and by the parser).
  *
- * Does it use a variable (mentions), scan into one (scans_into), read an
- * orbit variable (reads_global), or call something that may change one
+ * Does it use a variable (mentions), scan into one (scans_into), read
+ * something a call may change (may_change), or make such a call
  * (has_call)? The code generator uses the answers to keep the order of
  * evaluation safe (left_first) and to pick faster code only when it gives
  * the same result (t = t + x in place, x = x + 1 in place). */
@@ -94,6 +94,12 @@ int mentions(int n, int var) {
     return uses(n, var, 0);
 }
 
+/* Does x = ... or t[i] = ... to the place v (a variable or a path) use
+ * variable var? */
+int place_mentions(int v, int var) {
+    return same_place(v, var) || path_uses(v, var, 0);
+}
+
 int scans_into(int n, int var) {
     return uses(n, var, 1);
 }
@@ -144,39 +150,63 @@ static int any_part(int n, int (*test)(Expr e)) {
     }
 }
 
-static int is_global_read(Expr e) {
+/* An orbit variable, or a field or element of a shape: other cells can
+ * change what is in it. */
+static int is_open(int v) {
+    return is_global(v) || is_path(v);
+}
+
+/* Does e read something a cell can change? An orbit variable, or what a
+ * collection or shape holds, which cells share. */
+static int is_open_read(Expr e) {
     switch (e.kind) {
     case EXPR_VARIABLE:
-        return is_global(root_of((int)e.value));
-    case EXPR_INDEX: case EXPR_REV:
-        return is_global(root_of(e.left));
+        return is_open((int)e.value) || is_collection(e.type) || IS_SHAPE(e.type);
+    case EXPR_INDEX:                    /* t[i]: only of a text is it t's own */
+        return is_open(e.left) || e.type != T_TEXT || e.value != 0;
+    case EXPR_REV:
+        return is_open(e.left) || e.type != T_TEXT;
     case EXPR_SLICE: case EXPR_SCAN:
-        return is_global(root_of((int)e.value));
+        return is_open((int)e.value);
     default:
         return 0;
     }
 }
 
 /* Something that may change a variable while it runs: a call (the cell
- * may change an orbit variable), scan, push or pull. */
+ * may change an orbit variable, or a collection or shape it shares),
+ * scan, push or pull. */
 static int is_change(Expr e) {
     return e.kind == EXPR_CALL || e.kind == EXPR_SCAN ||
            (e.kind == EXPR_BUILTIN && (e.value == B_PUSH || e.value == B_PULL));
 }
 
-int reads_global(int n) {
-    return any_part(n, is_global_read);
+int may_change(int n) {
+    return any_part(n, is_open_read);
 }
 
 int has_call(int n) {
     return any_part(n, is_change);
 }
 
-/* The failsafe for orbit variables: the code computes the right side of
- * an operator first when that is faster, which is the same as left first
- * as long as the right side can't change what the left side reads. A call
- * can change an orbit variable, so when the left side reads one and the
- * right side calls something, the left side must go first, as written. */
+/* The code computes the right side of an operator first when that is
+ * faster, which is the same as left first as long as the right side can't
+ * change what the left side reads. A call can change an orbit variable, or
+ * a collection or shape: in t[0] + f(t), f may change t[0]. So when the
+ * left side reads one of those and the right side calls something, the
+ * left side must go first, as written. */
 int left_first(int left, int right) {
-    return reads_global(left) && has_call(right);
+    return may_change(left) && has_call(right);
+}
+
+/* Is v found through an element of a collection (t[i], t[i].path)? Its
+ * owner can take that element out, and free it, while v is in use. A field
+ * of a shape variable stays the same object for as long as the shape. */
+int in_element(int v) {
+    for (int i = 0; is_path(v) && i < vars[v].step_count; i++) {
+        if (steps[vars[v].step + 3 * i] < 0) {
+            return 1;
+        }
+    }
+    return 0;
 }

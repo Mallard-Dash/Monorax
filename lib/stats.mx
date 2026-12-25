@@ -46,7 +46,7 @@ cell linalg.Matrix from(trail numbers) {
         fail("from: an empty trail, data needs a number")
     }
     linalg.Matrix v = linalg.zeros(len(numbers), 1)
-    repeat i in 0->len(numbers) - 1 {
+    repeat i in [0..len(numbers)) {
         v.at[i].v = f64(numbers[i])
     }
     return v
@@ -97,7 +97,7 @@ cell linalg.Matrix sorted(linalg.Matrix data) {
     linalg.Matrix down = linalg.sort_down(data)
     linalg.Matrix up = down
     i32 n = linalg.size(down)
-    repeat i in 0->n - 1 {
+    repeat i in [0..n) {
         up.at[i].v = down.at[n - 1 - i].v
     }
     return up
@@ -166,7 +166,7 @@ cell f64 covariance(linalg.Matrix xs, linalg.Matrix ys) {
     f64 mx = mean(xs)
     f64 my = mean(ys)
     f64 sum = 0.0
-    repeat i in 0->linalg.size(xs) - 1 {
+    repeat i in [0..linalg.size(xs)) {
         sum += (xs.at[i].v - mx) * (ys.at[i].v - my)
     }
     return sum / f64(linalg.size(xs) - 1)

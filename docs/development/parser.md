@@ -306,6 +306,17 @@ each other even when a value inside adds parts of its own.
   it is parsed and calls `warn()` (tables.c). The warnings are printed
   by `print_warnings()` once the whole program is read, so a program
   with an error shows only the error.
+- **`hold` and `dump`** are in
+  [`parse_dump.c`](../../src/compiler/parse_dump.c). `check_dumps()` runs
+  after a cell with one of them is parsed. It walks the statements the way
+  the program would run them, with two marks per variable: it may have its
+  value, it may be dumped. Where ways come together (after an `if` or
+  `route`, at `stop` and `skip`) the marks are joined, and a loop's body is
+  walked again until its start has no new marks. Using a variable marked as
+  dumped is `ERROR 38`; a `hold` that still may have its value at the end
+  of its block, a `stop`, `skip` or `return` gets a warning. The check also
+  notes on `x = value` whether `x` was dumped before (`Stmt.renew`), for the
+  code generator.
 - **Text functions** (`upper`, `find`, `split`, `join`, `i32(t)` ...) are
   rows of the `TEXT_FUNCTIONS` table: name, runtime function, argument
   types and result type. One function, `text_function_node()`, checks
