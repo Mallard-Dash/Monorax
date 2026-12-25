@@ -1,0 +1,45 @@
+## Shift 9: one sweep for every wave. t runs from 0.0 up to 1.0.
+fetch math;
+
+cell f64 sine(f64 t) {
+    return math.sin(2.0 * math.PI * t);
+}
+
+## 1.0 in the first half, -1.0 from 0.5 on.
+cell f64 square(f64 t) {
+    if t < 0.5 {
+        return 1.0;
+    }
+    return -1.0;
+}
+
+## A straight line from -1.0 up towards 1.0.
+cell f64 saw(f64 t) {
+    return 2.0 * t - 1.0;
+}
+
+cell i32 sweep(cell f64(f64) wave, i32 samples) {
+    repeat i in [0..samples) {
+        f64 t = f64(i) / samples;
+        print("${wave(t)|.2}");
+    }
+    return samples;
+}
+
+cell i32 main() {
+    text kind;
+    i32 samples;
+    scan(kind);
+    scan(samples);
+    route kind {
+        "sine" {
+            sweep(sine, samples);
+        }
+        "square" {
+            sweep(square, samples);
+        }
+        "saw" {
+            sweep(saw, samples);
+        }
+    }
+}

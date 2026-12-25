@@ -1,0 +1,18 @@
+@title Black Box Recorder
+@machine recorder
+@needs scroll | push( | has(
+@brief
+If the power fails, only what is on tape survives. A `scroll` is an open file: `push` writes a line at its end, and `repeat line in tape` reads the lines that are left. The file is saved and closed for you.
+@goal
+Push every line of input to the tape, numbered from 1, like `1 pump on`. Then read the tape back and print only the lines that have `ALERT` in them, counting them.
+@notes
+scroll notes = scroll("notes.txt");
+push(notes, "buy valves");
+repeat line in notes {
+    print(line);
+}
+print(has("red alert", "red"));   ## 1
+@hint
+To write: `n += 1;` then `push(tape, "${n} ${line}");`
+@hint
+To read: `repeat entry in tape {`, and in it `if has(entry, "ALERT") {`.

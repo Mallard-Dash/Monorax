@@ -209,7 +209,7 @@ int parse_rev(void) {
         var = find_global(module, name);
         if (var < 0) {
             char expected[200];
-            snprintf(expected, sizeof expected, "an Orbit variable (%s.mx has "
+            snprintf(expected, sizeof expected, "an Orbit variable (%s.rax has "
                      "no Orbit variable called %.*s)", modules[module].name,
                      name.len, name.start);
             fail(30, expected, name);
@@ -530,7 +530,7 @@ int parse_call(void) {
     int f = find_func(module, name);
     if (f < 0 && module != current_module) {
         char expected[160];
-        snprintf(expected, sizeof expected, "a cell that %s.mx has",
+        snprintf(expected, sizeof expected, "a cell that %s.rax has",
                  modules[module].name);
         fail(15, expected, name);
     }

@@ -6,7 +6,7 @@ window (with the values under the mouse) or saved as an SVG image. Make a
 `Plot`, add functions and points to it, then draw it. It fetches
 [math](math.md).
 
-Source: [`lib/plot.mx`](../../lib/plot.mx).
+Source: [`lib/plot.rax`](../../lib/plot.rax).
 
 ## Cheat sheet
 

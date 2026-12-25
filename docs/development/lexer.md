@@ -17,11 +17,11 @@ mkdir -p build
 
 # The parser (uses the lexer through token.h)
 gcc -Wall -Wextra -o build/parser src/compiler/*.c
-build/parser program.mx
+build/parser program.rax
 
 # The lexer on its own: prints one line per token
 gcc -Wall -Wextra -DLEXER_MAIN -o build/lexer src/compiler/lexer.c
-build/lexer program.mx
+build/lexer program.rax
 ```
 
 `lex()` stores its tokens in a `Token` array (see
@@ -29,7 +29,7 @@ build/lexer program.mx
 `main` that prints them is only compiled in with `-DLEXER_MAIN`.
 
 The lexer takes exactly one argument: the path to a Monorax source file
-(`.mx`). It reads the whole file into memory and tokenizes it.
+(`.rax`). It reads the whole file into memory and tokenizes it.
 
 Example input:
 
@@ -65,7 +65,7 @@ The comment produces no output. The two `NEWLINE` tokens mark where the
 | Situation | Message (on stderr) | Exit code |
 |---|---|---|
 | Success | none | `0` |
-| No file given, or more than one | `usage: build/lexer <file.mx>` | `1` |
+| No file given, or more than one | `usage: build/lexer <file.rax>` | `1` |
 | File cannot be opened or read | `could not read <path>` | `1` |
 | Unknown character in the source | `[ERROR 8 - Expected a valid character, Got <c> on ln <n>]` (for a `.`, with a hint that Monorax has no methods) | `1` |
 | More tokens than the array passed to `lex()` holds (can't happen in the compiler, which makes the array big enough) | `[ERROR 9 - Expected a shorter program, Got too many tokens on ln <n>]` | `1` |

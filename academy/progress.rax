@@ -1,0 +1,73 @@
+## progress: finished levels and the player's rank, kept in a scroll.
+
+fetch levels;
+
+Orbit {
+    latch text FILE = "academy_progress.txt";
+    trail(i32) done;            ## the numbers of the finished levels
+}
+
+cell text rank() {
+    route len(done) {
+        0 {
+            return "Night-Shift Trainee";
+        }
+        1, 2 {
+            return "Card Puncher";
+        }
+        [3..5] {
+            return "Tape Loader";
+        }
+        [6..8] {
+            return "Console Operator";
+        }
+        9, 10, 11 {
+            return "Systems Programmer";
+        }
+        else {
+            return "Language Engineer";
+        }
+    }
+}
+
+cell i32 store() {
+    scroll s = scroll("academy_progress.txt");
+    wipe(s);
+    push(s, "rank ${rank()}");
+    repeat n in done {
+        push(s, "done ${n} ${levels.title(n)}");
+    }
+    return len(done);
+}
+
+cell i32 load() {
+    scroll s = scroll("academy_progress.txt");
+    repeat line in s {
+        trail(text) words = split(line, " ");
+        if words[0] == "done" && len(words) > 1 && isnum(words[1]) {
+            i32 n = i32(words[1]);
+            if n >= 1 && n <= levels.COUNT && !has(done, n) {
+                push(done, n);
+            }
+        }
+    }
+    return len(done);
+}
+
+cell i32 finish(i32 n) {
+    if !has(done, n) {
+        push(done, n);
+        store();
+    }
+    return len(done);
+}
+
+cell i32 reset() {
+    done = [];
+    return store();
+}
+
+## Level 1 is always open, the others once the one before is finished.
+cell flag open_level(i32 n) {
+    return n == 1 || has(done, n) || has(done, n - 1);
+}

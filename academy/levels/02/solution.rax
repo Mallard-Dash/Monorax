@@ -1,0 +1,19 @@
+## Shift 2: a dial that rolls over.
+
+cell i32 main() {
+    i8 dial = 120;      ## 8 bits: -128 to 127
+    i32 total = 0;      ## 32 bits: about two billion
+    i32 pulse;
+
+    ## Each line of input is one pulse from the pump.
+    chase scan(pulse) {
+        ## 1. This stops the program once the dial passes 127.
+        dial = wrap(dial + pulse);
+
+        total += pulse;
+
+    }
+
+    print("dial ${dial}");
+    print("total ${total}");
+}

@@ -1,0 +1,21 @@
+## Shift 3: send each capsule down the right chute.
+
+cell text chute(i32 code) {
+    route code {
+        [0..49] {
+            return "LOCAL";
+        }
+        ## Add an arm for 50 to 99, and one for 100.
+
+        else {
+            return "RETURN";
+        }
+    }
+}
+
+cell i32 main() {
+    i32 code;
+    chase scan(code) {
+        print("${code} ${chute(code)}");
+    }
+}

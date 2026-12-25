@@ -1,0 +1,4 @@
+# The compiled game, what it builds while running, and the player's progress
+/academy
+/build/
+/academy_progress.txt

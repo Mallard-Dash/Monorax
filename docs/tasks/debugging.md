@@ -58,9 +58,9 @@ a number's bits.
 syntax tree, the assembly, and the commands it ran.
 
 ```text
-$ monorax -v double.mx
+$ monorax -v double.rax
 monorax: compiler is up to date (build/parser)
-monorax: syntax tree of double.mx:
+monorax: syntax tree of double.rax:
     Function double(n)
       Return
         Binary *
@@ -82,9 +82,9 @@ Each stage can also be run on its own:
 
 | To see | Run |
 |---|---|
-| the tokens | `gcc -DLEXER_MAIN -o build/lexer src/compiler/lexer.c`, then `build/lexer program.mx` |
-| the syntax tree | `build/parser program.mx` |
-| the assembly | `build/parser program.mx -o program.s` |
+| the tokens | `gcc -DLEXER_MAIN -o build/lexer src/compiler/lexer.c`, then `build/lexer program.rax` |
+| the syntax tree | `build/parser program.rax` |
+| the assembly | `build/parser program.rax -o program.s` |
 
 The tree shows how an expression was grouped, which answers most
 precedence questions. For `print(a + 2 << 3)`:
@@ -105,7 +105,7 @@ out before the program runs.) What each stage does is explained in
 
 ## Check memory
 
-`monorax --check-memory program.mx` builds the program with
+`monorax --check-memory program.rax` builds the program with
 AddressSanitizer. When it runs, it reports memory that is never freed,
 freed twice, or used after it was freed, with the C function where it
 happened. A correct Monorax program never has any of these, so a report
@@ -128,12 +128,12 @@ trace](../reference/language.md#memory-trace).
 
 ## Measure time and memory
 
-`monorax --stats program.mx` builds the program, runs it and shows how
+`monorax --stats program.rax` builds the program, runs it and shows how
 long each step took, the peak memory, and how many collections and texts
 the program made and freed, compared with the last time:
 
 ```text
-$ monorax --stats coll.mx
+$ monorax --stats coll.rax
 ...
 monorax: run stats
     run time          1.1 ms     (previous: 1.2 ms, -12.2%)
@@ -153,7 +153,7 @@ The program is ordinary machine code, so `gdb` works on it. Keep the
 assembly so you can match it up:
 
 ```sh
-build/parser program.mx -o program.s
+build/parser program.rax -o program.s
 gcc -g program.s src/runtime/*.c -lm -o program
 gdb ./program
 (gdb) break mxc_fib         # a cell called fib

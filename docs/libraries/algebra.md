@@ -6,7 +6,7 @@ integrate, add, multiply or solve it; or pass any cell that takes and
 gives an `f64` to find its slope, zeros and area. It fetches
 [math](math.md).
 
-Source: [`lib/algebra.mx`](../../lib/algebra.mx).
+Source: [`lib/algebra.rax`](../../lib/algebra.rax).
 
 ## Cheat sheet
 

@@ -1,0 +1,14 @@
+## Shift 5: cool the reactor down to its target.
+
+cell i32 main() {
+    i32 heat;
+    i32 target;
+    scan(heat);
+    scan(target);
+    i32 ticks = 0;
+
+    ## While heat is above target: cool, count, and print the tick.
+
+
+    print("stable at ${heat} after ${ticks} ticks");
+}

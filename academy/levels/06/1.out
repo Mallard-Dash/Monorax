@@ -1,0 +1,3 @@
+Component(name: "relay", watts: 5, count: 12)
+load 60 W
+load 180 W

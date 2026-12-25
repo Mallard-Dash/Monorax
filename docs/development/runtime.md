@@ -22,7 +22,7 @@ library; all their names start with `mx_`.
 | [`io.c`](../../src/runtime/io.c) | `print` and `emit` of texts and collections, `scan`, showing decimals |
 | [`scroll.c`](../../src/runtime/scroll.c) | scrolls (files): open, push, pull, has, save, wipe, found; writing what waits at exit and on signals |
 | [`menu.c`](../../src/runtime/menu.c) | the built-in `menu` |
-| [`keys.c`](../../src/runtime/keys.c) | single key presses for [`lib/keys.mx`](../../lib/keys.mx) |
+| [`keys.c`](../../src/runtime/keys.c) | single key presses for [`lib/keys.rax`](../../lib/keys.rax) |
 | [`args.c`](../../src/runtime/args.c) | the command line of a program with `Args`: `mx_args`, the cheat sheet, "did you mean" |
 | [`errors.c`](../../src/runtime/errors.c) | runtime errors and the crash handler |
 | [`stats.c`](../../src/runtime/stats.c) | the counters `monorax --stats` shows |
@@ -241,7 +241,7 @@ code adds the `'\n'` with `putchar`, and for `emit` it calls
 ## Keys
 
 [`keys.c`](../../src/runtime/keys.c) is called by
-[`lib/keys.mx`](../../lib/keys.mx) through extern cells
+[`lib/keys.rax`](../../lib/keys.rax) through extern cells
 (`mx_key_read(wait)`, `mx_keys_stop()`), not by generated code: the
 library is ordinary Monorax, and the runtime is linked into every program.
 

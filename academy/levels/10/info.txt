@@ -1,0 +1,17 @@
+@title Mini-Lang 1: Tokenizer
+@machine cutter
+@needs split( | upper( | find(
+@brief
+Time to build a language of your own. Its programs look like `PUSH 5 PUSH 3 ADD`. The first step of every compiler, Monorax's too, is to cut the source into tokens. Operators type sloppily: small letters, extra spaces, and a comment after a `;`.
+@goal
+Finish `tokenize`: cut off everything from the first `;`, make the rest capitals, split it at the spaces, and keep only the pieces that aren't empty.
+@notes
+text t = "tea; hot";
+i32 at = find(t, ";");     ## 3, or -1 if there is none
+print(t[:at]);             ## tea
+print(split("a  b", " ")); ## ["a", "", "b"]
+print(upper("ok"));        ## OK
+@hint
+First the comment: `if at >= 0 {` then `code = line[:at];`
+@hint
+Then the pieces: `repeat piece in pieces {`, and push the ones where `piece != ""`.

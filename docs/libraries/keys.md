@@ -6,7 +6,7 @@ Enter: what a game, or any program that reacts to keys live, needs.
 running), and `keys.within(ms)` waits a little: a key, or `""` when none
 came.
 
-Source: [`lib/keys.mx`](../../lib/keys.mx); the terminal handling is in
+Source: [`lib/keys.rax`](../../lib/keys.rax); the terminal handling is in
 the runtime, [`src/runtime/keys.c`](../../src/runtime/keys.c).
 
 ## Cheat sheet

@@ -1,0 +1,274 @@
+## net: a small HTTP server on the C library's sockets, for this computer
+## only (it listens on 127.0.0.1).
+##
+##     net.open(8080);
+##     chase net.next(1000) { net.reply("200 OK", "text/plain", net.path); }
+##
+## Monorax has no C structs, so the few that are needed are laid out byte by
+## byte in memory from malloc, whose address is kept as an i64. Browsers open
+## connections early and leave them silent, so nothing waits on one client:
+## reads never block, and poll does the waiting.
+
+extern cell i32 socket(i32 domain, i32 kind, i32 protocol);
+extern cell i32 setsockopt(i32 fd, i32 level, i32 name, i64 value, i32 size);
+extern cell i32 bind(i32 fd, i64 address, i32 size);
+extern cell i32 listen(i32 fd, i32 backlog);
+extern cell i32 accept4(i32 fd, i64 address, i64 size, i32 flags);
+extern cell i64 recv(i32 fd, i64 buffer, i64 size, i32 flags);
+extern cell i64 send(i32 fd, text data, i64 size, i32 flags);
+extern cell i32 close(i32 fd);
+extern cell i32 poll(i64 fds, i64 many, i32 ms);
+extern cell i64 malloc(i64 size);
+extern cell i64 memset(i64 at, i32 value, i64 size);
+## strstr(at, "") gives the bytes at an address, up to a 0, as a text.
+extern cell text strstr(i64 at, text part);
+
+shape Conn {
+    i32 fd;
+    text got;       ## what has arrived so far
+}
+
+Orbit {
+    latch i32 AF_INET = 2;
+    latch i32 SOCK_STREAM = 1;
+    latch i32 SOCK_NONBLOCK = 2048;
+    latch i32 SOCK_CLOEXEC = 524288;    ## the player's programs don't get our sockets
+    latch i32 SOL_SOCKET = 1;
+    latch i32 SO_REUSEADDR = 2;
+    latch i32 SO_SNDTIMEO = 21;
+    latch i32 MSG_DONTWAIT = 64;
+    latch i32 MSG_NOSIGNAL = 16384;
+    latch i32 MAX_CONNS = 60;
+    latch i32 MAX_REQUEST = 200000;
+    latch i32 BUFFER = 65536;
+
+    i32 server = -1;
+    i32 client = -1;
+    i32 port = 0;
+    i64 buffer_at = 0;
+    i64 polls_at = 0;
+    i64 option_at = 0;
+    trail(Conn) conns;
+
+    ## The request being answered.
+    text method;
+    text path;
+    text query;
+    text body;
+    trail(text) headers;
+}
+
+cell i32 poke(i64 at, i32 value) {
+    memset(at, value & 255, 1);
+    return 0;
+}
+
+cell i32 poke32(i64 at, i32 value) {
+    repeat k in [0..3] {
+        poke(at + k, value >> (8 * k));
+    }
+    return 0;
+}
+
+## Starts listening. Gives 0 when the port can't be had.
+cell flag open(i32 wanted) {
+    port = wanted;
+    buffer_at = malloc(BUFFER + 1);
+    polls_at = malloc(8 * (MAX_CONNS + 1));
+    option_at = malloc(16);
+    i64 address = malloc(16);
+    if buffer_at == 0 || polls_at == 0 || option_at == 0 || address == 0 {
+        return 0;
+    }
+    server = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if server < 0 {
+        return 0;
+    }
+    memset(option_at, 0, 16);
+    poke32(option_at, 1);
+    setsockopt(server, SOL_SOCKET, SO_REUSEADDR, option_at, 4);
+    ## struct sockaddr_in: family, then port and address, big end first
+    memset(address, 0, 16);
+    poke(address, AF_INET);
+    poke(address + 2, port >> 8);
+    poke(address + 3, port);
+    poke(address + 4, 127);
+    poke(address + 7, 1);
+    if bind(server, address, 16) != 0 {
+        return 0;
+    }
+    return listen(server, 32) == 0;
+}
+
+cell i32 forget(i32 k) {
+    i32 end = len(conns) - 1;
+    if k != end {
+        conns[k] = conns[end];
+    }
+    pull(conns);
+    return 0;
+}
+
+cell i32 welcome() {
+    chase 1 {
+        i32 fd = accept4(server, 0, 0, SOCK_CLOEXEC);
+        if fd < 0 {
+            return 0;
+        }
+        if len(conns) >= MAX_CONNS {
+            ## the oldest silent connection makes room
+            close(conns[0].fd);
+            forget(0);
+        }
+        ## struct timeval {2, 0}: a stuck browser can't hold the game up
+        memset(option_at, 0, 16);
+        poke32(option_at, 2);
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, option_at, 16);
+        push(conns, Conn(fd: fd));
+    }
+    return 0;
+}
+
+## The value of a header of these lines, "" without one. name is in small letters.
+cell text pick(trail(text) lines, text name) {
+    repeat line in lines {
+        i32 colon = find(line, ":");
+        if colon > 0 && lower(line[:colon]) == name {
+            return strip(line[colon + 1:]);
+        }
+    }
+    return "";
+}
+
+cell text header(text name) {
+    return pick(headers, name);
+}
+
+## Takes a whole request apart. Gives 0 when it isn't one.
+cell flag understand(text request) {
+    i32 end = find(request, "\r\n\r\n");
+    headers = split(request[:end], "\r\n");
+    body = request[end + 4:];
+    trail(text) words = split(headers[0], " ");
+    if len(words) != 3 {
+        return 0;
+    }
+    method = words[0];
+    text whole = words[1];
+    path = whole;
+    query = "";
+    i32 mark = find(whole, "?");
+    if mark >= 0 {
+        query = whole[mark + 1:];
+        path = whole[:mark];
+    }
+    return 1;
+}
+
+## Has everything arrived, the body included? -1 means it is too big.
+cell i32 complete(text got) {
+    i32 end = find(got, "\r\n\r\n");
+    if end < 0 {
+        return 0;
+    }
+    text size = pick(split(got[:end], "\r\n"), "content-length");
+    if size == "" {
+        return 1;
+    }
+    if !isnum(size) || i32(size) < 0 || i32(size) > MAX_REQUEST {
+        return -1;
+    }
+    return len(got) >= end + 4 + i32(size);
+}
+
+cell i32 reply(text status, text kind, text content) {
+    text all = "HTTP/1.1 ${status}\r\nContent-Type: ${kind}\r\nContent-Length: ${len(content)}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n" + content;
+    i32 total = len(all);
+    i32 sent = 0;
+    chase sent < total {
+        i64 n = send(client, all[sent:], total - sent, MSG_NOSIGNAL);
+        if n <= 0 {
+            stop;
+        }
+        sent += i32(n);
+    }
+    close(client);
+    client = -1;
+    return sent;
+}
+
+## Waits up to ms for a whole request. 1 when there is one to reply to; its
+## parts are in method, path, query, headers and body.
+cell flag next(i32 ms) {
+    ## struct pollfd: an i32 fd, then two i16s, events (1 is "readable")
+    ## and what happened
+    poke32(polls_at, server);
+    poke32(polls_at + 4, 1);
+    repeat k in [0..len(conns)) {
+        poke32(polls_at + 8 * (k + 1), conns[k].fd);
+        poke32(polls_at + 8 * (k + 1) + 4, 1);
+    }
+    poll(polls_at, len(conns) + 1, ms);
+    welcome();
+    i32 at = 0;
+    chase at < len(conns) {
+        i32 fd = conns[at].fd;
+        i64 n = recv(fd, buffer_at, BUFFER, MSG_DONTWAIT);
+        if n > 0 {
+            poke(buffer_at + n, 0);
+            conns[at].got += strstr(buffer_at, "");
+            i32 done = complete(conns[at].got);
+            if done != 0 || len(conns[at].got) > MAX_REQUEST + 20000 {
+                text whole = conns[at].got;
+                forget(at);
+                client = fd;
+                if done == 1 && understand(whole) {
+                    return 1;
+                }
+                reply("400 Bad Request", "text/plain", "bad request");
+                skip;
+            }
+        }
+        ## 0 is a client that hung up; -1 is one with nothing to say yet
+        if n == 0 {
+            close(fd);
+            forget(at);
+            skip;
+        }
+        at += 1;
+    }
+    return 0;
+}
+
+## Does the request come from our own page? The game runs the code it is
+## sent, so a website that is open in another tab must not be able to send
+## any. The Host check stops a site whose name was pointed at this computer,
+## and a page elsewhere can't add the extra header without our permission.
+cell flag trusted() {
+    text host = lower(header("host"));
+    if host != "localhost:${port}" && host != "127.0.0.1:${port}" {
+        return 0;
+    }
+    if method == "GET" {
+        return 1;
+    }
+    text origin = lower(header("origin"));
+    if origin != "" && origin != "http://${host}" {
+        return 0;
+    }
+    return header("x-academy") == "1";
+}
+
+## The value of name in the query as a number; other when there is none.
+cell i32 number(text name, i32 other) {
+    trail(text) parts = split(query, "&");
+    repeat part in parts {
+        if startswith(part, name + "=") {
+            text value = part[len(name) + 1:];
+            if isnum(value) {
+                return i32(value);
+            }
+        }
+    }
+    return other;
+}

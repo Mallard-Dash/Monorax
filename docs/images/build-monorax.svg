@@ -22,7 +22,7 @@
 <rect x="820" y="130" width="250" height="92" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
 <text x="945" y="163" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">build/parser</text>
 <text x="945" y="182" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">the compiler:</text>
-<text x="945" y="200" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">.mx in, .s out</text>
+<text x="945" y="200" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="middle">.rax in, .s out</text>
 <polyline points="290,176 448,176" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
 <text x="369" y="168" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">gcc -Wall -Wextra</text>
 <text x="369" y="196" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="middle" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">all files at once</text>

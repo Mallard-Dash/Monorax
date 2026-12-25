@@ -1,4 +1,4 @@
-/* keys.c: reading single key presses, for lib/keys.mx (games, live
+/* keys.c: reading single key presses, for lib/keys.rax (games, live
  * programs).
  *
  *     extern cell text mx_key_read(i32 wait)

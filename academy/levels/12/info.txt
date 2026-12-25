@@ -1,0 +1,19 @@
+@title Rover Scripting Engine
+@machine rover
+@needs route | pull( | tokenize(
+@brief
+Everything comes together. Mission control sends a map and a script in your mini-language, and your interpreter drives the rover. The stack words are the same as before, and there are three new ones: `MOVE` takes a number off the stack and drives that many squares, `LEFT` and `RIGHT` turn.
+@goal
+Bring your `tokenize` from Shift 10 (click its card to look it up), then finish `run`: `PUSH`, `ADD`, `SUB`, `MUL`, `MOVE`, `LEFT`, `RIGHT`. `drive` and `turn` are ready to use. Once it works, you can type scripts of your own for the rover.
+@notes
+drive(3);       ## up to 3 squares, stops at a wall
+turn(1);        ## a quarter turn right; turn(-1) is left
+## stack is global here, so it stays between lines:
+push(stack, 2);
+i32 n = pull(stack);
+@hint
+`MOVE` is one line: `drive(pull(stack));`. `LEFT` is `turn(-1);`, `RIGHT` is `turn(1);`.
+@hint
+`run` is your `evaluate` loop: `i32 i = 0;`, then `chase i < len(tokens) {` with a `route tokens[i] {` and `i += 1;`.
+@hint
+In `tokenize`: cut at `find(line, ";")`, then `split(upper(code), " ")`, then push the pieces that aren't `""`.

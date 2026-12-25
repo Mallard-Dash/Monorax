@@ -191,7 +191,7 @@ error, with `wrap(...)`; the options that were weighed:)*
 `>>`, the `x` and `b` format options, `i32(t)` and `scan` range checks,
 the compiler's constant folding (it must give the same results as the
 running program), how ints are passed to C, what collections can hold,
-`lib/math.mx`, and the tests.
+`lib/math.rax`, and the tests.
 
 A per-program setting (see **Settings** above) could choose between
 these. That would mean the same line of code computes different results
@@ -207,14 +207,14 @@ any warning.
 
 | Library | How it works underneath (Linux) | Monorax needs first | Difficulty |
 |---|---|---|---|
-| Basic math | `abs`, `min`, `max`, integer power and square root | functions, loops | Easy *(done: [`lib/math.mx`](../../lib/math.mx))* |
+| Basic math | `abs`, `min`, `max`, integer power and square root | functions, loops | Easy *(done: [`lib/math.rax`](../../lib/math.rax))* |
 | Random numbers | a formula such as xorshift, plus a seed | global variables *(done: `Orbit`)* for its state, a seed such as the clock (`time` through `extern cell`); `^` and shifts help | Easy |
-| Text coloring | ANSI escape codes | an escape for the ESC character in text (`\e`) | Easy *(done: [`lib/color.mx`](../../lib/color.mx))* |
+| Text coloring | ANSI escape codes | an escape for the ESC character in text (`\e`) | Easy *(done: [`lib/color.rax`](../../lib/color.rax))* |
 | File handling | C functions such as `fopen` | collections of text *(done)*, C calls *(done)* | Medium (step 5 of the next steps) |
 | Interactive menus | `termios` for key presses, escape codes for redraw | collections of text | Medium *(done: the built-in `menu(options)`)* |
 | Keyboard input for games | `termios` key mode and `poll`, in the runtime | C calls | Medium *(done: [keys](../libraries/keys.md))*. Still to do: a screen library (drawing at a place, hiding the cursor, the terminal's size) |
 | Advanced math | C's math library (`libm`) | floats *(done: `f64`)*, C calls | Medium *(done: `algebra`, `calculus`, `linalg`, `complex`, `stats`)* |
-| Graphs | braille characters in the terminal; an SVG / web page opened with `xdg-open` | UTF-8 text, C's `system` | Medium *(done: [`lib/plot.mx`](../../lib/plot.mx))* |
+| Graphs | braille characters in the terminal; an SVG / web page opened with `xdg-open` | UTF-8 text, C's `system` | Medium *(done: [`lib/plot.rax`](../../lib/plot.rax))* |
 | Windows and graphics | an external library such as SDL | pointers, C-compatible `shape`, C calls | Hard |
 
 ### Build order

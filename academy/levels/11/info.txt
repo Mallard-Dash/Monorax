@@ -1,0 +1,21 @@
+@title Mini-Lang 2: Evaluator
+@machine stack
+@needs route | push( | pull(
+@brief
+Now make the tokens do something. A stack machine keeps its numbers in a pile: `PUSH 5` puts one on top, `ADD` takes two off and puts their sum back. A `trail` is a perfect stack, since `push` and `pull` both work at its end.
+@goal
+Finish the `route` in `evaluate`: `PUSH` takes the next token as its number, and `ADD`, `SUB` and `MUL` work on the top two. `PUSH 9 PUSH 2 SUB` is 7, so watch the order.
+@notes
+trail(i32) pile = [];
+push(pile, 4);
+push(pile, 9);
+i32 top = pull(pile);      ## 9, and [4] is left
+route word {
+    "GO", "RUN" {
+        print("moving");
+    }
+}
+@hint
+`PUSH` uses two tokens: `i += 1;` then `push(stack, i32(tokens[i]));`
+@hint
+The first `pull` gives the number that was pushed last: `i32 b = pull(stack);` then `i32 a = pull(stack);` and `push(stack, a - b);`

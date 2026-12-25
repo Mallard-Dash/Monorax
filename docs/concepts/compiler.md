@@ -9,7 +9,7 @@ file does what, see [Monorax in pictures](maps.md).
 ## The stages
 
 ```text
- double.mx                                   source text
+ double.rax                                  source text
     │  lexer           src/compiler/lexer.c
     ▼
  tokens                                      KEYWORD cell, NAME double, ...
@@ -83,7 +83,7 @@ The [parser](../development/parser.md) reads the tokens with one C
 function per grammar rule (a *recursive descent* parser) and builds a
 **syntax tree**. It checks the program as it goes: every name must be
 declared, every value must have the right type, every call must match the
-cell it calls. `build/parser double.mx` prints the tree:
+cell it calls. `build/parser double.rax` prints the tree:
 
 ```text
 Function double(n)
@@ -110,7 +110,7 @@ Two details make this work:
 ## 3. Code generator: tree to assembly
 
 The [code generator](../development/codegen.md) walks the tree and writes
-x86-64 assembly for the GNU assembler. `build/parser double.mx -o double.s`
+x86-64 assembly for the GNU assembler. `build/parser double.rax -o double.s`
 gives:
 
 ```text
@@ -193,7 +193,7 @@ The compiler's files share their types and functions through
 | `runtime/io.c` | runtime | `print`, `scan`, showing decimals |
 | `runtime/scroll.c` | runtime | scrolls (files): reading and writing lines, writing what waits at exit and on Ctrl-C, `kill` or a crash |
 | `runtime/menu.c` | runtime | the built-in `menu` |
-| `runtime/keys.c` | runtime | single key presses, for `lib/keys.mx` (extern cells) |
+| `runtime/keys.c` | runtime | single key presses, for `lib/keys.rax` (extern cells) |
 | `runtime/args.c` | runtime | command-line options: `mx_args`, `--help`, "did you mean" |
 | `runtime/stats.c` | runtime | the counters for `monorax --stats` |
 | `runtime/trace.c` | runtime | the lines of `@memory trace` |

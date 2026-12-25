@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monorax Academy</title>
+<link rel="icon" href="data:,">
+<style>
+@@style.css
+</style>
+</head>
+<body>
+<main>
+  <section class="shop" aria-label="Workshop">
+    <header>
+      <h1><canvas id="sign" width="146" height="13" role="img" aria-label="Monorax Academy"></canvas></h1>
+      <p class="rank"><span id="rank"></span> <b id="count"></b></p>
+    </header>
+    <div class="window" id="window"><canvas id="room" role="img" aria-label="A night-shift programmer in a mainframe room"></canvas></div>
+    <nav id="cards" aria-label="Shifts"></nav>
+    <footer>
+      <button id="sound" class="plain" aria-pressed="true">Sound on</button>
+      <button id="wipe" class="plain">Start over</button>
+    </footer>
+  </section>
+  <section class="terminal" aria-label="Terminal">
+    <article class="paper">
+      <div class="papertop">
+        <h2 id="title"></h2>
+        <div class="tabs" role="tablist">
+          <button role="tab" data-tab="mission">Mission</button>
+          <button role="tab" data-tab="notes">Field notes</button>
+          <button role="tab" data-tab="sample">Test tape</button>
+          <button role="tab" data-tab="hint">Hint</button>
+        </div>
+      </div>
+      <div id="sheet" role="tabpanel" tabindex="0"></div>
+    </article>
+    <div class="bezel">
+      <div class="editor" id="editor">
+        <pre id="gutter" aria-hidden="true"></pre>
+        <div class="code">
+          <pre id="paint" aria-hidden="true"></pre>
+          <textarea id="source" aria-label="Monorax source code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+        </div>
+      </div>
+      <div class="keys">
+        <button id="run">COMPILE &amp; RUN</button>
+        <kbd>Ctrl+Enter</kbd>
+        <button id="restore" class="key">Starter code</button>
+        <button id="next" class="key go" hidden>Next shift</button>
+        <i class="led" id="led"></i>
+      </div>
+      <div class="console" id="console" role="log" aria-live="polite" tabindex="0"></div>
+      <form class="drive" id="drive" hidden>
+        <label for="script">Rover script</label>
+        <input id="script" autocomplete="off" spellcheck="false" placeholder="PUSH 2 MOVE RIGHT PUSH 2 MOVE">
+        <button class="key go">Drive</button>
+      </form>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+@@pixel.js
+@@machines.js
+@@room.js
+@@editor.js
+@@game.js
+</script>
+</body>
+</html>

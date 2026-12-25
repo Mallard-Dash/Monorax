@@ -285,10 +285,11 @@ static char *copy_string(const char *s) {
     return c;
 }
 
-/* "dir/name.mx", or NULL if there is no such file. */
+/* "dir/name.rax", or NULL if there is no such file. */
 static char *file_in(const char *dir, const char *name) {
-    char *path = xmalloc(strlen(dir) + strlen(name) + 5);
-    sprintf(path, "%s/%s.mx", dir, name);
+    size_t size = strlen(dir) + strlen(name) + sizeof "/.rax";
+    char *path = xmalloc(size);
+    snprintf(path, size, "%s/%s.rax", dir, name);
     if (access(path, R_OK) == 0) {
         return path;
     }
@@ -437,7 +438,7 @@ static int load_module(const char *name, const char *path) {
             }
             if (where == NULL) {
                 char expected[400];
-                snprintf(expected, sizeof expected, "%s.mx next to %s or in "
+                snprintf(expected, sizeof expected, "%s.rax next to %s or in "
                          "the standard library (%s)", wanted,
                          m == 0 ? "the program" : "the file fetching it",
                          lib_dir ? lib_dir : "lib/ not found");
@@ -455,11 +456,11 @@ static int load_module(const char *name, const char *path) {
     return m;
 }
 
-/* ---------- main: read a .mx file, lex it, parse it ---------- */
+/* ---------- main: read a .rax file, lex it, parse it ---------- */
 
 int main(int argc, char **argv) {
-    /* parser [options] <file.mx>             print the syntax tree
-     * parser [options] <file.mx> -o <out.s>  write assembly to out.s
+    /* parser [options] <file.rax>            print the syntax tree
+     * parser [options] <file.rax> -o <out.s>  write assembly to out.s
      *   --lib <folder>     the standard library (default: lib/ next to
      *                      the folder this program is in)
      *   --search <folder>  also look for fetched files here, before the
@@ -484,7 +485,7 @@ int main(int argc, char **argv) {
     }
     if (in_path == NULL) {
         fprintf(stderr, "usage: %s [--lib <folder>] [--search <folder>] "
-                "<file.mx> [-o <out.s>]\n", argv[0]);
+                "<file.rax> [-o <out.s>]\n", argv[0]);
         return 1;
     }
     if (access(in_path, R_OK) != 0) {

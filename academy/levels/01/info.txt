@@ -1,0 +1,16 @@
+@title Boot Sequence
+@machine boot
+@needs emit | ${
+@brief
+The night shift starts with a cold mainframe. Type its boot message so the lamps come on. A program starts in the cell called `main`. `print` shows a value and ends the line, `emit` shows it and stays on the line.
+@goal
+Emit `Booting`, emit `...`, then print ` OK`, so the three pieces share one line. Then print the memory, letting `${...}` work out banks times size.
+@notes
+emit("Loading");          ## stays on the line
+print(" tape 1");         ## Loading tape 1
+i32 n = 3;
+print("${n * 2} reels");  ## 6 reels
+@hint
+Anything can go inside `${...}`, sums included: `"${a + b}"`.
+@hint
+The last line is `print("Memory: ${banks * size} KB");`

@@ -1,0 +1,125 @@
+## Shift 12: a language that drives a rover.
+
+Orbit {
+    trail(text) map;        ## "#" is rock, "G" is the goal
+    trail(i32) stack;
+    i32 x = 0;
+    i32 y = 0;
+    i32 facing = 1;         ## 0 north, 1 east, 2 south, 3 west
+}
+
+## Tells mission control where the rover is.
+cell i32 report() {
+    text names = "NESW";
+    print("AT ${x} ${y} ${names[facing]}");
+    return 0;
+}
+
+## A quarter turn: 1 is right, -1 is left.
+cell i32 turn(i32 way) {
+    facing = (facing + way + 4) % 4;
+    return report();
+}
+
+## Drives up to n squares, and stops at a rock.
+cell i32 drive(i32 n) {
+    trail(i32) dx = [0, 1, 0, -1];
+    trail(i32) dy = [-1, 0, 1, 0];
+    repeat step in [1..n] {
+        text row = map[y + dy[facing]];
+        if row[x + dx[facing]] == "#" {
+            print("BUMP");
+            return step - 1;
+        }
+        x += dx[facing];
+        y += dy[facing];
+        report();
+    }
+    return n;
+}
+
+## 1. Your tokenizer from Shift 10 goes here.
+cell trail(text) tokenize(text line) {
+    trail(text) tokens = [];
+    text code = line;
+
+    i32 at = find(line, ";");
+    if at >= 0 {
+        code = line[:at];
+    }
+
+    trail(text) pieces = split(upper(code), " ");
+    repeat piece in pieces {
+        if piece != "" {
+            push(tokens, piece);
+        }
+    }
+
+    return tokens;
+}
+
+## 2. Your evaluator, with MOVE, LEFT and RIGHT added.
+##    For a word it doesn't know:  print("unknown word ${tokens[i]}");
+cell i32 run(trail(text) tokens) {
+    i32 i = 0;
+    chase i < len(tokens) {
+        route tokens[i] {
+            "PUSH" {
+                i += 1;
+                push(stack, i32(tokens[i]));
+            }
+            "ADD" {
+                i32 b = pull(stack);
+                i32 a = pull(stack);
+                push(stack, a + b);
+            }
+            "SUB" {
+                i32 b = pull(stack);
+                i32 a = pull(stack);
+                push(stack, a - b);
+            }
+            "MUL" {
+                i32 b = pull(stack);
+                i32 a = pull(stack);
+                push(stack, a * b);
+            }
+            "MOVE" {
+                drive(pull(stack));
+            }
+            "LEFT" {
+                turn(-1);
+            }
+            "RIGHT" {
+                turn(1);
+            }
+            else {
+                print("unknown word ${tokens[i]}");
+            }
+        }
+        i += 1;
+    }
+    return 0;
+}
+
+cell i32 main() {
+    text line;
+    ## The map comes first, up to an empty line.
+    chase scan(line) && line != "" {
+        if has(line, "S") {
+            x = find(line, "S");
+            y = len(map);
+        }
+        push(map, line);
+    }
+    report();
+    ## Then the script.
+    chase scan(line) {
+        run(tokenize(line));
+    }
+    text row = map[y];
+    if row[x] == "G" {
+        print("GOAL");
+    } else {
+        print("LOST");
+    }
+}

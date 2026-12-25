@@ -8,13 +8,13 @@ Every command runs from the top folder of the repository.
 one step.
 
 ```text
-monorax [-v] [--stats] [--check-memory] [--] <program.mx> [output]
+monorax [-v] [--stats] [--check-memory] [--] <program.rax> [output]
 ```
 
 | Argument | Does |
 |---|---|
-| `program.mx` | the program to compile |
-| `output` | the executable to create; by default the program's name without `.mx` (`fib.mx` makes `./fib`) |
+| `program.rax` | the program to compile |
+| `output` | the executable to create; by default the program's name without `.rax` (`fib.rax` makes `./fib`) |
 | `-v` | verbose: show each step, the syntax tree, the assembly and the commands run, and end with a [summary](#the-summary-and---stats) |
 | `--stats` | show the [summary](#the-summary-and---stats), then run the program and show what it used; `monorax` then exits with the program's exit code |
 | `--check-memory` | build with AddressSanitizer: the program then reports memory that is never freed, freed twice or used after being freed (slower; for testing the compiler) |
@@ -25,7 +25,7 @@ It runs these steps:
 1. Rebuild the compiler (`build/parser`) when a file in `src/compiler/`
    changed, and the runtime library (`build/runtime.o`) when a file in
    `src/runtime/` changed.
-2. Compile the program to assembly (`build/parser program.mx -o
+2. Compile the program to assembly (`build/parser program.rax -o
    program.s`), in a temporary folder that is removed afterwards. Use
    `-v`, or run `build/parser` by hand, to see it.
 3. Assemble and link it with `gcc`, the runtime library and C's math
@@ -100,13 +100,13 @@ The compiler can also be run by hand:
 ```sh
 mkdir -p build
 gcc -Wall -Wextra -o build/parser src/compiler/*.c
-build/parser program.mx                      # check it, print the syntax tree
-build/parser program.mx -o program.s         # write the assembly
+build/parser program.rax                     # check it, print the syntax tree
+build/parser program.rax -o program.s        # write the assembly
 gcc program.s src/runtime/*.c -lm -o program # assemble and link
 ```
 
 ```text
-build/parser [--lib <folder>] [--search <folder>] <program.mx> [-o <program.s>]
+build/parser [--lib <folder>] [--search <folder>] <program.rax> [-o <program.s>]
 ```
 
 | Option | Does |
@@ -117,7 +117,7 @@ build/parser [--lib <folder>] [--search <folder>] <program.mx> [-o <program.s>]
 
 Without `-o` the compiler checks the file and prints its syntax tree, and
 doesn't require a `main`, so a library can be checked on its own
-(`build/parser lib/math.mx`). It exits with `0`, or `1` after an
+(`build/parser lib/math.rax`). It exits with `0`, or `1` after an
 [error](errors.md).
 
 ## The lexer on its own
@@ -127,7 +127,7 @@ token:
 
 ```sh
 gcc -Wall -Wextra -DLEXER_MAIN -o build/lexer src/compiler/lexer.c
-build/lexer program.mx
+build/lexer program.rax
 ```
 
 See [Lexer](../development/lexer.md) for its output.

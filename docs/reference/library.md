@@ -5,7 +5,7 @@ written in Monorax that any program can [fetch](language.md#fetch).
 The compiler finds it next to its own folder (`build/` → `lib/`), so
 there is nothing to install.
 
-To add a library, put a `.mx` file in `lib/`, give it a page in
+To add a library, put a `.rax` file in `lib/`, give it a page in
 `docs/libraries/` (a short description, a cheat sheet, the reference)
 and add it to the table below.
 

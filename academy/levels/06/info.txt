@@ -1,0 +1,23 @@
+@title Blueprint Registry
+@machine blueprint
+@needs shape | Component(
+@brief
+Every part in the workshop needs a blueprint. A `shape` groups named fields into one value. You make one by naming its fields, and when you pass it to a cell, the cell works on your shape itself, not on a copy.
+@goal
+Give `Component` the fields `name` (a text), `watts` and `count` (both `i32`). Make one from the input, finish `load` (watts times count) and `boost` (add to its watts), and use them in `main`.
+@notes
+shape Lamp {
+    text color;
+    i32 hours = 100;
+}
+cell i32 burn(Lamp l) {
+    l.hours -= 1;       ## changes the caller's lamp
+    return l.hours;
+}
+Lamp a = Lamp(color: "green");
+@hint
+The fields go in the shape, one per line: `text name;`, `i32 watts;`, `i32 count;`.
+@hint
+`Component c = Component(name: name, watts: watts, count: count);`
+@hint
+The end of main: `print(c);` then `print("load ${load(c)} W");` then `boost(c, 10);` and the same load line once more.

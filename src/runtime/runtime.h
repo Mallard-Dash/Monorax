@@ -1,7 +1,7 @@
 /* runtime.h: the runtime library, the part of every Monorax program that
  * isn't generated.
  *
- * The compiler turns a .mx file into assembly; `monorax` links it with the
+ * The compiler turns a .rax file into assembly; `monorax` links it with the
  * files in src/runtime/ (built into build/runtime.o): errors.c,
  * collections.c, colltext.c, shape.c, borrow.c, scroll.c, menu.c, keys.c,
  * text.c, textfn.c, io.c, args.c, stats.c and trace.c. It holds the collections (array, trail, atlas) and text:
@@ -198,7 +198,7 @@ void mx_scroll_rescue(void);
 /* menu.c */
 int mx_menu(MxColl *options, int free_options, int line);
 
-/* keys.c (called from lib/keys.mx through extern cells) */
+/* keys.c (called from lib/keys.rax through extern cells) */
 const char *mx_key_read(int wait);
 int mx_keys_stop(void);
 

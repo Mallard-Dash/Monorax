@@ -33,7 +33,7 @@
 <rect x="44" y="488" width="270" height="40" rx="7" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
 <rect x="44" y="488" width="6" height="40" rx="3" fill="#475569" stroke="#475569" stroke-width="0"/>
 <text x="58" y="505" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#0f172a" text-anchor="start">tree.c</text>
-<text x="58" y="521" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">prints the tree: build/parser f.mx</text>
+<text x="58" y="521" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">prints the tree: build/parser f.rax</text>
 <rect x="44" y="550" width="270" height="166" rx="10" fill="#fff7ed" stroke="#fdba74" stroke-width="1.3"/>
 <text x="58" y="576" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#7c2d12" text-anchor="start">Start reading here</text>
 <text x="58" y="602" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="start">1  lexer.c</text>
@@ -182,7 +182,7 @@
 <rect x="946" y="641.5" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
 <rect x="946" y="641.5" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
 <text x="960" y="658.5" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">keys.c</text>
-<text x="960" y="674.5" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">key presses for lib/keys.mx</text>
+<text x="960" y="674.5" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">key presses for lib/keys.rax</text>
 <rect x="946" y="686" width="260" height="40" rx="7" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/>
 <rect x="946" y="686" width="6" height="40" rx="3" fill="#16a34a" stroke="#16a34a" stroke-width="0"/>
 <text x="960" y="703" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#14532d" text-anchor="start">args.c</text>
@@ -203,7 +203,7 @@
 <text x="58" y="849" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">builds + compiles + links</text>
 <rect x="239.667" y="816" width="183.667" height="58" rx="7" fill="#ffffff" stroke="#db2777" stroke-width="1.3"/>
 <rect x="239.667" y="816" width="6" height="58" rx="3" fill="#db2777" stroke="#db2777" stroke-width="0"/>
-<text x="253.667" y="833" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#9d174d" text-anchor="start">lib/*.mx</text>
+<text x="253.667" y="833" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#9d174d" text-anchor="start">lib/*.rax</text>
 <text x="253.667" y="849" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">standard library (Monorax)</text>
 <rect x="435.333" y="816" width="183.667" height="58" rx="7" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
 <rect x="435.333" y="816" width="6" height="58" rx="3" fill="#475569" stroke="#475569" stroke-width="0"/>

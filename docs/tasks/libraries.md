@@ -1,6 +1,6 @@
 # Use and write libraries
 
-A library is an ordinary `.mx` file whose cells other files use with
+A library is an ordinary `.rax` file whose cells other files use with
 `fetch`. This guide shows how to use one, how to split a program into
 files, and how to write a library of your own.
 
@@ -23,7 +23,7 @@ cell i32 main() {
 1
 ```
 
-`fetch math` looks for `math.mx` in two places, in this order:
+`fetch math` looks for `math.rax` in two places, in this order:
 
 1. the folder of the file that has the `fetch` line;
 2. the **standard library**, the repository's `lib/` folder.
@@ -38,11 +38,11 @@ files in one folder:
 
 ```text
 store/
-├── store.mx       the program: has main
-└── prices.mx      a library: fetched as prices
+├── store.rax      the program: has main
+└── prices.rax     a library: fetched as prices
 ```
 
-`prices.mx`:
+`prices.rax`:
 
 ```text
 ## prices: what the parts cost.
@@ -57,7 +57,7 @@ cell text label(text part) {
 }
 ```
 
-`store.mx`:
+`store.rax`:
 
 ```text
 fetch prices
@@ -67,7 +67,7 @@ cell i32 main() {
 }
 ```
 
-Inside `prices.mx`, its own cells are called without a prefix (`of(part)`);
+Inside `prices.rax`, its own cells are called without a prefix (`of(part)`);
 from outside, with one (`prices.of("Ryzen")`).
 
 ## The rules
@@ -75,8 +75,8 @@ from outside, with one (`prices.of("Ryzen")`).
 - **Names stay apart.** `prices.of` and a cell `of` of your own are two
   different cells, so files never clash.
 - **Only what you fetch.** A file sees the files it fetched itself, not
-  the ones those fetched. If `store.mx` uses `units.x()`, it needs its own
-  `fetch units`, even when `prices.mx` fetches it too. Each file is
+  the ones those fetched. If `store.rax` uses `units.x()`, it needs its own
+  `fetch units`, even when `prices.rax` fetches it too. Each file is
   compiled once, however many files fetch it.
 - **Cells, and its orbit to read.** A library gives its cells, and the
   variables and latches of its [`Orbit`](../reference/language.md#orbits-and-latches)
@@ -90,10 +90,10 @@ from outside, with one (`prices.of("Ryzen")`).
 
 ## Write a library
 
-1. Write the cells in a `.mx` file, with a comment at the top saying what
+1. Write the cells in a `.rax` file, with a comment at the top saying what
    it is and how to use it, like
-   [`lib/math.mx`](../../lib/math.mx).
-2. Check it on its own: `build/parser prices.mx` checks a file without
+   [`lib/math.rax`](../../lib/math.rax).
+2. Check it on its own: `build/parser prices.rax` checks a file without
    requiring a `main`, and prints its syntax tree.
 3. Use it from a small program, and for a library in `lib/`, add a page
    in `docs/libraries/`, listed on the
@@ -107,7 +107,7 @@ A library can also wrap C functions in friendlier cells: see
 An error in a fetched file names the file:
 
 ```text
-[ERROR 28 - Expected an int (this gives a text), Got "a" on ln 3 in prices.mx]
+[ERROR 28 - Expected an int (this gives a text), Got "a" on ln 3 in prices.rax]
 ```
 
 A file that can't be found, a `fetch` after the first cell, or using a

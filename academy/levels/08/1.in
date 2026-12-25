@@ -1,0 +1,4 @@
+pump on
+ALERT low oil
+lamp test
+ALERT door open

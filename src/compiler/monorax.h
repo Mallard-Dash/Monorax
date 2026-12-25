@@ -294,7 +294,7 @@ typedef struct {
  * belongs to one of them, and sees only the files that one fetched:
  * math.abs(x) is the cell abs of the file fetched as math. */
 typedef struct {
-    char *name;         /* "math" for math.mx; "" for the program's file  */
+    char *name;         /* "math" for math.rax; "" for the program's file  */
     char *path;         /* where the file was found                       */
     char *source;       /* its text; the tokens point into it            */
     Token *tokens;      /* its tokens, ending with TOK_EOF               */

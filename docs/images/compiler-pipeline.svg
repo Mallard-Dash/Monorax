@@ -8,7 +8,7 @@
 <text x="46" y="186" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start">build/parser</text>
 <text x="1054" y="186" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="end">one C program, built from src/compiler/</text>
 <rect x="330" y="100" width="440" height="46" rx="23" fill="#fde7f1" stroke="#db2777" stroke-width="2"/>
-<text x="350" y="129" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#9d174d" text-anchor="start">prog.mx  (+ lib/*.mx it fetches)</text>
+<text x="350" y="129" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#9d174d" text-anchor="start">prog.rax  (+ lib/*.rax it fetches)</text>
 <text x="750" y="129" font-family="Noto Sans Mono, DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="400" fill="#1f2937" text-anchor="end">print(double(21));</text>
 <polyline points="550,146 550,196" fill="none" stroke="#475569" stroke-width="2" stroke-linejoin="round" marker-end="url(#head-475569)"/>
 <text x="565" y="177" font-family="Noto Sans, DejaVu Sans, Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">source text</text>

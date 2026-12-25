@@ -1,0 +1,173 @@
+## MONORAX ACADEMY: learn Monorax by keeping a 1970s mainframe alive.
+##
+##     ../bin/monorax academy.rax && ./academy
+##
+## Then open http://localhost:8080. See README.md for the parts.
+
+fetch files;
+fetch grader;
+fetch levels;
+fetch net;
+fetch page;
+fetch progress;
+
+extern cell text realpath(text name, i64 buffer);
+extern cell i32 chdir(text folder);
+extern cell text getenv(text name);
+extern cell i32 fflush(i64 stream);
+
+Args "academy: a game that teaches Monorax with the real compiler" {
+    i32 port "-p, --port" "Port on this computer to serve the game on" = 8080;
+    text compiler "-c, --compiler" "The monorax to compile with (default: the one in this repository, or on your PATH)";
+    flag unlock "-u, --unlock" "Open all twelve levels at once";
+    flag check "-k, --check" "Test every level's solution and starter code, then stop";
+}
+
+cell i32 say(text line) {
+    print(line);
+    fflush(0);
+    return 0;
+}
+
+cell text find_compiler(text home) {
+    if compiler != "" {
+        return realpath(compiler, 0);
+    }
+    ## The game lives in academy/ of the Monorax repository.
+    if found(home + "/../bin/monorax") {
+        return realpath(home + "/../bin/monorax", 0);
+    }
+    trail(text) folders = split(getenv("PATH"), ":");
+    repeat folder in folders {
+        if folder != "" && found(folder + "/monorax") {
+            return realpath(folder + "/monorax", 0);
+        }
+    }
+    return "";
+}
+
+cell text status() {
+    trail(text) numbers = [];
+    repeat n in progress.done {
+        push(numbers, text(n));
+    }
+    i32 open_now = 0;
+    repeat n in [1..levels.COUNT] {
+        if unlock || progress.open_level(n) {
+            open_now = n;
+        }
+    }
+    return "\"done\":[${join(numbers, ",")}],\"open\":${open_now},\"rank\":${files.json(progress.rank())}";
+}
+
+cell text state() {
+    trail(text) parts = [];
+    repeat n in [1..levels.COUNT] {
+        push(parts, levels.json(n));
+    }
+    return "{${status()},\"levels\":[${join(parts, ",")}]}";
+}
+
+cell i32 send_json(text content) {
+    return net.reply("200 OK", "application/json; charset=utf-8", content);
+}
+
+cell i32 refuse(text why) {
+    return net.reply("403 Forbidden", "application/json; charset=utf-8",
+        "{\"passed\":false,\"output\":\"\",\"compile_ms\":0,\"error\":${files.json(why)}}");
+}
+
+cell i32 answer() {
+    if !net.trusted() {
+        return refuse("This request did not come from the game's own page.");
+    }
+    route "${net.method} ${net.path}" {
+        "GET /" {
+            return net.reply("200 OK", "text/html; charset=utf-8", page.build());
+        }
+        "GET /state" {
+            return send_json(state());
+        }
+        "POST /run" {
+            i32 n = net.number("level", 0);
+            if n < 1 || n > levels.COUNT || !(unlock || progress.open_level(n)) {
+                return refuse("That level isn't open yet.");
+            }
+            grader.Result r = grader.attempt(n, net.body);
+            if r.passed {
+                progress.finish(n);
+            }
+            text verdict = "not yet";
+            if r.passed {
+                verdict = "passed";
+            }
+            say("level ${n|2}: ${verdict} (compiled in ${grader.ms(r.compile_us)} ms)");
+            return send_json("{${grader.json(r)},${status()}}");
+        }
+        "POST /drive" {
+            return send_json("{${grader.json(grader.joyride(net.body))}}");
+        }
+        "POST /reset" {
+            progress.reset();
+            return send_json("{${status()}}");
+        }
+        else {
+            return net.reply("404 Not Found", "text/plain", "nothing here");
+        }
+    }
+}
+
+## Every solution must pass and every starter must not.
+cell i32 check_levels() {
+    i32 bad = 0;
+    repeat n in [1..levels.COUNT] {
+        grader.Result good = grader.attempt(n, levels.solution(n));
+        grader.Result start = grader.attempt(n, levels.all[n - 1].starter);
+        text verdict = "ok";
+        if !good.passed {
+            verdict = "SOLUTION FAILS on test ${good.test}: ${good.error}";
+        } else if start.passed {
+            verdict = "STARTER ALREADY PASSES";
+        } else if start.test == 0 {
+            verdict = "STARTER DOESN'T COMPILE: ${start.error}";
+        }
+        if verdict != "ok" {
+            bad += 1;
+        }
+        say("${n|2} ${levels.title(n)}: ${verdict} (${good.tests} tests, compiled in ${grader.ms(good.compile_us)} ms)");
+    }
+    return bad;
+}
+
+cell i32 main() {
+    ## The levels and the page are next to the program, wherever it is run.
+    text here = realpath("/proc/self/exe", 0);
+    text home = here[:len(here) - find(rev[here], "/") - 1];
+    text found_compiler = find_compiler(home);
+    if found_compiler == "" {
+        print("academy: can't find the Monorax compiler. Say where it is: ./academy --compiler path/to/bin/monorax");
+        return 1;
+    }
+    chdir(home);
+    grader.set_up(found_compiler, home);
+    if !levels.load() || !found("client/index.html") {
+        print("academy: levels/ and client/ must be in the same folder as the program (${home})");
+        return 1;
+    }
+    if check {
+        return check_levels();
+    }
+    progress.load();
+    if !net.open(port) {
+        print("academy: can't use port ${port}; something else may be on it. Try: ./academy --port 8081");
+        return 1;
+    }
+    say("MONORAX ACADEMY is open: http://localhost:${port}");
+    say("compiler: ${found_compiler}");
+    say("rank: ${progress.rank()}, ${len(progress.done)} of ${levels.COUNT} shifts done. Ctrl+C closes the workshop.");
+    chase 1 {
+        if net.next(1000) {
+            answer();
+        }
+    }
+}

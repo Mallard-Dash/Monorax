@@ -1,0 +1,117 @@
+## levels: the campaign, read from levels/01 ... levels/12. Each folder has
+##
+##     info.txt       @title, @machine, @needs, then the texts
+##     starter.rax     what the player begins with
+##     solution.rax    used by  ./academy --check
+##     1.in, 1.out    what a test feeds the program, and what it must print
+
+fetch files;
+
+shape Case {
+    text input;
+    text output;
+}
+
+shape Level {
+    i32 number;
+    text title;
+    text machine;           ## what stands on the workshop floor
+    trail(text) needs;      ## words the code must use
+    text brief;
+    text goal;
+    text notes;
+    trail(text) hints;
+    text starter;
+    text folder;
+    trail(Case) cases;
+}
+
+Orbit {
+    latch i32 COUNT = 12;
+    trail(Level) all;
+}
+
+cell i32 parse(Level level, text info) {
+    text part = "";
+    trail(text) lines = split(info, "\n");
+    repeat line in lines {
+        if startswith(line, "@") {
+            i32 space = find(line, " ");
+            part = line;
+            text value = "";
+            if space > 0 {
+                part = line[:space];
+                value = line[space + 1:];
+            }
+            route part {
+                "@title" {
+                    level.title = value;
+                }
+                "@machine" {
+                    level.machine = value;
+                }
+                "@needs" {
+                    level.needs = split(value, " | ");
+                }
+                "@hint" {
+                    push(level.hints, "");
+                }
+            }
+            skip;
+        }
+        route part {
+            "@brief" {
+                level.brief += line + "\n";
+            }
+            "@goal" {
+                level.goal += line + "\n";
+            }
+            "@notes" {
+                level.notes += line + "\n";
+            }
+            "@hint" {
+                level.hints[len(level.hints) - 1] += line;
+            }
+        }
+    }
+    return 0;
+}
+
+## Gives 0 when a level is missing.
+cell flag load() {
+    repeat n in [1..COUNT] {
+        Level level = Level(number: n, folder: "levels/${n|02}/");
+        level.starter = files.read(level.folder + "starter.rax");
+        parse(level, files.read(level.folder + "info.txt"));
+        i32 k = 1;
+        chase found("${level.folder}${k}.in") {
+            push(level.cases, Case(
+                input: files.read("${level.folder}${k}.in"),
+                output: files.read("${level.folder}${k}.out")));
+            k += 1;
+        }
+        if level.starter == "" || level.title == "" || k == 1 {
+            return 0;
+        }
+        push(all, level);
+    }
+    return 1;
+}
+
+cell text solution(i32 n) {
+    return files.read("levels/${n|02}/solution.rax");
+}
+
+cell text title(i32 n) {
+    return all[n - 1].title;
+}
+
+## Everything the browser may know about a level, as JSON.
+cell text json(i32 n) {
+    Level l = all[n - 1];
+    return "{\"n\":${n},\"title\":${files.json(l.title)},\"machine\":${files.json(l.machine)}," +
+        "\"brief\":${files.json(l.brief)},\"goal\":${files.json(l.goal)}," +
+        "\"notes\":${files.json(l.notes)},\"hints\":${files.json_list(l.hints)}," +
+        "\"starter\":${files.json(l.starter)}," +
+        "\"input\":${files.json(l.cases[0].input)},\"expected\":${files.json(l.cases[0].output)}}";
+}

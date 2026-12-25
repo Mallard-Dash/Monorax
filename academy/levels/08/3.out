@@ -1,0 +1,4 @@
+1 ALERT tape low
+3 ALERT fan stuck
+5 ALERT cat inside
+3 alerts in 5 lines

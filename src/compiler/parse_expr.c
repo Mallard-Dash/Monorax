@@ -421,7 +421,7 @@ static int parse_name(void) {
         if (var < 0) {
             char expected[200];
             snprintf(expected, sizeof expected, "a call or an Orbit variable, like "
-                     "math.abs(x) or math.PI (%s.mx has no Orbit variable called "
+                     "math.abs(x) or math.PI (%s.rax has no Orbit variable called "
                      "%.*s)", modules[module].name, member.len, member.start);
             fail(30, expected, member);
         }

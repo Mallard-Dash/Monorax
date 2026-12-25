@@ -11,7 +11,7 @@ The compiler stops at the first error. Every error has the same form:
 
 ```text
 [ERROR <code> - Expected <what>, Got <token> on ln <line>]
-[ERROR <code> - Expected <what>, Got <token> on ln <line> in <file>.mx]
+[ERROR <code> - Expected <what>, Got <token> on ln <line> in <file>.rax]
 ```
 
 The second form is for an error in a fetched file. *What* says what the
@@ -92,7 +92,7 @@ all when there is an error), in the same form as an error:
 
 ```text
 [WARNING - <what> on ln <line>]
-[WARNING - <what> on ln <line> in <file>.mx]
+[WARNING - <what> on ln <line> in <file>.rax]
 ```
 
 Each says what will happen, and ends with "(ignore this if it is what you

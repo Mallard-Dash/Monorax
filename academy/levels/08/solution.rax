@@ -1,0 +1,21 @@
+cell i32 main() {
+    scroll tape = scroll("blackbox.txt");
+    wipe(tape);
+
+    i32 n = 0;
+    text line;
+    chase scan(line) {
+        n += 1;
+        push(tape, "${n} ${line}");
+    }
+
+    i32 alerts = 0;
+    repeat entry in tape {
+        if has(entry, "ALERT") {
+            print(entry);
+            alerts += 1;
+        }
+    }
+
+    print("${alerts} alerts in ${n} lines");
+}

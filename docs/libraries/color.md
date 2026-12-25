@@ -4,7 +4,7 @@ Color and style text in the terminal. Each cell wraps a text in ANSI
 escape codes and turns the color off again at its end, so colored pieces
 can be joined freely: `print("[" + color.green("OK") + "]")`.
 
-Source: [`lib/color.mx`](../../lib/color.mx).
+Source: [`lib/color.rax`](../../lib/color.rax).
 
 ## Cheat sheet
 

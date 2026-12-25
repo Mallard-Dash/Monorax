@@ -5,7 +5,7 @@ part in every picture:
 
 | Color | Part |
 |---|---|
-| pink | your program and the standard library (`.mx` files) |
+| pink | your program and the standard library (`.rax` files) |
 | amber | the lexer (stage 1) |
 | blue | the parser and type checker (stage 2) |
 | teal | what every stage of the compiler shares |
@@ -15,7 +15,7 @@ part in every picture:
 | gray | gcc, the C library and temporary files |
 
 Read them in order: first how Monorax itself is built, then what the
-compiler does inside, then the whole trip from a `.mx` file to a running
+compiler does inside, then the whole trip from a `.rax` file to a running
 program. The last two are for working on Monorax: which file holds what,
 and which files a change touches. The words are explained in
 [The compiler pipeline](compiler.md), which follows one program through
@@ -53,7 +53,7 @@ error: if the parser built a tree, the program is valid. See
 
 ## 3. Compiling your program
 
-`bin/monorax prog.mx prog` runs the compiler, then hands its assembly to
+`bin/monorax prog.rax prog` runs the compiler, then hands its assembly to
 `gcc`, which links it with the runtime library and the C libraries into
 an ordinary Linux program.
 

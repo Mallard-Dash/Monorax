@@ -1,6 +1,6 @@
 /* tree.c: the syntax tree printout.
  *
- * build/parser file.mx (without -o) prints the tree the parser built,
+ * build/parser file.rax (without -o) prints the tree the parser built,
  * one node per line, indented by depth. */
 
 #include "monorax.h"

@@ -1,0 +1,29 @@
+shape Component {
+    text name;
+    i32 watts;
+    i32 count;
+}
+
+cell i32 load(Component c) {
+    return c.watts * c.count;
+}
+
+cell i32 boost(Component c, i32 extra) {
+    c.watts += extra;
+    return c.watts;
+}
+
+cell i32 main() {
+    text name;
+    i32 watts;
+    i32 count;
+    scan(name);
+    scan(watts);
+    scan(count);
+
+    Component c = Component(name: name, watts: watts, count: count);
+    print(c);
+    print("load ${load(c)} W");
+    boost(c, 10);
+    print("load ${load(c)} W");
+}

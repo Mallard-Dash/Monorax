@@ -251,7 +251,7 @@ void need_changeable(int var, Token at) {
         fail(31, expected, at);
     }
     if (is_global(var) && vars[var].module != current_module) {
-        snprintf(expected, sizeof expected, "a variable of this file (only %s.mx "
+        snprintf(expected, sizeof expected, "a variable of this file (only %s.rax "
                  "changes its own Orbit variables: give it a cell that does, "
                  "or copy the value into a variable of your own)",
                  modules[vars[var].module].name);

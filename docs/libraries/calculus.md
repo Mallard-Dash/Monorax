@@ -6,7 +6,7 @@ point of a curve, and differential equations `y' = f(x, y)`. A function is
 any cell that takes and gives an `f64`, passed by name. It fetches
 [math](math.md); derivatives are in [algebra](algebra.md#functions).
 
-Source: [`lib/calculus.mx`](../../lib/calculus.mx).
+Source: [`lib/calculus.rax`](../../lib/calculus.rax).
 
 ## Cheat sheet
 

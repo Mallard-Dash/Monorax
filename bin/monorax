@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # monorax: compile a Monorax program into a runnable program in one step.
 #
-#   monorax [-v] [--stats] [--check-memory] [--] <program.mx> [output]
+#   monorax [-v] [--stats] [--check-memory] [--] <program.rax> [output]
 #
 #   -v        verbose: show each step, the syntax tree and the commands run,
 #             and end with a summary (times, memory, size)
@@ -13,17 +13,17 @@
 #             reports memory that is never freed, freed twice, or used
 #             after being freed (slower; for testing the compiler)
 #   --        the arguments after it are file names, even when they
-#             start with - (monorax -- -test.mx)
+#             start with - (monorax -- -test.rax)
 #   output    name of the program to create (default: the input file's name
-#             without .mx, so program.mx becomes program)
+#             without .rax, so program.rax becomes program)
 #
-# Steps: build the compiler if its source changed, turn the .mx file into
+# Steps: build the compiler if its source changed, turn the .rax file into
 # assembly, assemble and link it with gcc, and make the result executable.
 
 set -euo pipefail
 
 usage() {
-    echo "usage: monorax [-v] [--stats] [--check-memory] [--] <program.mx> [output]" >&2
+    echo "usage: monorax [-v] [--stats] [--check-memory] [--] <program.rax> [output]" >&2
     exit 1
 }
 
@@ -50,7 +50,7 @@ done
 [ "${#args[@]}" -ge 1 ] && [ "${#args[@]}" -le 2 ] || usage
 
 input="${args[0]}"
-output="${args[1]:-$(basename -- "${input%.mx}")}"
+output="${args[1]:-$(basename -- "${input%.rax}")}"
 
 # The summary is shown with -v and with --stats.
 summary=0
@@ -93,6 +93,12 @@ for tool in gcc ld; do
     fi
 done
 
+# Before December 2026 Monorax files ended in .mx.
+case "$input" in
+    *.mx)
+        echo "monorax: Monorax files now end in .rax: rename $input to ${input%.mx}.rax" >&2
+        exit 1 ;;
+esac
 if [ ! -f "$input" ]; then
     echo "monorax: can't find $input (run monorax in the folder that holds it, or give its path)" >&2
     exit 1
@@ -161,7 +167,7 @@ fi
 # The assembly goes in a temporary folder that is removed at the end.
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-asm="$tmp/$(basename -- "${input%.mx}").s"
+asm="$tmp/$(basename -- "${input%.rax}").s"
 
 # Run a step, timed by build/measure when there is a summary: its
 # numbers go in $tmp/<name>.time (see measure.c).

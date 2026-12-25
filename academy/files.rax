@@ -1,0 +1,48 @@
+## files: whole text files through scrolls, and JSON texts.
+
+cell text read(text name) {
+    if !found(name) {
+        return "";
+    }
+    trail(text) lines = [];
+    scroll s = scroll(name);
+    repeat line in s {
+        push(lines, line);
+    }
+    if len(lines) == 0 {
+        return "";
+    }
+    return join(lines, "\n") + "\n";
+}
+
+cell i32 write(text name, text content) {
+    scroll s = scroll(name);
+    wipe(s);
+    text rest = content;
+    if endswith(rest, "\n") {
+        rest = rest[:len(rest) - 1];
+    }
+    push(s, rest);
+    return len(rest);
+}
+
+## t as a JSON text, quotes included.
+cell text json(text t) {
+    text safe = replace(replace(t, "\\", "\\\\"), "\"", "\\\"");
+    safe = replace(replace(replace(safe, "\n", "\\n"), "\r", "\\r"), "\t", "\\t");
+    ## Any other control character, which only odd programs print.
+    repeat code in [1..31] {
+        if has(safe, chr(code)) {
+            safe = replace(safe, chr(code), "\\u${code|x|04}");
+        }
+    }
+    return "\"" + safe + "\"";
+}
+
+cell text json_list(trail(text) items) {
+    trail(text) parts = [];
+    repeat item in items {
+        push(parts, json(item));
+    }
+    return "[" + join(parts, ",") + "]";
+}

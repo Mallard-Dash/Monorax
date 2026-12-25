@@ -1,0 +1,15 @@
+cell i32 main() {
+    i32 heat;
+    i32 target;
+    scan(heat);
+    scan(target);
+    i32 ticks = 0;
+
+    chase heat > target {
+        heat -= heat / 8;
+        ticks += 1;
+        print("tick ${ticks}: ${heat}");
+    }
+
+    print("stable at ${heat} after ${ticks} ticks");
+}

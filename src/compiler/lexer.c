@@ -363,7 +363,7 @@ int main(int argc, char **argv) {
                                    "SYMBOL", "NEWLINE", "EOF", "STRING" };
 
     if (argc != 2) {
-        fprintf(stderr, "usage: %s <file.mx>\n", argv[0]);
+        fprintf(stderr, "usage: %s <file.rax>\n", argv[0]);
         return 1;
     }
 

@@ -1,0 +1,17 @@
+@title Reactor Stabilizer
+@machine reactor
+@needs chase
+@brief
+The heating plant is running hot. Each tick of the coolant pump takes away an eighth of the heat. You can't know how many ticks it needs, so use `chase`: it repeats its block for as long as a condition holds.
+@goal
+While `heat` is above `target`, take `heat / 8` away, count the tick, and print `tick 1: 875`. A reactor that is already cool needs 0 ticks.
+@notes
+i32 n = 20;
+chase n > 5 {
+    n -= n / 2;     ## 20, 10, 5
+}
+print(n);           ## 5
+@hint
+The condition comes first: `chase heat > target {`.
+@hint
+Three lines in the block: `heat -= heat / 8;`, then `ticks += 1;`, then the print.

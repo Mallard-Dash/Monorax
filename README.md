@@ -7,7 +7,7 @@
 Monorax is a small compiled programming language. Its programs use a
 C-style structure (braces and parentheses) with keywords of their own, and
 text and collections that behave much like Python's. The compiler, written
-in C, translates a `.mx` source file into x86-64 assembly, which `gcc`
+in C, translates a `.rax` source file into x86-64 assembly, which `gcc`
 assembles and links with a small runtime library into a native executable.
 
 > **Status:** early development. The language may change at any time.
@@ -43,11 +43,11 @@ installer: you download the folder and run `bin/monorax` from it.
 2. Download Monorax: copy the address from the green **Code** button on
    this page, then `git clone <address> monorax` and `cd monorax`. Or
    use **Download ZIP** from the same button.
-3. Save the example at the top of this page as `fib.mx` in the
+3. Save the example at the top of this page as `fib.rax` in the
    `monorax` folder, then compile and run it:
 
    ```sh
-   bin/monorax fib.mx      # the first run builds the compiler (a few seconds)
+   bin/monorax fib.rax      # the first run builds the compiler (a few seconds)
    ./fib
    ```
 
@@ -57,6 +57,23 @@ installer: you download the folder and run `bin/monorax` from it.
 [Install Monorax](docs/getting-started/install.md) has every step in
 detail, the commands for other Linux systems, and a troubleshooting
 table.
+
+## Learn by playing: Monorax Academy
+
+The repository comes with a browser game that teaches the language in twelve
+levels, from the first `print` to a small interpreter. The Monorax code you
+write repairs the machines of a 1970s mainframe room, and the real compiler
+checks it. It needs only what Monorax needs, plus a web browser:
+
+```sh
+cd academy
+../bin/monorax academy.rax
+./academy
+```
+
+Then open <http://localhost:8080> (if that port is taken, start it with
+`./academy --port 8081`). [Monorax Academy](academy/README.md) has the options,
+the list of levels and how the game is built.
 
 ## Features
 
@@ -113,11 +130,11 @@ table.
 the runtime library into `build/` when they are missing or out of date.
 
 ```sh
-bin/monorax program.mx            # creates ./program
-bin/monorax program.mx my-program # creates ./my-program
-bin/monorax -v program.mx         # shows each step, the syntax tree and the assembly
-bin/monorax --stats program.mx    # builds, runs, and shows build and run statistics
-bin/monorax --check-memory program.mx   # builds with AddressSanitizer
+bin/monorax program.rax           # creates ./program
+bin/monorax program.rax my-program # creates ./my-program
+bin/monorax -v program.rax        # shows each step, the syntax tree and the assembly
+bin/monorax --stats program.rax   # builds, runs, and shows build and run statistics
+bin/monorax --check-memory program.rax   # builds with AddressSanitizer
 ./program; echo $?                # the exit code is the value main returns
 ```
 
@@ -126,8 +143,8 @@ The same steps by hand:
 ```sh
 mkdir -p build
 gcc -Wall -Wextra -o build/parser src/compiler/*.c   # the compiler
-build/parser program.mx                              # print the syntax tree
-build/parser program.mx -o build/program.s           # write the assembly
+build/parser program.rax                             # print the syntax tree
+build/parser program.rax -o build/program.s          # write the assembly
 gcc build/program.s src/runtime/*.c -lm -o program   # assemble and link
 ```
 
@@ -135,7 +152,7 @@ gcc build/program.s src/runtime/*.c -lm -o program   # assemble and link
 
 | Section | Pages |
 |---|---|
-| Getting started | [Install Monorax](docs/getting-started/install.md), [A tour of Monorax](docs/getting-started/tour.md) |
+| Getting started | [Install Monorax](docs/getting-started/install.md), [A tour of Monorax](docs/getting-started/tour.md), [Monorax Academy](academy/README.md) (a game) |
 | Concepts | [How Monorax works](docs/concepts/overview.md), [Monorax in pictures](docs/concepts/maps.md), [The compiler pipeline](docs/concepts/compiler.md) |
 | Tasks | [Build an interactive program](docs/tasks/interactive.md), [Use and write libraries](docs/tasks/libraries.md), [Call C functions](docs/tasks/c-functions.md), [Inspect and debug a program](docs/tasks/debugging.md) |
 | Reference | [Language specification](docs/reference/language.md), [Built-in functions](docs/reference/builtins.md), [Standard library](docs/reference/library.md), [Errors](docs/reference/errors.md), [Grammar](docs/reference/grammar.md), [Commands](docs/reference/commands.md) |
@@ -147,13 +164,14 @@ gcc build/program.s src/runtime/*.c -lm -o program   # assemble and link
 ## Repository layout
 
 ```
-bin/monorax       Compiles a .mx file into an executable in one step
+bin/monorax       Compiles a .rax file into an executable in one step
 src/compiler/     The compiler: lexer, parser, type checks, code generator
 src/runtime/      The runtime library linked into every program
 src/tools/        The measuring tool behind -v and --stats
-lib/              The standard library (.mx files programs can fetch)
+lib/              The standard library (.rax files programs can fetch)
 docs/             Documentation
-editors/vscode/   Editor extension for .mx files
+academy/          Monorax Academy, a browser game that teaches the language
+editors/vscode/   Editor extension for .rax files
 media/            The Monorax logo
 ```
 

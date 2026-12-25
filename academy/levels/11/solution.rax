@@ -1,0 +1,42 @@
+cell i32 evaluate(trail(text) tokens) {
+    trail(i32) stack = [];
+    i32 i = 0;
+    chase i < len(tokens) {
+        route tokens[i] {
+            "PUSH" {
+                i += 1;
+                push(stack, i32(tokens[i]));
+            }
+            "ADD" {
+                i32 b = pull(stack);
+                i32 a = pull(stack);
+                push(stack, a + b);
+            }
+            "SUB" {
+                i32 b = pull(stack);
+                i32 a = pull(stack);
+                push(stack, a - b);
+            }
+            "MUL" {
+                i32 b = pull(stack);
+                i32 a = pull(stack);
+                push(stack, a * b);
+            }
+            else {
+                print("unknown word ${tokens[i]}");
+            }
+        }
+        i += 1;
+    }
+    if len(stack) == 0 {
+        return 0;
+    }
+    return pull(stack);
+}
+
+cell i32 main() {
+    text line;
+    chase scan(line) {
+        print("= ${evaluate(split(line, " "))}");
+    }
+}

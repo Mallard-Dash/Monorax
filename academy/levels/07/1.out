@@ -1,0 +1,2 @@
+["bolt": 45, "fuse": 4, "lamp": 13, "belt": 2]
+order: ["fuse", "belt"]

@@ -8,12 +8,12 @@ the [Language specification](../reference/language.md).
 ## A compiled language
 
 Monorax is **compiled ahead of time**, like C and Go. The compiler reads a
-`.mx` file, checks it, and translates it into x86-64 assembly. `gcc` then
+`.rax` file, checks it, and translates it into x86-64 assembly. `gcc` then
 assembles that and links it with Monorax's small **runtime library** into
 an ordinary Linux executable:
 
 ```text
-  hello.mx ──► compiler ──► hello.s ──► gcc ──► hello
+  hello.rax ──► compiler ──► hello.s ──► gcc ──► hello
                               ▲                  (a native program)
                  runtime library + libc + libm
 ```
@@ -153,7 +153,7 @@ trace`](../reference/language.md#memory-trace) at the top of a program.
 | show something | [`print`](../reference/builtins.md#print), with values and formatting in text: `"${n|x}"` |
 | read a line | [`scan`](../reference/builtins.md#scan) |
 | let the user pick | [`menu`](../reference/builtins.md#menu), with the arrow keys |
-| color the output | [`lib/color.mx`](../libraries/color.md) |
+| color the output | [`lib/color.rax`](../libraries/color.md) |
 | use anything in the C library | [`extern cell`](../tasks/c-functions.md) |
 | take options on the command line | [`Args`](../reference/language.md#command-line-options-args), with `--help` made for you |
 
@@ -163,6 +163,6 @@ trace`](../reference/language.md#memory-trace) at the top of a program.
   complete programs.
 - [Monorax in pictures](maps.md): colored maps of the build, the
   compiler's stages and which file does what.
-- [The compiler pipeline](compiler.md): how a `.mx` file becomes a
+- [The compiler pipeline](compiler.md): how a `.rax` file becomes a
   program.
 - [Language specification](../reference/language.md): every rule.

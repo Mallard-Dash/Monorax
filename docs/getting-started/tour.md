@@ -1,10 +1,10 @@
 # A tour of Monorax
 
 Every example on this page is a complete program. Save one in a file such as
-`hello.mx` and build it with the [`monorax` command](install.md#the-monorax-command):
+`hello.rax` and build it with the [`monorax` command](install.md#the-monorax-command):
 
 ```sh
-monorax hello.mx      # creates ./hello
+monorax hello.rax     # creates ./hello
 ./hello; echo $?      # runs it and shows the exit code
 ```
 
@@ -916,7 +916,7 @@ with an error or Ctrl-C, so no line is lost on the way. See
 
 ## Using other files: fetch
 
-`fetch` brings in the cells of another `.mx` file, like Python's
+`fetch` brings in the cells of another `.rax` file, like Python's
 `import`. The standard library comes with Monorax; `math` is in it:
 
 ```
@@ -946,7 +946,7 @@ cell i32 main() {
 gcd(84, 36) = 12
 ```
 
-Your own files work the same way: put `shapes.mx` next to your program and
+Your own files work the same way: put `shapes.rax` next to your program and
 write `fetch shapes`, then `shapes.area(2, 3)`. Its cells keep their own
 names, so they never clash with yours. See [Using other files](../reference/language.md#fetch)
 and the [Standard library](../reference/library.md).

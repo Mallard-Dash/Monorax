@@ -6,7 +6,7 @@ decimals (`sin`, `log`, `exp`, `floor` ...), the constants `PI`, `TAU` and
 `E`, and second-degree equations. Most other math libraries fetch it, and
 its `math.Point` and `math.Roots` shapes appear in their answers.
 
-Source: [`lib/math.mx`](../../lib/math.mx).
+Source: [`lib/math.rax`](../../lib/math.rax).
 
 ## Cheat sheet
 

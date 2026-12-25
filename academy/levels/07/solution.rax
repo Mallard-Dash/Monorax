@@ -1,0 +1,19 @@
+cell i32 main() {
+    atlas(text: i32) stock;
+    trail(text) low = [];
+
+    text line;
+    chase scan(line) {
+        trail(text) parts = split(line, " ");
+        stock[parts[0]] += i32(parts[1]);
+    }
+
+    repeat part in stock {
+        if stock[part] < 10 {
+            push(low, part);
+        }
+    }
+
+    print(stock);
+    print("order: ${low}");
+}

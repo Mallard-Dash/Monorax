@@ -1,0 +1,23 @@
+cell text chute(i32 code) {
+    route code {
+        [0..49] {
+            return "LOCAL";
+        }
+        [50..99] {
+            return "REGIONAL";
+        }
+        100 {
+            return "DIRECTOR";
+        }
+        else {
+            return "RETURN";
+        }
+    }
+}
+
+cell i32 main() {
+    i32 code;
+    chase scan(code) {
+        print("${code} ${chute(code)}");
+    }
+}

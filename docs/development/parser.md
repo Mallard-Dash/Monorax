@@ -15,7 +15,7 @@ is built, the program is known to be valid.
 
 ```sh
 gcc -Wall -Wextra -o build/parser src/compiler/*.c
-build/parser program.mx                 # check the file and print its tree
+build/parser program.rax                # check the file and print its tree
 ```
 
 ```text
@@ -95,7 +95,7 @@ or checks for room.
 
 1. **Load the files.** `load_module()` reads the program's file, lexes
    it, reads its `fetch` lines, and loads each fetched file the same way
-   (each one once) into `modules[]`. It looks for `name.mx` next to the
+   (each one once) into `modules[]`. It looks for `name.rax` next to the
    fetching file, then in the `--search` folders, then in the standard
    library (`--lib`, or `lib/` next to the compiler's own folder, found
    through `/proc/self/exe`).

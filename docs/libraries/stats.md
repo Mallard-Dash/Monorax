@@ -6,7 +6,7 @@ random numbers. Data is a [linalg](linalg.md) vector, written as text
 (`linalg.vec("2 4 4 5")`) or made from a trail of whole numbers
 (`stats.from([3, 1, 2])`). It fetches [math](math.md) and linalg.
 
-Source: [`lib/stats.mx`](../../lib/stats.mx).
+Source: [`lib/stats.rax`](../../lib/stats.rax).
 
 ## Cheat sheet
 

@@ -1,0 +1,31 @@
+## Shift 11: run the tokens on a stack.
+
+cell i32 evaluate(trail(text) tokens) {
+    trail(i32) stack = [];
+    i32 i = 0;
+    chase i < len(tokens) {
+        route tokens[i] {
+            "PUSH" {
+                ## 1. The number is the next token: move i on to it.
+
+            }
+            ## 2. Add arms for "ADD", "SUB" and "MUL".
+
+            else {
+                print("unknown word ${tokens[i]}");
+            }
+        }
+        i += 1;
+    }
+    if len(stack) == 0 {
+        return 0;
+    }
+    return pull(stack);
+}
+
+cell i32 main() {
+    text line;
+    chase scan(line) {
+        print("= ${evaluate(split(line, " "))}");
+    }
+}

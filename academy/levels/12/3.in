@@ -1,0 +1,16 @@
+#############
+#S..#.....#G#
+###.#.###.#.#
+#...#.#...#.#
+#.###.#.###.#
+#.....#.....#
+#.###.#####.#
+#...#.......#
+#############
+
+PUSH 2 MOVE RIGHT PUSH 2 MOVE RIGHT
+PUSH 1 PUSH 1 ADD MOVE LEFT PUSH 2 MOVE LEFT
+push 2 push 2 mul move left push 4 move   ; the long way up
+RIGHT PUSH 4 MOVE RIGHT PUSH 2 MOVE RIGHT
+PUSH 9 PUSH 7 SUB MOVE LEFT PUSH 2 MOVE LEFT
+PUSH 4 MOVE LEFT PUSH 4 MOVE

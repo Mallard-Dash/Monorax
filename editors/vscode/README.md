@@ -1,8 +1,8 @@
 # Monorax for VS Code / VSCodium
 
-Editor support for `.mx` files:
+Editor support for `.rax` files:
 
-- **File icon**: the Monorax logo next to every `.mx` file.
+- **File icon**: the Monorax logo next to every `.rax` file.
 - **Syntax highlighting**: keywords, types, numbers, operators, `##`
   comments, function names after `cell`, and shape names (after `shape`,
   and `Point p` or `Point(x: 1)`). A `;` is shown as an error.
@@ -32,9 +32,9 @@ Editor support for `.mx` files:
 
    ```sh
    # VSCodium (Flatpak)
-   ln -s "$PWD/editors/vscode" ~/.var/app/com.vscodium.codium/data/codium/extensions/monorax.monorax-0.1.0
+   ln -s "$PWD/editors/vscode" ~/.var/app/com.vscodium.codium/data/codium/extensions/monorax.monorax-0.2.0
    # VS Code
-   ln -s "$PWD/editors/vscode" ~/.vscode/extensions/monorax.monorax-0.1.0
+   ln -s "$PWD/editors/vscode" ~/.vscode/extensions/monorax.monorax-0.2.0
    ```
 
 3. Reload the window: `Ctrl+Shift+P` → **Developer: Reload Window**.

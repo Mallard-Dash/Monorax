@@ -1,6 +1,6 @@
 // Monorax for VS Code / VSCodium.
 //
-// Runs the Monorax parser on .mx files and shows its errors in the editor,
+// Runs the Monorax parser on .rax files and shows its errors in the editor,
 // and shows the Orbit and Args keywords (a file's global variables, the
 // program's command-line options) in colors of their own.
 // The parser prints errors like:
@@ -15,7 +15,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-// An error in a fetched file ends with " in math.mx".
+// An error in a fetched file ends with " in math.rax".
 const ERROR_PATTERN = /^\[ERROR (\d+) - Expected (.*), Got (.*) on ln (\d+)(?: in (.+?))?\]$/m;
 const WARNING_PATTERN = /^\[WARNING - (.*) on ln (\d+)(?: in (.+?))?\]$/gm;
 const DELAY_MS = 300; // wait this long after the last keystroke
@@ -139,7 +139,7 @@ function check(doc) {
     // The parser reads a file, so give it the editor's current text
     // (which may not be saved yet) through a temporary file.
     const version = doc.version;
-    const tmp = path.join(tempDir(), `check-${hash(doc.uri.toString())}.mx`);
+    const tmp = path.join(tempDir(), `check-${hash(doc.uri.toString())}.rax`);
     fs.writeFileSync(tmp, doc.getText());
 
     // The copy is checked somewhere else, so tell the parser where the real
@@ -173,7 +173,7 @@ function check(doc) {
         let range, message = `Expected ${expected}, got ${got}`;
         if (file) {
             // The error is in a fetched file: show it on the fetch line.
-            const name = file.replace(/\.mx$/, "");
+            const name = file.replace(/\.rax$/, "");
             const lines = doc.getText().split("\n");
             const at = lines.findIndex(l => new RegExp(`^\\s*fetch\\s+${name}\\b`).test(l));
             range = at >= 0 ? findRange(doc, at, name) : new vscode.Range(0, 0, 0, 0);
@@ -196,7 +196,7 @@ function warningsOf(doc, stderr) {
         let line = Number(lineText) - 1;
         let text = message;
         if (file) {
-            const name = file.replace(/\.mx$/, "");
+            const name = file.replace(/\.rax$/, "");
             line = doc.getText().split("\n")
                 .findIndex(l => new RegExp(`^\\s*fetch\\s+${name}\\b`).test(l));
             text = `In ${file}, line ${lineText}: ${message}`;

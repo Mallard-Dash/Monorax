@@ -1,0 +1,19 @@
+@title Inventory Ledger
+@machine shelf
+@needs atlas | trail | push
+@brief
+Deliveries arrive as lines like `bolt 40`, and the same part can come twice. An `atlas` maps a key to a value, and a key it hasn't seen reads as 0, which makes adding up easy. A `trail` is a list that grows with `push`.
+@goal
+Add every delivery to `stock`. Then go through the parts in `stock` and push each one with fewer than 10 pieces onto `low`.
+@notes
+atlas(text: i32) votes;
+votes["tea"] += 1;       ## a new key starts at 0
+trail(text) names = [];
+repeat k in votes {      ## goes through the keys
+    push(names, k);
+}
+print(votes);            ## ["tea": 1]
+@hint
+Inside the first loop: `stock[parts[0]] += i32(parts[1]);`
+@hint
+`repeat part in stock {` gives you each key. Its amount is `stock[part]`.

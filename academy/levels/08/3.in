@@ -1,0 +1,5 @@
+ALERT tape low
+coffee ready
+ALERT fan stuck
+lamp test
+ALERT cat inside

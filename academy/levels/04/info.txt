@@ -1,0 +1,21 @@
+@title Conveyor Scanner
+@machine belt
+@needs repeat | skip | stop
+@brief
+Ten slots roll past the scanner. `repeat i in [0..10)` counts them from 0 to 9: a square bracket includes its end, a round one leaves it out. `skip` jumps to the next round, and `stop` leaves the loop.
+@goal
+A dot is an empty slot: skip it. A `!` is a jam: stop the belt. Print any other box as `slot 2: B` and count it.
+@notes
+repeat i in [1..5] {
+    if i == 2 {
+        skip;          ## go on with 3
+    }
+    if i == 4 {
+        stop;          ## leave the loop
+    }
+    print(i);          ## 1 and 3
+}
+@hint
+`belt[i]` is one character of the text, so compare it with a text: `if belt[i] == "." {`
+@hint
+Order matters: check for the dot, then the jam, and only then print and count.

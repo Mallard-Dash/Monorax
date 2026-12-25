@@ -1,0 +1,19 @@
+## Shift 8: record the shift on tape, then play it back.
+
+cell i32 main() {
+    scroll tape = scroll("blackbox.txt");
+    wipe(tape);         ## start with an empty tape
+
+    i32 n = 0;
+    text line;
+    chase scan(line) {
+        ## 1. Count the line, and push it to the tape as "1 pump on".
+
+    }
+
+    i32 alerts = 0;
+    ## 2. Read the tape back. Print and count the lines with ALERT.
+
+
+    print("${alerts} alerts in ${n} lines");
+}

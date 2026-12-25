@@ -175,7 +175,7 @@ const char *lib_dir = NULL;      /* the standard library (lib/)   */
 
 int building = 0;        /* making a program (-o), not just checking
                                  * a file: only then main is required, so
-                                 * a library like lib/math.mx can be checked
+                                 * a library like lib/math.rax can be checked
                                  * on its own */
 
 const char *search_dirs[16];     /* more folders, from --search    */
@@ -345,7 +345,7 @@ void fail(int code, const char *expected, Token got) {
     if (got.type == TOK_NEWLINE) { text = "newline";     len = 7;  }
     if (got.type == TOK_EOF)     { text = "end of file"; len = 11; }
 
-    /* An error in a fetched file names it: ... on ln 4 in math.mx] */
+    /* An error in a fetched file names it: ... on ln 4 in math.rax] */
     const char *file = current_module > 0 ? modules[current_module].path : NULL;
     const char *base = file ? strrchr(file, '/') : NULL;
     fprintf(stderr, "[ERROR %d - Expected %s, Got %.*s on ln %d%s%s]\n",
@@ -358,7 +358,7 @@ void fail(int code, const char *expected, Token got) {
  * meant (see scroll_warnings). They are kept until the whole program has
  * been read, then printed by print_warnings, so a program with an error
  * shows only the error. The format is like an error's:
- *     [WARNING - <what> on ln <n>]          (+ " in file.mx")        */
+ *     [WARNING - <what> on ln <n>]          (+ " in file.rax")       */
 static char **warnings;
 static int warning_count, warning_room;
 

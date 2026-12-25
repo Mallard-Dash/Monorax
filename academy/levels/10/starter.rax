@@ -1,0 +1,23 @@
+## Shift 10: cut a line of source into tokens.
+
+cell trail(text) tokenize(text line) {
+    trail(text) tokens = [];
+    text code = line;
+
+    ## 1. If there is a ";" in the line, keep only what is before it.
+    i32 at = find(line, ";");
+
+    ## 2. Capitals, and split at the spaces.
+    trail(text) pieces = split(code, " ");
+
+    ## 3. Push every piece that isn't empty onto tokens.
+
+    return tokens;
+}
+
+cell i32 main() {
+    text line;
+    chase scan(line) {
+        print(tokenize(line));
+    }
+}

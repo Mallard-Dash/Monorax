@@ -1,0 +1,16 @@
+@title Overflow Guard
+@machine dial
+@needs wrap
+@brief
+The coolant dial is an 8-bit register, an `i8`: it only holds -128 to 127. Monorax never lets a number overflow silently, so the program stops with a runtime error. The real dial just rolls over. Tell Monorax that is what you want, with `wrap(...)`.
+@goal
+Run the code first and read the error. Then make the dial roll over, and add every pulse to `total`, an `i32` with plenty of room.
+@notes
+i8 small = 127;
+small = wrap(small + 1);   ## -128: rolled over
+i32 big = 127;
+big += 1;                  ## 128: it fits
+@hint
+Put the whole sum inside: `wrap(dial + pulse)`.
+@hint
+The second line in the loop is `total += pulse;`. It needs no wrap.

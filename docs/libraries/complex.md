@@ -4,7 +4,7 @@ Complex numbers `a + bi`: arithmetic, size and angle, `exp`, `log`,
 square roots, powers, `sin` and `cos`, and second-degree equations whose
 solutions aren't real. It fetches [math](math.md).
 
-Source: [`lib/complex.mx`](../../lib/complex.mx).
+Source: [`lib/complex.rax`](../../lib/complex.rax).
 
 ## Cheat sheet
 

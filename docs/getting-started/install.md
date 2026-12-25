@@ -10,7 +10,7 @@ changes, except an optional shortcut in step 4.
 | [1. Check your computer](#1-check-your-computer) | make sure Monorax runs on it | 1 minute |
 | [2. Install gcc](#2-install-gcc) | the C compiler Monorax builds programs with | 2 minutes |
 | [3. Get Monorax](#3-get-monorax) | download the Monorax folder | 1 minute |
-| [4. Run your first program](#4-run-your-first-program) | write, compile and run `hello.mx` | 1 minute |
+| [4. Run your first program](#4-run-your-first-program) | write, compile and run `hello.rax` | 1 minute |
 | [5. Use monorax from any folder](#5-use-monorax-from-any-folder) | optional: type `monorax` anywhere | 1 minute |
 
 Something went wrong? See [Troubleshooting](#troubleshooting) at the end.
@@ -75,7 +75,7 @@ and more.
 
 ## 4. Run your first program
 
-Make a file called `hello.mx` in the Monorax folder, with any text
+Make a file called `hello.rax` in the Monorax folder, with any text
 editor, and put this in it:
 
 ```
@@ -91,13 +91,13 @@ Hello, world!
 Or make it from the terminal in one go:
 
 ```sh
-printf 'cell i32 main() {\n    print("Hello, world!");\n}\n' > hello.mx
+printf 'cell i32 main() {\n    print("Hello, world!");\n}\n' > hello.rax
 ```
 
 Now compile it and run it:
 
 ```sh
-bin/monorax hello.mx       # compile: makes a program called hello
+bin/monorax hello.rax      # compile: makes a program called hello
 ./hello                    # run it: prints Hello, world!
 ```
 
@@ -148,7 +148,7 @@ Now this works in any folder:
 
 ```sh
 mkdir -p ~/code && cd ~/code
-monorax hello.mx           # makes ./hello here
+monorax hello.rax          # makes ./hello here
 ```
 
 Libraries such as `fetch math` keep working from any folder: `monorax`
@@ -158,11 +158,11 @@ delete the Monorax folder.
 ## The monorax command
 
 ```sh
-monorax program.mx                  # makes ./program
-monorax program.mx app              # makes ./app
-monorax -v program.mx               # also shows each step, the syntax tree and the assembly
-monorax --stats program.mx          # build, run, and show times, memory and counters
-monorax --check-memory program.mx   # build with AddressSanitizer
+monorax program.rax                 # makes ./program
+monorax program.rax app             # makes ./app
+monorax -v program.rax              # also shows each step, the syntax tree and the assembly
+monorax --stats program.rax         # build, run, and show times, memory and counters
+monorax --check-memory program.rax  # build with AddressSanitizer
 ./program; echo $?                  # the number main returned (0 when it returns nothing)
 ```
 
@@ -193,9 +193,10 @@ icon and live error checking while you type. See
 | `bin/monorax: No such file or directory` | the terminal isn't in the Monorax folder | `cd ~/monorax` (or where you put it), or use `monorax` after step 5 |
 | `bash: bin/monorax: Permission denied` | the ZIP lost the "can be run" mark | `chmod +x bin/monorax` |
 | `monorax: command not found` | the link from step 5 is missing, or `~/.local/bin` isn't searched | Do step 5 again, including the `~/.bashrc` line, and open a new terminal |
-| `monorax: can't find hello.mx` | the file isn't in this folder | `ls` to see the files; `cd` to the folder that has it |
+| `monorax: can't find hello.rax` | the file isn't in this folder | `ls` to see the files; `cd` to the folder that has it |
+| `monorax: Monorax files now end in .rax` | the file has the old ending `.mx`, used until December 2026 | rename it: `mv hello.mx hello.rax` |
 | `cannot find -lm`, `crt1.o: No such file`, or `stdio.h: No such file` | gcc is there, but not the C library's files | Ubuntu, Debian: `sudo apt install build-essential`; Fedora: `sudo dnf install glibc-devel` |
-| `./hello: No such file or directory` | the program has another name, or is in another folder | `ls`: it's named after the `.mx` file, in the folder where you ran `monorax` |
+| `./hello: No such file or directory` | the program has another name, or is in another folder | `ls`: it's named after the `.rax` file, in the folder where you ran `monorax` |
 | `[ERROR 6 - Expected a cell called main ...]` | the program has no `main` | every program needs `cell i32 main() { ... }` |
 | `[ERROR n - ...]`, other numbers | a mistake in the program, with its line number | [Errors](../reference/errors.md) explains each number |
 

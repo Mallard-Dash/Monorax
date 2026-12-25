@@ -1,0 +1,18 @@
+cell i32 main() {
+    text belt;
+    scan(belt);
+    i32 boxes = 0;
+
+    repeat i in [0..10) {
+        if belt[i] == "." {
+            skip;
+        }
+        if belt[i] == "!" {
+            stop;
+        }
+        print("slot ${i}: ${belt[i]}");
+        boxes += 1;
+    }
+
+    print("${boxes} boxes");
+}

@@ -1,0 +1,19 @@
+## Shift 7: count the stock and find what runs low.
+
+cell i32 main() {
+    atlas(text: i32) stock;
+    trail(text) low = [];
+
+    text line;
+    chase scan(line) {
+        trail(text) parts = split(line, " ");   ## ["bolt", "40"]
+        ## 1. Add the amount, i32(parts[1]), to stock under parts[0].
+
+    }
+
+    ## 2. Push every part with fewer than 10 pieces onto low.
+
+
+    print(stock);
+    print("order: ${low}");
+}

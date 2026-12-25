@@ -1,0 +1,12 @@
+#########
+#S..#..G#
+###.#.#.#
+#...#.#.#
+#.###.#.#
+#.....#.#
+#########
+
+push 9 move          ; until the rock
+right push 2 move right push 2 move
+left push 2 move left push 2 push 2 mul move
+left push 4 move right push 2 move

@@ -26,7 +26,8 @@ Examples show a value or the output they produce in a comment (`## 5`).
 
 ## Source files
 
-A program is a text file with the `.mx` extension. It is read as bytes:
+A program is a text file with the `.rax` extension (`.mx` until December
+2026; `monorax` asks you to rename such a file). It is read as bytes:
 anything that isn't ASCII may appear in text and comments, and counts as
 one character per byte.
 
@@ -224,7 +225,7 @@ Text is written in double quotes and must end on the same line
 | `\"` | `"` |
 | `\\` | `\` |
 | `\$` | `$`, so `\${` is shown as `${` instead of starting a value |
-| `\e` | the ESC character (code 27), which starts terminal color codes; [`lib/color.mx`](../libraries/color.md) writes them for you |
+| `\e` | the ESC character (code 27), which starts terminal color codes; [`lib/color.rax`](../libraries/color.md) writes them for you |
 
 Any other escape is `ERROR 24`. `${...}` inside a text inserts a value;
 see [Values in text](#values-in-text).
@@ -1482,7 +1483,7 @@ program = { "fetch" NAME NEWLINE } cell { cell }
 `fetch name` uses another file's cells, like Python's `import`. Its cells
 are then called with the file's name in front: `math.gcd(12, 18)`.
 
-- `fetch math` reads `math.mx` from the folder of the file that fetches
+- `fetch math` reads `math.rax` from the folder of the file that fetches
   it, or else from the [standard library](library.md) (the repository's
   `lib/` folder).
 - `fetch` lines come before the first cell (`ERROR 30`).
@@ -1496,7 +1497,7 @@ are then called with the file's name in front: `math.gcd(12, 18)`.
 - A fetched file needs no `main`; if it has one, it is an ordinary cell.
 
 Errors in a fetched file are reported with its name:
-`[ERROR 28 - ... on ln 3 in shapes.mx]`. See
+`[ERROR 28 - ... on ln 3 in shapes.rax]`. See
 [Use and write libraries](../tasks/libraries.md).
 
 ### extern cell

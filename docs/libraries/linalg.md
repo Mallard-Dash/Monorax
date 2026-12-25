@@ -6,7 +6,7 @@ eigenvalues, and vector operations such as dot and cross products. Write
 a matrix as text: `linalg.matrix("1 2; 3 4")`. It fetches [math](math.md),
 and [stats](stats.md) uses its vectors as data.
 
-Source: [`lib/linalg.mx`](../../lib/linalg.mx).
+Source: [`lib/linalg.rax`](../../lib/linalg.rax).
 
 ## Cheat sheet
 

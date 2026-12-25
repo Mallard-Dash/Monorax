@@ -1,0 +1,3 @@
+Component(name: "vacuum tube", watts: 40, count: 3)
+load 120 W
+load 150 W

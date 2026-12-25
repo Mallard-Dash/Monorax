@@ -12,7 +12,7 @@ from a cell's stack frame to calls, loops, texts and freeing memory.
 ## The output file
 
 ```sh
-build/parser program.mx -o program.s       # write the assembly
+build/parser program.rax -o program.s      # write the assembly
 gcc program.s src/runtime/*.c -lm -o program
 ```
 

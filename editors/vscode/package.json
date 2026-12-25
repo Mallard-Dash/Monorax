@@ -2,7 +2,7 @@
   "name": "monorax",
   "displayName": "Monorax",
   "description": "Syntax highlighting and live error checking for the Monorax language",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "monorax",
   "license": "MIT",
   "engines": {
@@ -22,7 +22,7 @@
       {
         "id": "monorax",
         "aliases": ["Monorax", "monorax"],
-        "extensions": [".mx"],
+        "extensions": [".rax"],
         "configuration": "./language-configuration.json",
         "icon": {
           "light": "./icons/monorax.svg",

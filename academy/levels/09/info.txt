@@ -1,0 +1,20 @@
+@title Signal Generator
+@machine scope
+@needs cell f64(f64)
+@brief
+The oscilloscope can show any wave, if you hand it the right cell. A cell's name without brackets is the cell itself, and its type says what it takes and gives: `cell f64(f64)`. So one `sweep` cell can draw every wave there is.
+@goal
+Finish `square` (1.0 in the first half of the sweep, -1.0 from 0.5 on) and `saw` (a line from -1.0 up towards 1.0). Then make `sweep` print `wave(t)` with two decimals for every sample.
+@notes
+cell f64 half(f64 x) {
+    return x / 2.0;
+}
+cell f64 twice(cell f64(f64) f, f64 x) {
+    return f(f(x));
+}
+print(twice(half, 8.0));     ## 2.0
+print("${3.14159|.2}");      ## 3.14
+@hint
+`saw` is a straight line: `return 2.0 * t - 1.0;`
+@hint
+In `sweep`, call the parameter like any cell: `print("${wave(t)|.2}");`

@@ -1,0 +1,257 @@
+## grader: compiles the player's code with the real Monorax compiler, runs
+## it on every test of the level, and compares what it prints.
+
+fetch files;
+fetch levels;
+
+extern cell i64 popen(text command, text mode);
+extern cell i32 pclose(i64 stream);
+extern cell text fgets(i64 buffer, i32 size, i64 stream);
+extern cell i64 malloc(i64 size);
+
+shape Result {
+    flag passed;
+    text output;
+    text expected;
+    text input;
+    text error;
+    i32 compile_us;
+    i32 run_us;
+    i32 test;           ## the test shown: the one that failed, or the last
+    i32 tests;
+}
+
+Orbit {
+    latch i32 SHOWN = 12000;
+
+    text compiler = "";
+    ## Everything is built and run in build/, next to the game. Programs run
+    ## in build/desk, so their scrolls land there.
+    text room = "";
+    text source_file = "";
+    text program_file = "";
+    text rover_file = "";
+    i64 line_at = 0;
+    i32 took = 0;       ## microseconds the last command took
+}
+
+cell i32 set_up(text compiler_name, text home) {
+    compiler = compiler_name;
+    room = home + "/build";
+    source_file = room + "/level_attempt.rax";
+    program_file = room + "/level_prog";
+    rover_file = room + "/rover_prog";
+    return 0;
+}
+
+cell text quote(text t) {
+    return "'" + replace(t, "'", "'\\''") + "'";
+}
+
+## Runs a line of bash with $1, $2 ... set to the words, and gives its exit
+## code. bash's own clock times it, so starting bash isn't counted.
+cell i32 command(text line, trail(text) words) {
+    if line_at == 0 {
+        line_at = malloc(256);
+    }
+    text all = "bash -c " + quote("s=\$EPOCHREALTIME; { ${line}; }; c=\$?; e=\$EPOCHREALTIME; echo \$c \$((\${e/[.,]/} - \${s/[.,]/}))") + " academy";
+    repeat word in words {
+        all += " " + quote(word);
+    }
+    i64 stream = popen(all, "r");
+    if stream == 0 {
+        return -1;
+    }
+    text answer = strip(fgets(line_at, 256, stream));
+    pclose(stream);
+    trail(text) parts = split(answer, " ");
+    if len(parts) != 2 || !isnum(parts[0]) || !isnum(parts[1]) {
+        return -1;
+    }
+    took = i32(parts[1]);
+    return i32(parts[0]);
+}
+
+cell text cut(text t) {
+    if len(t) <= SHOWN {
+        return t;
+    }
+    return t[:SHOWN] + "\n... (cut off here)";
+}
+
+## Spaces at the end of a line and empty lines at the end don't count.
+cell text tidy(text t) {
+    trail(text) lines = split(rstrip(t), "\n");
+    repeat k in [0..len(lines)) {
+        lines[k] = rstrip(lines[k]);
+    }
+    return join(lines, "\n");
+}
+
+## The code without its comments and texts, for looking up words in it.
+## A text that inserts a value keeps the "\${" itself.
+cell text bare(text source) {
+    trail(text) out = [];
+    trail(text) lines = split(source, "\n");
+    repeat line in lines {
+        text kept = "";
+        flag inside = 0;
+        i32 i = 0;
+        chase i < len(line) {
+            text c = line[i];
+            if inside && c == "\\" {
+                i += 2;
+                skip;
+            }
+            if c == "\"" {
+                inside = !inside;
+            } else if !inside && startswith(line[i:i + 2], "##") {
+                stop;
+            } else if !inside || (c == "$" && line[i:i + 2] == "\${") {
+                kept += c;
+                if inside {
+                    kept += "{ ";
+                }
+            }
+            i += 1;
+        }
+        push(out, kept);
+    }
+    return replace(join(out, "\n"), " (", "(");
+}
+
+cell flag used(text code, text word) {
+    i32 from = 0;
+    chase 1 {
+        text rest = code[from:];
+        i32 at = find(rest, word);
+        if at < 0 {
+            return 0;
+        }
+        ## "stop" must not be found in "nonstop" or "stops"
+        text before = "";
+        if at > 0 {
+            before = rest[at - 1];
+        }
+        text after = rest[at + len(word):at + len(word) + 1];
+        flag whole = 1;
+        if isalpha(word[0]) && (isalnum(before) || before == "_") {
+            whole = 0;
+        }
+        if isalpha(word[-1]) && (isalnum(after) || after == "_") {
+            whole = 0;
+        }
+        if whole {
+            return 1;
+        }
+        from += at + 1;
+    }
+    return 0;
+}
+
+## Compiles the player's code to program_file; what the compiler says goes in r.error.
+cell flag build(text source, Result r) {
+    command("mkdir -p \"\$1\"", [room]);
+    files.write(source_file, source);
+    i32 code = command("rm -f \"\$3\"; \"\$1\" \"\$2\" \"\$3\" > \"\$4/compile.log\" 2>&1",
+        [compiler, source_file, program_file, room]);
+    r.compile_us = took;
+    text said = files.read(room + "/compile.log");
+    if code != 0 {
+        r.error = strip(cut(said));
+        if r.error == "" {
+            r.error = "The compiler could not be run (exit code ${code}): ${compiler}";
+        }
+        return 0;
+    }
+    return 1;
+}
+
+## Runs a program on some input. It gets 3 seconds, 1 GB of memory and
+## 256 KB of output, so an endless loop is an answer and not a disaster.
+cell flag play(text program, text input, Result r) {
+    files.write(room + "/input", input);
+    if input == "" {
+        command(": > \"\$1/input\"", [room]);
+    }
+    i32 code = command("cd \"\$1\" && rm -rf desk && mkdir desk && cd desk && (ulimit -f 256 -c 0 -v 1000000; exec timeout -k 1 3 \"\$2\" < ../input > ../output 2> ../errors) 2> /dev/null",
+        [room, program]);
+    r.run_us = took;
+    r.output = cut(files.read(room + "/output"));
+    r.error = strip(cut(files.read(room + "/errors")));
+    if code == 124 || code == 137 {
+        r.error = "Stopped after 3 seconds. Is there a loop that never ends?";
+        return 0;
+    }
+    if code == 153 {
+        r.error = "Stopped: the program printed far too much. Is there a loop that never ends?";
+        return 0;
+    }
+    if code >= 128 && r.error == "" {
+        r.error = "The program crashed (signal ${code - 128}).";
+    }
+    return r.error == "";
+}
+
+cell Result attempt(i32 n, text source) {
+    Result r = Result();
+    r.tests = len(levels.all[n - 1].cases);
+    if !build(source, r) {
+        return r;
+    }
+    repeat k in [0..r.tests) {
+        r.test = k + 1;
+        r.input = levels.all[n - 1].cases[k].input;
+        r.expected = levels.all[n - 1].cases[k].output;
+        if !play(program_file, r.input, r) {
+            return r;
+        }
+        if tidy(r.output) != tidy(r.expected) {
+            return r;
+        }
+    }
+    ## Right answers, but did the code use what the shift is about?
+    text code = bare(source);
+    repeat word in levels.all[n - 1].needs {
+        if !used(code, word) {
+            r.error = "The output is right! But this shift is about ${word} so use it in your code.";
+            return r;
+        }
+    }
+    r.passed = 1;
+    if levels.all[n - 1].machine == "rover" {
+        command("cp -f \"\$1\" \"\$2\"", [program_file, rover_file]);
+    }
+    return r;
+}
+
+## A script of the player's own, run by the interpreter they built.
+cell Result joyride(text script) {
+    Result r = Result();
+    if !found(rover_file) {
+        r.error = "The rover has no interpreter yet: press COMPILE & RUN first.";
+        return r;
+    }
+    text input = levels.all[levels.COUNT - 1].cases[len(levels.all[levels.COUNT - 1].cases) - 1].input;
+    r.input = input[:find(input, "\n\n") + 2] + script;
+    r.passed = play(rover_file, r.input, r) && has(r.output, "GOAL");
+    return r;
+}
+
+cell text ms(i32 us) {
+    return "${us / 1000}.${us % 1000 / 100}";
+}
+
+cell text flag_json(flag f) {
+    if f {
+        return "true";
+    }
+    return "false";
+}
+
+cell text json(Result r) {
+    return "\"passed\":${flag_json(r.passed)},\"output\":${files.json(r.output)}," +
+        "\"compile_ms\":${ms(r.compile_us)},\"run_ms\":${ms(r.run_us)}," +
+        "\"error\":${files.json(r.error)},\"input\":${files.json(r.input)}," +
+        "\"expected\":${files.json(r.expected)},\"test\":${r.test},\"tests\":${r.tests}";
+}

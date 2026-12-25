@@ -1,0 +1,19 @@
+## page: builds the one HTML page of the game from the files in client/.
+## A line  @@name  in client/index.html is replaced by the file client/name.
+## The client stays out of the program's own source, so academy.rax compiles
+## in a blink and a change to the page needs no compiling at all.
+
+fetch files;
+
+cell text build() {
+    trail(text) out = [];
+    trail(text) lines = split(files.read("client/index.html"), "\n");
+    repeat line in lines {
+        if startswith(line, "@@") {
+            push(out, files.read("client/" + strip(line[2:])));
+        } else {
+            push(out, line);
+        }
+    }
+    return join(out, "\n");
+}

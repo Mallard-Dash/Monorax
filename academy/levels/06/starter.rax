@@ -1,0 +1,30 @@
+## Shift 6: draw up a blueprint and put it to use.
+
+shape Component {
+    text name;
+    ## 1. Two more fields: watts and count, both i32.
+}
+
+## 2. The power all of them draw: watts times count.
+cell i32 load(Component c) {
+    return 0;
+}
+
+## 3. Add extra to the component's watts. No copy: it changes c itself.
+cell i32 boost(Component c, i32 extra) {
+    return 0;
+}
+
+cell i32 main() {
+    text name;
+    i32 watts;
+    i32 count;
+    scan(name);
+    scan(watts);
+    scan(count);
+
+    ## 4. Make a Component from these three, then
+    ##    print it, print "load ... W",
+    ##    boost it by 10, and print "load ... W" again.
+
+}

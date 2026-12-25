@@ -1,0 +1,74 @@
+## Shift 12: a language that drives a rover.
+
+Orbit {
+    trail(text) map;        ## "#" is rock, "G" is the goal
+    trail(i32) stack;
+    i32 x = 0;
+    i32 y = 0;
+    i32 facing = 1;         ## 0 north, 1 east, 2 south, 3 west
+}
+
+## Tells mission control where the rover is.
+cell i32 report() {
+    text names = "NESW";
+    print("AT ${x} ${y} ${names[facing]}");
+    return 0;
+}
+
+## A quarter turn: 1 is right, -1 is left.
+cell i32 turn(i32 way) {
+    facing = (facing + way + 4) % 4;
+    return report();
+}
+
+## Drives up to n squares, and stops at a rock.
+cell i32 drive(i32 n) {
+    trail(i32) dx = [0, 1, 0, -1];
+    trail(i32) dy = [-1, 0, 1, 0];
+    repeat step in [1..n] {
+        text row = map[y + dy[facing]];
+        if row[x + dx[facing]] == "#" {
+            print("BUMP");
+            return step - 1;
+        }
+        x += dx[facing];
+        y += dy[facing];
+        report();
+    }
+    return n;
+}
+
+## 1. Your tokenizer from Shift 10 goes here.
+cell trail(text) tokenize(text line) {
+    trail(text) tokens = [];
+    return tokens;
+}
+
+## 2. Your evaluator, with MOVE, LEFT and RIGHT added.
+##    For a word it doesn't know:  print("unknown word ${tokens[i]}");
+cell i32 run(trail(text) tokens) {
+    return 0;
+}
+
+cell i32 main() {
+    text line;
+    ## The map comes first, up to an empty line.
+    chase scan(line) && line != "" {
+        if has(line, "S") {
+            x = find(line, "S");
+            y = len(map);
+        }
+        push(map, line);
+    }
+    report();
+    ## Then the script.
+    chase scan(line) {
+        run(tokenize(line));
+    }
+    text row = map[y];
+    if row[x] == "G" {
+        print("GOAL");
+    } else {
+        print("LOST");
+    }
+}
