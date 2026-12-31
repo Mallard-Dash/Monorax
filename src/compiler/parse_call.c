@@ -37,11 +37,25 @@ const TextFunction TEXT_FUNCTIONS[] = {
     { "i16",        "mx_text_i16",        1, { T_TEXT },                 T_NUM },
     { "i32",        "mx_text_i32",        1, { T_TEXT },                 T_NUM },
     { "i64",        "mx_text_i64",        1, { T_TEXT },                 T_NUM64 },
+    { "u8",         "mx_text_u8",         1, { T_TEXT },                 T_NUM },
+    { "u16",        "mx_text_u16",        1, { T_TEXT },                 T_NUM },
+    { "u32",        "mx_text_u32",        1, { T_TEXT },                 T_NUM64 },
+    { "u64",        "mx_text_u64",        1, { T_TEXT },                 T_UNUM64 },
+    { "f8",         "mx_text_f8",         1, { T_TEXT },                 T_DEC },
+    { "f16",        "mx_text_f16",        1, { T_TEXT },                 T_DEC },
+    { "f32",        "mx_text_f32",        1, { T_TEXT },                 T_DEC },
     { "f64",        "mx_text_f64",        1, { T_TEXT },                 T_DEC },
     { "split",      "mx_text_split",      2, { T_TEXT, T_TEXT },         T_TRAIL | TEXT_VALUES },
     { "join",       "mx_text_joined",     2, { T_TRAIL | TEXT_VALUES, T_TEXT }, T_TEXT },
+    /* print(s) of an enum: made by enum_as_text (a program can't write a
+     * name with a space in it) */
+    { "enum text",  "mx_enum_text",       2, { T_NUM, T_NUM },           T_TEXT },
     { NULL, NULL, 0, { T_NUM }, T_NUM }
 };
+
+int enum_text_function(void) {
+    return (int)(sizeof TEXT_FUNCTIONS / sizeof TEXT_FUNCTIONS[0]) - 2;
+}
 
 /* Which text function is called name, or -1. (i32, f64 ... are keywords,
  * so they only count when the token is one.) */
@@ -66,16 +80,18 @@ int is_builtin(Token name) {
 
 /* ---------- collections ---------- */
 
-/* An entry of a [...]: an int or a text, the same kind as the first entry
- * of its column (first is -1 for the first entry itself). */
-static void need_element(int n, int first) {
+/* An entry of a [...]: a number or a text, the same kind as the first entry
+ * of its column (first is -1 for the first entry itself). A key can't be
+ * a float. */
+static void need_element(int n, int first, int is_key) {
     if (first < 0) {
-        if (nodes[n].type != T_TEXT && !IS_SHAPE(nodes[n].type)) {
-            need_num(n);
+        if (nodes[n].type != T_TEXT && !IS_SHAPE(nodes[n].type) && !IS_ENUM(nodes[n].type)) {
+            need_number(n);
         }
-        return;
+        first = n;
     }
-    if (IS_SHAPE(nodes[first].type) || IS_SHAPE(nodes[n].type)) {
+    if (IS_SHAPE(nodes[first].type) || IS_SHAPE(nodes[n].type) ||
+        IS_ENUM(nodes[first].type) || IS_ENUM(nodes[n].type)) {
         if (nodes[n].type != nodes[first].type) {
             char expected[160];
             snprintf(expected, sizeof expected, "a %s, like the first one (a [...] "
@@ -92,19 +108,26 @@ static void need_element(int n, int first) {
         fail(28, "an int, like the first one (a [...] holds texts or ints, "
              "not both)", nodes[n].op);
     }
-    if (nodes[n].type != T_TEXT) {
+    if (nodes[n].type != T_TEXT && is_key) {
         need_num(n);
+    } else if (nodes[n].type != T_TEXT) {
+        need_number(n);
     }
 }
 
 /* What goes into a collection, or is looked up in one, must be of the
- * kind it holds there: a text or an int. */
+ * kind it holds there: a text or a number. */
 static void need_kind(Type kind, int n) {
-    if (kind == T_NUM) {
+    if (is_int(kind)) {
         need_num(n);
     } else {
         need_fit(kind, n);
     }
+}
+
+/* What a [...] whose elements have this type gets added to its own. */
+static Type contents_of(Type element) {
+    return IS_ENUM(element) ? element & ELEM_MASK : element & SHAPE_MASK;
 }
 
 /*   list = "[" [ expr { "," expr } | expr ":" expr { "," expr ":" expr } ] "]"
@@ -123,9 +146,9 @@ int parse_list(void) {
             list = bigger;
         }
         int key = parse_expr();
-        need_element(key, count == 0 ? -1 : list[0]);
-        list[count++] = key;
         int is_pair = peek().type == TOK_SYMBOL && is_text(peek(), ":");
+        need_element(key, count == 0 ? -1 : list[0], is_pair);
+        list[count++] = key;
         if (pairs < 0) {
             pairs = is_pair;
         } else if (pairs != is_pair) {
@@ -135,7 +158,7 @@ int parse_list(void) {
         if (is_pair) {
             advance();
             int value = parse_expr();
-            need_element(value, count == 1 ? -1 : list[1]);
+            need_element(value, count == 1 ? -1 : list[1], 0);
             list[count++] = value;
         }
         if (!is_text(peek(), ",")) {
@@ -147,20 +170,31 @@ int parse_list(void) {
 
     int list_slot = new_hidden_var();
     ban_slot(list_slot);                /* holds the list while it's built */
-    /* What it holds: texts or ints, decided by the first entry. */
+    /* What it holds: texts, shapes or numbers, decided by the first entry.
+     * With a float anywhere, all its numbers are f64s: [1, 2.5]. */
     Type type = pairs < 0 ? T_LITERAL_EMPTY : pairs ? T_LITERAL_PAIRS : T_LITERAL_LIST;
     if (pairs == 1) {
         if (IS_SHAPE(nodes[list[0]].type)) {
             fail(28, "i32 or text as a key (a shape can be a value: [\"a\": p])",
                  nodes[list[0]].op);
         }
+        if (IS_ENUM(nodes[list[0]].type)) {
+            fail(28, "i32 or text as a key (an enum can be a value: [\"a\": Status.SEA])",
+                 nodes[list[0]].op);
+        }
         type |= (nodes[list[0]].type == T_TEXT ? TEXT_KEYS : 0) |
                 (nodes[list[1]].type == T_TEXT ? TEXT_VALUES : 0) |
-                (nodes[list[1]].type & SHAPE_MASK);
+                contents_of(nodes[list[1]].type);
     } else if (pairs == 0 && nodes[list[0]].type == T_TEXT) {
         type |= TEXT_VALUES;
     } else if (pairs == 0) {
-        type |= nodes[list[0]].type & SHAPE_MASK;
+        type |= contents_of(nodes[list[0]].type);
+    }
+    for (int i = pairs == 1; i < count; i += pairs == 1 ? 2 : 1) {
+        if (nodes[list[i]].type == T_DEC) {
+            type |= elem_flags(T_DEC, 0);
+            break;
+        }
     }
     Expr e = { EXPR_LIST, list_slot, open, arg_count,
                pairs == 1 ? count / 2 : count, type, 0 };
@@ -356,12 +390,18 @@ static int parse_builtin(Token name) {
     Type result = T_NUM;
     if (count == 2) {
         int keyed = BASE(t) == T_ATLAS && id != B_PUSH;
-        need_kind(keyed ? key_type(t) : elem_type(t), args[start + 1]);
+        if (!keyed && ELEM_CODE(t) && (id == B_PUSH || elem_type(t) == T_DEC)) {
+            need_fit_bits(elem_type(t), elem_bits(t), args[start + 1]);
+        } else {
+            need_kind(keyed ? key_type(t) : elem_type(t), args[start + 1]);
+        }
     }
+    int bits = 0;
     if (id == B_PULL) {
         result = elem_type(t);
+        bits = ELEM_CODE(t) ? elem_bits(t) : 0;
     }
-    Expr e = { EXPR_BUILTIN, id, name, start, count, result, 0 };
+    Expr e = { EXPR_BUILTIN, id, name, start, count, result, bits };
     return new_node(e);
 }
 
@@ -378,7 +418,7 @@ static void hint_unknown_cell(Token name) {
         { "index", "find" }, { "strlen", "len" }, { "substr", "t[a:b]" },
         { "substring", "t[a:b]" }, { "isnumeric", "isnum" }, { "float", "f64" },
         { "atof", "f64" }, { "num", "i32" }, { "dec", "f64" },
-        { "f32", "f64" }, { "f16", "f64" }, { "open", "scroll" }, { "write", "push" },
+        { "open", "scroll" }, { "write", "push" },
         { "readline", "pull" }, { "exists", "found" }, { "flush", "save" },
         { "truncate", "wipe" }, { NULL, NULL }
     };
@@ -410,11 +450,16 @@ static int text_function_node(Token name, int start, int count) {
     for (int i = 0; i < count; i++) {
         need_fit(fn->args[i], args[start + i]);
     }
-    Expr e = { EXPR_TEXTFN, id, name, start, count, fn->result, 0 };
+    Type type;
+    int bits = 0;
+    if (number_word(name, &type, &bits) && bits > 0 && !is_small_float(bits)) {
+        bits = 0;                       /* i8(t) ... i64(t): as its type says */
+    }
+    Expr e = { EXPR_TEXTFN, id, name, start, count, fn->result, bits };
     return new_node(e);
 }
 
-/* i8(x) ... i64(x) and f64(x). From a text they read the number in it (see
+/* i8(x) ... u64(x) and f8(x) ... f64(x). From a text they read the number in it (see
  * TEXT_FUNCTIONS). An int must fit the new width, or the program stops
  * (gen_fits); a float's decimals are dropped, rounding toward zero like
  * int() in Python. f64(n) of an int makes it a float. */
@@ -425,6 +470,9 @@ int parse_conversion(Token name) {
         wrong_count(name, 1, count);
     }
     int value = args[start];
+    if (!is_text(name, "flag")) {
+        value = args[start] = enum_as_number(value);
+    }
     if (is_text(name, "flag")) {
         /* flag(n): 1 if n isn't 0, else 0. It is just n != 0. */
         need_number(value);
@@ -437,17 +485,20 @@ int parse_conversion(Token name) {
     if (nodes[value].type == T_TEXT) {
         return text_function_node(name, start, count);
     }
-    int bits = int_word(name);          /* 0 for f64 */
-    Type to = bits == 0 ? T_DEC : bits == 64 ? T_NUM64 : T_NUM;
+    int bits = 0;
+    Type to = T_NUM;
+    number_word(name, &to, &bits);
     if (to == T_DEC) {
         need_number(value);
+        need_fit_bits(to, bits, value); /* f16(70000.0) too */
     } else if (!is_number(nodes[value].type)) {
         need_fit(T_TEXT, value);        /* says what it wants */
     } else if (is_int(nodes[value].type)) {
         need_fit_bits(to, bits, value); /* i8(300) is an error right away */
     }
     Type from = nodes[value].type;
-    if (from == to && (to != T_NUM || value_bits(value) <= bits)) {
+    int has = is_number(from) ? value_bits(value) : 0;
+    if (from == to && (has == bits || (to == T_NUM && has > 0 && has <= bits))) {
         return value;                   /* already that */
     }
     Expr e = { EXPR_CONVERT, 0, name, value, 0, to, bits };
@@ -462,7 +513,7 @@ int parse_to_text(void) {
     if (count != 1) {
         wrong_count(name, 1, count);
     }
-    int value = args[start];
+    int value = enum_as_text(args[start]);
     need_printable(value);
     Part *p = &parts[part_count++];
     memset(p, 0, sizeof *p);
@@ -549,7 +600,7 @@ int parse_call(void) {
         int arg = args[start + i];
         if (is_number(want)) {
             need_fit_bits(want, funcs[f].param_bits[i], arg);
-        } else if (BASE(want) == T_CELL) {
+        } else if (BASE(want) == T_CELL || IS_ENUM(want)) {
             need_fit(want, arg);        /* a cell, or a cell variable */
         } else if (want == T_TEXT) {
             need_fit(T_TEXT, arg);      /* the cell gets its own copy */

@@ -1,6 +1,6 @@
 /* types.c: types and variables.
  *
- * Reading a type (i8 ... i64, f64, text, collections), the type
+ * Reading a type (i8 ... u64, f8 ... f64, text, collections), the type
  * checks the parser runs while it builds the tree (need_num, need_fit,
  * need_fit_bits ...), and the variables in scope: their slots, and how
  * often each is used (which decides what goes in a register). */
@@ -13,52 +13,37 @@
  * Without it, a declaration works it out from its value. */
 int type_given = 0;
 
-/* The width of an int type's word (i8 ... i64), or 0 for any other token. */
-int int_word(Token t) {
-    static const struct { const char *word; int bits; } INTS[] = {
-        { "i8", 8 }, { "i16", 16 }, { "i32", 32 }, { "i64", 64 }
-    };
-    for (int i = 0; i < 4; i++) {
-        if (t.type == TOK_KEYWORD && is_text(t, INTS[i].word)) {
-            return INTS[i].bits;
-        }
-    }
-    return 0;
-}
-
-/* Is it the word of a number type: i8 ... i64 or f64? */
-int is_number_word(Token t) {
-    return int_word(t) != 0 || (t.type == TOK_KEYWORD && is_text(t, "f64"));
-}
-
-/* One kind of element: i32, text or a shape. */
+/* One kind of element: a number type, text, a shape or an enum. */
 static Type parse_element(void) {
     need_no_scroll(peek().type == TOK_KEYWORD && is_text(peek(), "scroll") ? T_SCROLL : T_NUM,
-                   peek(), "i32, text or a shape in a collection");
+                   peek(), "a number type, text or a shape in a collection");
     need_no_cell(peek().type == TOK_KEYWORD && is_text(peek(), "cell") ? T_CELL : T_NUM,
-                 peek(), "i32, text or a shape in a collection");
+                 peek(), "a number type, text or a shape in a collection");
     if (peek().type == TOK_KEYWORD && is_text(peek(), "text")) {
         advance();
         return T_TEXT;
     }
     int length;
-    int id = shape_type_at(&length);
-    if (id >= 0) {
+    Type named = named_type_at(&length);
+    if (named) {
         pos += length;
-        return T_SHAPE | SHAPE_BITS(id);
+        return IS_ENUM(named) ? T_NUM | (named & ELEM_MASK) : named;
     }
-    if (int_word(peek()) == 32) {
+    Type type;
+    int bits;
+    if (number_word(peek(), &type, &bits)) {
         advance();
-        return T_NUM;
+        return T_NUM | elem_flags(type, bits);
     }
-    fail(28, "i32, text or a shape (a collection holds ints, texts or shapes)", peek());
+    fail(28, "a number type like i32, text, a shape or an enum (a collection "
+         "holds numbers, texts, shapes or enums)", peek());
     return T_NUM;
 }
 
 /* After array, trail or atlas: what it holds, if given.
  *   contents = "(" element ")"                (array, trail)
  *            | "(" element ":" element ")"    (atlas: key: value)
- * Gives TEXT_VALUES / TEXT_KEYS to add to the type. A "(" only starts it
+ * Gives TEXT_VALUES / TEXT_KEYS / ELEM_BITS to add to the type. A "(" only starts it
  * when int or text follows, so in "cell trail () {" the parser still
  * reports the missing name. */
 static Type parse_contents(int atlas) {
@@ -66,7 +51,7 @@ static Type parse_contents(int atlas) {
     int shape_next = 0;
     if (peek().type == TOK_SYMBOL && is_text(peek(), "(")) {
         pos++;
-        shape_next = shape_type_at(&length) >= 0;
+        shape_next = named_type_at(&length) != 0;
         pos--;
     }
     if (!(peek().type == TOK_SYMBOL && is_text(peek(), "(") &&
@@ -86,18 +71,22 @@ static Type parse_contents(int atlas) {
             fail(28, "i32 or text as an atlas's key (a shape can be its value: "
                  "atlas(text: Point))", first_at);
         }
+        if (first & ELEM_MASK) {
+            fail(28, "i32 or text as an atlas's key (the other number types and "
+                 "enums can be its values: atlas(i32: f64))", first_at);
+        }
         if (!(peek().type == TOK_SYMBOL && is_text(peek(), ":"))) {
             fail(1, ": between the key and the value, like atlas(text: i32)", peek());
         }
         advance();
         Type value = parse_element();
         flags = (first == T_TEXT ? TEXT_KEYS : 0) | (value == T_TEXT ? TEXT_VALUES : 0) |
-                (value & SHAPE_MASK);
+                (value & (SHAPE_MASK | ELEM_MASK));
     } else {
         if (peek().type == TOK_SYMBOL && is_text(peek(), ":")) {
             fail(28, ") (only an atlas has keys: atlas(text: i32))", peek());
         }
-        flags = (first == T_TEXT ? TEXT_VALUES : 0) | (first & SHAPE_MASK);
+        flags = (first == T_TEXT ? TEXT_VALUES : 0) | (first & (SHAPE_MASK | ELEM_MASK));
     }
     expect_symbol(")");
     return flags;
@@ -110,10 +99,11 @@ static void need_no_size(const char *why) {
     }
 }
 
-/*   type = "i8" | "i16" | "i32" | "i64" | "f64" | "flag"
+/*   type = "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64"
+ *        | "f8" | "f16" | "f32" | "f64" | "flag"
  *        | "array" | "trail" | "atlas" | "text" | "scroll"
  *        | "cell" type "(" [ type { "," type } ] ")"
- * *bits gets an int's width (1 for a flag), else 0. */
+ * *bits gets a number's width (1 for a flag, see numbers.c), else 0. */
 Type parse_type(int *bits) {
     *bits = 0;
     if (is_text(peek(), "flag") && peek().type == TOK_KEYWORD) {
@@ -122,10 +112,11 @@ Type parse_type(int *bits) {
         *bits = 1;                      /* an int that is 0 or 1 */
         return T_NUM;
     }
-    if (is_number_word(peek())) {
-        *bits = int_word(advance());    /* 0 for f64 */
-        need_no_size("a name (the size is part of the type: i8, i16, i32, i64 or f64)");
-        return *bits == 0 ? T_DEC : *bits == 64 ? T_NUM64 : T_NUM;
+    Type number;
+    if (number_word(peek(), &number, bits)) {
+        advance();
+        need_no_size("a name (the size is part of the type: i32, u8, f64 ...)");
+        return number;
     }
     type_given = 0;
     if (is_text(peek(), "array") && peek().type == TOK_KEYWORD) {
@@ -153,14 +144,15 @@ Type parse_type(int *bits) {
         return parse_cell_type();       /* cell f64(f64): a cell value */
     }
     int length;
-    int id = shape_type_at(&length);
-    if (id >= 0) {
+    Type named = named_type_at(&length);
+    if (named) {
         pos += length;
-        return T_SHAPE | SHAPE_BITS(id);
+        return named;
     }
     static const char *OLD[][2] = {     /* earlier Monorax, other languages */
         { "num", "i32" }, { "int", "i32" }, { "dec", "f64" }, { "float", "f64" },
-        { "double", "f64" }, { "f32", "f64" }, { "f16", "f64" }, { NULL, NULL }
+        { "double", "f64" }, { "uint", "u32" }, { "unsigned", "u32" },
+        { "byte", "u8" }, { NULL, NULL }
     };
     for (int i = 0; OLD[i][0] != NULL; i++) {
         if (is_text(peek(), OLD[i][0])) {
@@ -170,37 +162,9 @@ Type parse_type(int *bits) {
             fail(1, expected, peek());
         }
     }
-    fail(1, "a type (i8, i16, i32, i64, f64, flag, text, array, trail, atlas, "
-         "scroll, cell or a shape)", peek());
+    fail(1, "a type (i8 to i64, u8 to u64, f8 to f64, flag, text, array, trail, "
+         "atlas, scroll, cell, a shape or an enum)", peek());
     return T_NUM;
-}
-
-/* The smallest and biggest number an int of this width holds. */
-static long long min_of(int bits) {
-    if (bits == 1) {
-        return 0;                       /* a flag */
-    }
-    return bits >= 64 ? LLONG_MIN : -(1LL << (bits - 1));
-}
-
-static long long max_of(int bits) {
-    if (bits == 1) {
-        return 1;
-    }
-    return bits >= 64 ? LLONG_MAX : (1LL << (bits - 1)) - 1;
-}
-
-/* A float number is kept in Expr.value as the 64 bits of its double. */
-long long dec_bits(double d) {
-    long long b;
-    memcpy(&b, &d, sizeof b);
-    return b;
-}
-
-double bits_dec(long long b) {
-    double d;
-    memcpy(&d, &b, sizeof d);
-    return d;
 }
 
 /* Which variable has this name? The cell's own variables first, then the
@@ -402,7 +366,7 @@ int declaring_orbit = 0;
 int add_var(Token name, Type type, int borrowed) {
     if (declaring_orbit) {
         int g = global_base + global_count++;
-        Var v = { name, type, type == T_NUM64 ? 64 : 32, 0, 0, current_module, -1, 0, g, 0, 0, 0 };
+        Var v = { name, type, default_bits(type), 0, 0, current_module, -1, 0, g, 0, 0, 0 };
         vars[g] = v;
         return g;
     }
@@ -412,9 +376,9 @@ int add_var(Token name, Type type, int borrowed) {
     vars[var_count].module = current_module;
     vars[var_count].name = name;
     vars[var_count].type = type;
-    vars[var_count].bits = type == T_NUM64 ? 64 : 32;
+    vars[var_count].bits = default_bits(type);
     vars[var_count].borrowed = borrowed;
-    if (type != T_NUM) {
+    if (type != T_NUM && !IS_ENUM(type)) {
         slot_banned[var_count] = 1;
     }
     if (++var_count > max_vars) {
@@ -433,7 +397,10 @@ void need_num(int n) {
         return;
     }
     char expected[160];
-    if (e.type == T_DEC && e.kind == EXPR_VARIABLE) {
+    if (IS_ENUM(e.type)) {
+        snprintf(expected, sizeof expected, "an int (this is a %s; i32(...) gives its "
+                 "number)", enum_name(e.type));
+    } else if (e.type == T_DEC && e.kind == EXPR_VARIABLE) {
         snprintf(expected, sizeof expected, "an int (%.*s is a float; i64(%.*s) "
                  "drops the decimals)", e.op.len, e.op.start, e.op.len, e.op.start);
     } else if (e.type == T_DEC) {
@@ -503,6 +470,21 @@ void need_number(int n) {
     }
 }
 
+/* Does a collection hold numbers (of any type)? Also for a [...]. */
+static int holds_numbers(Type t) {
+    return !(t & (TEXT_VALUES | SHAPE_MASK)) && ELEM_CODE(t) < ENUM_CODE;
+}
+
+/* Is node n a [...] of numbers going into a collection of numbers? Then its
+ * elements may be of another type than the collection's: [1, 2] fits a
+ * trail(f64) and a trail(u8) (need_fit_elements checks each one). */
+static int is_number_list(Type target, int n) {
+    Type t = nodes[n].type;
+    return nodes[n].kind == EXPR_LIST && BASE(t) != T_LITERAL_EMPTY &&
+           is_collection(target) && holds_numbers(t) && holds_numbers(target) &&
+           (t & TEXT_KEYS) == (target & TEXT_KEYS);
+}
+
 /* Can a value of node n be stored in a variable of type target? An array
  * and a trail hold the same kind of elements, so either can be made from
  * the other (as a copy). An int takes an int of any width (keeping the bits
@@ -511,15 +493,15 @@ static int fits(Type target, int n) {
     Type t = nodes[n].type;
     /* A collection's contents must match, except for an empty []. */
     if (is_collection(target) && BASE(t) != T_LITERAL_EMPTY &&
-        (t & ANY_FLAGS) != (target & ANY_FLAGS)) {
+        (t & ANY_FLAGS) != (target & ANY_FLAGS) && !is_number_list(target, n)) {
         return 0;
     }
-    if (IS_SHAPE(target) || IS_SHAPE(t) || BASE(target) == T_CELL || BASE(t) == T_CELL) {
+    if (IS_SHAPE(target) || IS_SHAPE(t) || IS_ENUM(target) || IS_ENUM(t) || BASE(target) == T_CELL || BASE(t) == T_CELL) {
         return t == target;
     }
     t = BASE(t);
     switch (BASE(target)) {
-    case T_NUM: case T_NUM64:
+    case T_NUM: case T_NUM64: case T_UNUM64:
         return is_int(t);
     case T_DEC:
         return is_number(t);
@@ -537,8 +519,25 @@ static int fits(Type target, int n) {
     }
 }
 
+/* Every number of a [...] must fit the collection it becomes. In one of
+ * i32s, a number too big stops the program when it gets there. */
+static void need_fit_elements(Type target, int n) {
+    Expr e = nodes[n];
+    int step = BASE(target) == T_ATLAS ? 2 : 1;
+    for (int i = step - 1; i < step * e.right; i += step) {
+        if (ELEM_CODE(target)) {
+            need_fit_bits(elem_type(target), elem_bits(target), args[e.left + i]);
+        } else {
+            need_num(args[e.left + i]);
+        }
+    }
+}
+
 void need_fit(Type target, int n) {
     if (fits(target, n)) {
+        if (is_number_list(target, n)) {
+            need_fit_elements(target, n);
+        }
         return;
     }
     if (is_int(target)) {
@@ -549,7 +548,7 @@ void need_fit(Type target, int n) {
     }
     char expected[128];
     Type t = nodes[n].type;
-    if (target == T_TEXT && t == T_NUM) {
+    if (target == T_TEXT && is_int(t)) {
         fail(28, "a text (put an int into text with \"${...}\", like \"${n}\")",
              nodes[n].op);
     }
@@ -561,6 +560,9 @@ void need_fit(Type target, int n) {
     } else if (tb == T_LITERAL_LIST && targetb == T_ATLAS) {
         snprintf(expected, sizeof expected,
                  "key: value pairs for an atlas, like [1: 30, 2: 41]");
+    } else if (IS_ENUM(target)) {
+        snprintf(expected, sizeof expected, "a %s, written %s.NAME (this is a%s %s)",
+                 type_name(target), type_name(target), article(t), type_name(t));
     } else if (IS_SHAPE(target) && tb == T_LITERAL_PAIRS) {
         snprintf(expected, sizeof expected, "a value for a %s (make one with "
                  "%s(field: value, ...), with ( ) instead of [ ])",
@@ -587,23 +589,14 @@ void need_fit_bits(Type target, int bits, int n) {
         need_flag(n);
         return;
     }
-    if (!is_int(target) || e.kind != EXPR_NUMBER || e.type == T_DEC) {
+    if (e.kind != EXPR_NUMBER) {
         return;
     }
-    if (e.value < min_of(bits) || e.value > max_of(bits)) {
-        char expected[160];
-        if (bits == 1) {
-            snprintf(expected, sizeof expected, "0 or 1 (a flag holds 0 or 1)");
-        } else if (bits == 32) {
-            snprintf(expected, sizeof expected, "a number that fits in 32 bits "
-                     "(%lld to %lld; i64 holds bigger ones)", min_of(bits), max_of(bits));
-        } else {
-            snprintf(expected, sizeof expected, "a number that fits in i%d "
-                     "(%lld to %lld)", bits, min_of(bits), max_of(bits));
-        }
-        static char got[32];        /* the number, with its sign */
-        snprintf(got, sizeof got, "%lld", e.value);
-        fail_text(4, expected, got, (int)strlen(got), e.op.line);
+    if (is_int(target)) {
+        need_int_range(bits, n);
+    }
+    if (is_small_float(bits) || (is_int(target) && (bits == -32 || bits == -64))) {
+        settle_number(target, bits, n);
     }
 }
 

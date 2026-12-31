@@ -61,7 +61,7 @@
     },
     "cell-definition": {
       "comment": "cell i32 main(  -> highlight the function name",
-      "match": "\\b(cell)\\s+(i8|i16|i32|i64|f64|flag|sym|none|array|trail|atlas|text|scroll|[A-Z][A-Za-z0-9_]*)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "match": "\\b(cell)\\s+(i8|i16|i32|i64|u8|u16|u32|u64|f8|f16|f32|f64|flag|sym|none|array|trail|atlas|text|scroll|[A-Z][A-Za-z0-9_]*)\\s+([A-Za-z_][A-Za-z0-9_]*)",
       "captures": {
         "1": { "name": "keyword.other.cell.monorax" },
         "2": { "name": "storage.type.monorax" },
@@ -70,7 +70,7 @@
     },
     "shape-definition": {
       "comment": "shape Point {   -> highlight the shape's name",
-      "match": "\\b(shape)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "match": "\\b(shape|enum)\\s+([A-Za-z_][A-Za-z0-9_]*)",
       "captures": {
         "1": { "name": "keyword.other.shape.monorax" },
         "2": { "name": "entity.name.type.shape.monorax" }
@@ -118,11 +118,11 @@
         },
         {
           "name": "storage.type.monorax",
-          "match": "\\b(i8|i16|i32|i64|f64|flag|sym|array|trail|atlas|text|scroll)\\b"
+          "match": "\\b(i8|i16|i32|i64|u8|u16|u32|u64|f8|f16|f32|f64|flag|sym|array|trail|atlas|text|scroll)\\b"
         },
         {
           "name": "keyword.other.monorax",
-          "match": "\\b(cell|extern|shape|fetch|mass|rev)\\b"
+          "match": "\\b(cell|extern|shape|enum|fetch|mass|rev)\\b"
         },
         {
           "comment": "@memory trace: a setting of the program, at the top of its file",

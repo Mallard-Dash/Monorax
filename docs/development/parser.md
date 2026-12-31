@@ -139,18 +139,23 @@ Every node, variable and cell has a `Type`:
 | `T_TEXT` | a text |
 | `T_ARRAY`, `T_TRAIL`, `T_ATLAS` | the collections |
 | `T_LITERAL_LIST`, `T_LITERAL_PAIRS`, `T_LITERAL_EMPTY` | a `[...]` before it is known which collection it becomes |
+| `T_ENUM` | an enum, with its number added as `ELEM_BITS(ENUM_CODE + id)`; `lower_enums()` turns it into `T_NUM` before any code is made |
 | `T_SHAPE` | a shape, with its number in `shapes[]` added as `SHAPE_BITS(id)` |
 
 Three details:
 
-- **Widths are kept next to the type.** `i8`, `i16`, `i32`
-  and `flag` are all `T_NUM`; their width (8, 16, 32, or 1 for a flag) is
+- **Widths are kept next to the type.** `i8`, `i16`, `i32`, `u8`, `u16`
+  and `flag` are all `T_NUM`; `i64` and `u32` are `T_NUM64`, `u64` is
+  `T_UNUM64`, and `f8` ... `f64` are `T_DEC`. The table `NUMBERS` in
+  `numbers.c` lists them. Their width (8, 16, 32, or 1 for a flag; negative
+  for an unsigned int, a code for a small float) is
   in `Var.bits`, `Stmt.bits` and `Function.bits`, because it only matters
   when a value is stored (it is cut to that width) and when it is checked.
 - **What a collection holds is added to its type** as flags:
   `TEXT_VALUES` (its elements, or an atlas's values, are texts) and
   `TEXT_KEYS` (an atlas's keys are texts). `BASE(t)` removes them,
-  `elem_type(t)` and `key_type(t)` read them, and `type_name(t)` prints
+  Numbers other than `i32`s add their place in `NUMBERS` (`ELEM_BITS`).
+  `elem_type(t)`, `elem_bits(t)` and `key_type(t)` read them, and `type_name(t)` prints
   `trail(text)` or `atlas(text: i32)`.
 - **Shapes are numbered.** A shape's type is `T_SHAPE | SHAPE_BITS(id)`,
   and a collection of shapes adds the same bits to its kind

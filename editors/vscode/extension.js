@@ -112,6 +112,25 @@ function schedule(doc) {
     }, DELAY_MS));
 }
 
+// Where the parser is: the path in the settings; if it isn't there, the
+// build/ folder of the Monorax this file is in (when the extension runs
+// from Monorax's own folder), or of the monorax command in ~/.local/bin. So
+// a program in any folder is checked, not only when Monorax's is open.
+// Gives the path from the settings when none exists.
+function findParser(doc) {
+    const candidates = [parserPath(doc)];
+    const starts = [path.join(__dirname, "package.json"),
+                    path.join(os.homedir(), ".local", "bin", "monorax")];
+    const up = [["..", ".."], [".."]];  // to Monorax's folder
+    starts.forEach((start, i) => {
+        try {
+            const folder = path.dirname(fs.realpathSync(start));
+            candidates.push(path.join(folder, ...up[i], "build", "parser"));
+        } catch (e) { /* not there */ }
+    });
+    return candidates.find(p => fs.existsSync(p)) || candidates[0];
+}
+
 function parserPath(doc) {
     const configured = vscode.workspace.getConfiguration("monorax").get("parserPath");
     const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
@@ -124,13 +143,13 @@ function check(doc) {
         return;
     }
 
-    const parser = parserPath(doc);
+    const parser = findParser(doc);
     if (!fs.existsSync(parser)) {
         if (!warnedMissingParser) {
             warnedMissingParser = true;
             vscode.window.showWarningMessage(
-                `Monorax: parser not found at ${parser}. Build it with: ` +
-                "mkdir -p build && gcc -Wall -Wextra -o build/parser src/compiler/*.c"
+                `Monorax: parser not found at ${parser}. Compile any program ` +
+                "with bin/monorax to build it, or set monorax.parserPath."
             );
         }
         return;

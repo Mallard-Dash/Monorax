@@ -22,6 +22,7 @@ static void gen_orbits(FILE *out) {
     fprintf(out, "main:\n");
     fprintf(out, "    pushq %%rbp\n");
     fprintf(out, "    movq %%rsp, %%rbp\n");
+    gen_enum_start(out);
     if (trace_memory) {
         fprintf(out, "    movl $1, mx_tracing(%%rip)\n");
     }
@@ -112,7 +113,7 @@ static void gen_args_data(FILE *out) {
     fprintf(out, ".Largs_options:\n");
     for (int i = 0; i < option_count; i++) {
         Var v = vars[options[i].var];
-        /* the kind: 0 flag, 1 int (bits 8 ... 64), 2 float, 3 text */
+        /* the kind: 0 flag, 1 int, 2 float, 3 text */
         int kind = v.type == T_DEC ? 2 : v.type == T_TEXT ? 3 : v.bits == 1 ? 0 : 1;
         fprintf(out, "    .quad .Largs_%d_0\n", i);
         fprintf(out, "    .quad .Largs_%d_1\n", i);
@@ -121,7 +122,7 @@ static void gen_args_data(FILE *out) {
         put_global_label(options[i].var, out);
         fprintf(out, "\n");
         fprintf(out, "    .long %d\n", kind);
-        fprintf(out, "    .long %d\n", v.type == T_NUM64 ? 64 : v.bits);
+        fprintf(out, "    .long %d\n", v.bits);
     }
 }
 
@@ -190,7 +191,7 @@ void generate(FILE *out) {
     int overflow = uses_overflow_helper();
 
     /* The plain pieces of every "...", in the read-only data section. */
-    if (uses_print || uses_print64 || part_count > 0 || uses_div_check ||
+    if (uses_print || uses_print64 || uses_print_unsigned || part_count > 0 || uses_div_check ||
         uses_shift_check || overflow) {
         fprintf(out, "    .section .rodata\n");
     }
@@ -215,6 +216,10 @@ void generate(FILE *out) {
         fprintf(out, ".Lprint_format64:\n");
         fprintf(out, "    .string \"%%lld\"\n");
     }
+    if (uses_print_unsigned) {
+        fprintf(out, ".Lprint_format_unsigned:\n");
+        fprintf(out, "    .string \"%%llu\"\n");
+    }
     for (int i = 0; i < part_count; i++) {
         if (parts[i].kind == PART_TEXT) {
             fprintf(out, ".Ltext_%d:\n    .string ", i);
@@ -225,6 +230,7 @@ void generate(FILE *out) {
     gen_cell_names(out);
     gen_orbit_data(out);
     gen_shape_data(out);
+    gen_enum_data(out);
     /* Tell the linker this program doesn't need an executable stack. */
     fprintf(out, "    .section .note.GNU-stack,\"\",@progbits\n");
 }

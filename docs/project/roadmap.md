@@ -76,9 +76,12 @@ After these:
   cells (closures).
 - **Sizes in the names of the number types** *(done: `i8`, `i16`, `i32`,
   `i64` and `f64`, instead of `num`, `num(8)` ... and `dec`)*. The old names
-  get a hint. Still to do: `f32` (C's `float`, for graphics) and maybe
-  `f16`; they need rounding when stored, a shorter way to show them, and
-  C calls that take a `float`.
+  get a hint. *Also done: the unsigned `u8` ... `u64`, the smaller decimals
+  `f8`, `f16` and `f32`, and collections of every number type.*
+- **Enums** *(done: `enum Status { IDLE, SEA }`, a type of its own, with every
+  value checked in a `route`)*. Still to do: values that carry data, turning a
+  number into an enum (to read one back from a file), and enums as `Args`
+  options.
 - **More math** *(done: [algebra](../libraries/algebra.md),
   [calculus](../libraries/calculus.md),
   [linalg](../libraries/linalg.md),
@@ -86,8 +89,8 @@ After these:
   [stats](../libraries/stats.md) and
   [plot](../libraries/plot.md))*. Still to do: symbolic
   derivatives of any formula (algebra reads polynomials in `x` only);
-  collections of `f64`s, so a matrix needn't keep each number in a shape
-  (`linalg.Entry`); a way for a library to stop with an error of its own
+  a matrix in a `trail(f64)` instead of a shape for each number
+  (`linalg.Entry`), now that collections hold `f64`s; a way for a library to stop with an error of its own
   (today linalg and stats call C's `write` and `exit`); and a real window
   for `plot` (SDL or Tk) instead of a web page, which needs pointers and C
   structs.
@@ -119,14 +122,11 @@ the syntax is worth fixing.
 
 - An orbit variable starts with a fixed value (numbers, texts, lists and
   latches); a value that needs a call is set in `main` or a cell.
-- Collections hold `i32`s, texts or shapes: no collections of
-  `f64`s, `i64`s or other collections (a shape with a collection in
-  it works instead: `trail(Row)`).
+- Collections hold numbers, texts or shapes: no collections of flags or of
+  other collections (a shape with a collection in it works instead:
+  `trail(Row)`).
 - The index of an element of a collection of shapes, when its fields are
   used (`t[f()].x`), can't call a cell: put it in a variable first.
-- A collection passed to a cell or a collection built-in must be a
-  variable: `f([1, 2])` or `len(split(t, ","))` is an error. Store it in a
-  variable first.
 - At most 32 parameters per cell.
 - No shortcuts other than `+=` and `-=`.
 - No exponent literals (`1e9`), though `f64(t)` and
@@ -149,10 +149,11 @@ Not designed yet:
 - **Digit separators** in number literals, like `1_000_000` or
   `0xFF_FF_FF` (hex `0x` and binary `0b` literals exist).
 
-### To decide: signed and unsigned ints (overflow: decided)
+### Decided: signed and unsigned ints, and overflow
 
-**Today** every int is signed (`i8` is -128 to 127). `>>` keeps the
-sign, and `${n|x}` shows a negative int's bits at its width.
+**Both kinds exist**: `i8` ... `i64` have a sign, `u8` ... `u64` don't.
+`>>` keeps the sign of a signed int, and `${n|x}` shows a negative int's
+bits at its width.
 
 **Overflow is decided and done: a runtime error**, with `wrap(...)` for
 code that wants wrapping around (hashes, random numbers, checksums). A
@@ -167,14 +168,15 @@ rare and says so where it happens. See
 [Whole numbers](../reference/language.md#whole-numbers) and
 [Arithmetic](../reference/language.md#arithmetic).
 
-There were two separate questions; the first is still open.
+There were two separate questions.
 
-**1. Signed, unsigned, or both?**
+**1. Signed, unsigned, or both?** *(decided: both; the options that were
+weighed:)*
 
 | Option | For | Against |
 |---|---|---|
-| Signed only (today) | one kind of int and no mixing rules; negative numbers just work | bytes 128–255, 32-bit hashes and C's `unsigned` need a bigger int; a value over 2147483647 doesn't fit in a collection, which holds `i32`s |
-| Unsigned sizes beside the signed ones (name not decided) | exact for bytes, hashes, bit masks and C's `unsigned` / `size_t` | needs rules for mixing the two kinds; C's rules are a well-known source of bugs (`-1 < 0u` is false) |
+| Signed only (until 2026-12) | one kind of int and no mixing rules; negative numbers just work | bytes 128–255, 32-bit hashes and C's `unsigned` need a bigger int; a value over 2147483647 didn't fit in a collection, which held `i32`s |
+| **Unsigned sizes beside the signed ones (chosen: `u8` ... `u64`)** | exact for bytes, hashes, bit masks and C's `unsigned` / `size_t` | needs rules for mixing the two kinds; C's rules are a well-known source of bugs (`-1 < 0u` is false), so Monorax compares by value and stops where a negative number meets a `u64` in arithmetic |
 | Signed ints, plus unsigned operations only where they matter | small: for example a shift that fills with zeros, like Java's `>>>` | signed values that are really unsigned show as negative numbers |
 
 **2. What happens when a result doesn't fit?** *(decided: a runtime

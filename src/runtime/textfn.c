@@ -6,6 +6,34 @@
 
 #include "runtime.h"
 
+/* Does an int of this width take 8 bytes in a variable? (See smallfloat.h
+ * for the width codes: -32 is u32.) */
+int int_in_8_bytes(int bits) {
+    return bits == 64 || bits == -64 || bits == -32;
+}
+
+/* The same as parse_int, for a u8 ... u64. */
+static int parse_unsigned(const char *s, int bits, long long *out) {
+    if (!isdigit((unsigned char)s[0]) && !(s[0] == '+' && isdigit((unsigned char)s[1]))) {
+        return 0;                       /* strtoull would take a minus */
+    }
+    char *end;
+    errno = 0;
+    unsigned long long value = strtoull(s, &end, 10);
+    unsigned long long max = bits == -64 ? ULLONG_MAX : (1ULL << -bits) - 1;
+    if (errno != 0 || value > max) {
+        return 0;
+    }
+    while (isspace((unsigned char)*end)) {
+        end++;
+    }
+    if (*end != '\0') {
+        return 0;
+    }
+    *out = (long long)value;
+    return 1;
+}
+
 /* A whole number that fits in `bits` bits (8, 16, 32 or 64), with spaces
  * around it allowed, as Python's int() takes it: " -42 " is -42. Gives 1
  * and stores it in *out, or gives 0 (and leaves *out alone). */
@@ -15,6 +43,9 @@ int parse_int(const char *s, long long len, int bits, long long *out) {
     }
     while (isspace((unsigned char)*s)) {
         s++;
+    }
+    if (bits < 0) {
+        return parse_unsigned(s, bits, out);
     }
     if (!isdigit((unsigned char)s[0]) && !(s[0] == '-' || s[0] == '+')) {
         return 0;                       /* strtoll would skip more spaces */
@@ -291,9 +322,10 @@ int mx_text_isnum(MxColl *t, int flags, int line) {
 static long long text_int(MxColl *t, int bits, int flags, int line) {
     long long value;
     if (!parse_int(t->chars, t->len, bits, &value)) {
-        runtime_error(line, "can't turn \"%.*s%s\" into an i%d (a whole number "
-                      "that fits in %d bits)", t->len > 30 ? 30 : (int)t->len,
-                      t->chars, t->len > 30 ? "..." : "", bits, bits);
+        runtime_error(line, "can't turn \"%.*s%s\" into a%s %s (a whole number "
+                      "%sthat fits in %d bits)", t->len > 30 ? 30 : (int)t->len,
+                      t->chars, t->len > 30 ? "..." : "", bits < 0 ? "" : "n",
+                      number_name(bits), bits < 0 ? "from 0 up " : "", abs(bits));
     }
     FREE_ARGS(t, NULL, NULL);
     return value;
@@ -304,14 +336,27 @@ int mx_text_i16(MxColl *t, int flags, int line) { return (int)text_int(t, 16, fl
 int mx_text_i32(MxColl *t, int flags, int line) { return (int)text_int(t, 32, flags, line); }
 long long mx_text_i64(MxColl *t, int flags, int line) { return text_int(t, 64, flags, line); }
 
-/* f64(t): the decimal number in t, like Python's float(t). */
-double mx_text_f64(MxColl *t, int flags, int line) {
+int mx_text_u8(MxColl *t, int flags, int line) { return (int)text_int(t, -8, flags, line); }
+int mx_text_u16(MxColl *t, int flags, int line) { return (int)text_int(t, -16, flags, line); }
+long long mx_text_u32(MxColl *t, int flags, int line) { return text_int(t, -32, flags, line); }
+unsigned long long mx_text_u64(MxColl *t, int flags, int line) {
+    return (unsigned long long)text_int(t, -64, flags, line);
+}
+
+/* f64(t) and the smaller floats: the decimal number in t, like Python's
+ * float(t). */
+static double text_dec(MxColl *t, int bits, int flags, int line) {
     double value;
     if (!parse_dec(t->chars, t->len, &value)) {
-        runtime_error(line, "can't turn \"%.*s%s\" into an f64 (a number like "
+        runtime_error(line, "can't turn \"%.*s%s\" into an %s (a number like "
                       "3.14)", t->len > 30 ? 30 : t->len, t->chars,
-                      t->len > 30 ? "..." : "");
+                      t->len > 30 ? "..." : "", number_name(bits));
     }
     FREE_ARGS(t, NULL, NULL);
-    return value;
+    return is_small_float(bits) ? mx_round_dec(value, bits, line) : value;
 }
+
+double mx_text_f8(MxColl *t, int flags, int line) { return text_dec(t, BITS_F8, flags, line); }
+double mx_text_f16(MxColl *t, int flags, int line) { return text_dec(t, BITS_F16, flags, line); }
+double mx_text_f32(MxColl *t, int flags, int line) { return text_dec(t, BITS_F32, flags, line); }
+double mx_text_f64(MxColl *t, int flags, int line) { return text_dec(t, 0, flags, line); }

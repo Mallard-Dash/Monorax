@@ -126,7 +126,7 @@ int parse_value_call(Token name, int var) {
         int arg = args[start + i];
         if (is_number(want)) {
             need_fit_bits(want, s.bits[i], arg);
-        } else if (BASE(want) == T_CELL) {
+        } else if (BASE(want) == T_CELL || IS_ENUM(want)) {
             need_fit(want, arg);
         } else {
             need_shared_arg(want, arg);

@@ -14,6 +14,8 @@ int uses_print = 0;    /* does the program need printf's format? */
 
 int uses_print64 = 0;  /* ... the one for an i64?             */
 
+int uses_print_unsigned = 0;    /* ... the one for a u64?     */
+
 /* Write text as an assembler string: quotes, backslashes and characters
  * that can't be typed are written as escapes. */
 void put_asm_string(const char *text, int len, FILE *out) {
@@ -157,8 +159,8 @@ int simple_operand(int n, char *buf) {
 
 /* ---------- numbers of different types ----------
  *
- * gen_expr leaves a value where its type says: an int in %eax, an i64
- * in %rax, a float in %xmm0 (a text or collection's address in %rax). */
+ * gen_expr leaves a value where its type says: an int in %eax, an i64/u64 in
+ * %rax, a float in %xmm0 (a text or collection's address in %rax). */
 
 /* Turn the value of node n, just computed as type `from`, into type `to`.
  * An i64 becomes an int by keeping its lowest 32 bits, which %eax
@@ -168,7 +170,11 @@ static void convert(Type from, Type to, int n, FILE *out) {
     if (from == to) {
         return;
     }
-    if (to == T_NUM && from == T_NUM64) {
+    if (to == T_UNUM64) {
+        gen_to_unsigned(from, n, out);
+    } else if (from == T_UNUM64) {
+        gen_from_unsigned(to, n, out);
+    } else if (to == T_NUM && from == T_NUM64) {
         gen_fits(32, n, out);
     } else if (to == T_NUM64 && from == T_NUM) {
         fprintf(out, "    movslq %%eax, %%rax\n");
@@ -201,25 +207,31 @@ void number_to_rax(Type type, FILE *out) {
 }
 
 /* An i8 or i16 keeps only its lowest 8 or 16 bits, sign-extended
- * back to 32 so it reads like any int. */
+ * back to 32 so it reads like any int. A u8 or u16 gets zeros in front, and
+ * so does a u32 (in %rax). */
 void gen_narrow(int bits, FILE *out) {
     if (bits == 8) {
         fprintf(out, "    movsbl %%al, %%eax\n");
     } else if (bits == 16) {
         fprintf(out, "    movswl %%ax, %%eax\n");
+    } else if (bits == -8) {
+        fprintf(out, "    movzbl %%al, %%eax\n");
+    } else if (bits == -16) {
+        fprintf(out, "    movzwl %%ax, %%eax\n");
+    } else if (bits == -32) {
+        fprintf(out, "    movl %%eax, %%eax\n");
     }
 }
 
 /* Store the value of node `value`, just computed (as `type`), in number
- * variable v. An i8 or i16 must fit (gen_fits). */
+ * variable v, checked or rounded to its width first (gen_settle). */
 void store_number(int v, Type type, int bits, int value, FILE *out) {
+    gen_settle(type, bits, value, out);
     if (type == T_DEC) {
         fprintf(out, "    movsd %%xmm0, %s\n", where(v));
-    } else if (type == T_NUM64) {
+    } else if (type != T_NUM) {
         fprintf(out, "    movq %%rax, %s\n", where(v));
     } else {
-        gen_fits_small(bits, value, out);
-        gen_narrow(bits, out);
         char where[40];
         loc(v, where);
         fprintf(out, "    movl %%eax, %s\n", where);
@@ -228,7 +240,7 @@ void store_number(int v, Type type, int bits, int value, FILE *out) {
 
 /* Is the value just computed (as `type`) zero? Sets the flags for je/jne. */
 void test_zero(Type type, FILE *out) {
-    if (type == T_NUM64) {
+    if (type != T_NUM) {
         fprintf(out, "    testq %%rax, %%rax\n");
     } else {
         fprintf(out, "    testl %%eax, %%eax\n");
@@ -289,10 +301,7 @@ int gen_kept(int n, Type kind, int later, FILE *out) {
 /* Node n, an int or i64, as an int in %eax for a collection, which holds
  * i32s (an element, a key or an index): an i64 must fit. */
 void gen_num32(int n, FILE *out) {
-    gen_expr(n, out);
-    if (nodes[n].type == T_NUM64) {
-        gen_fits(32, n, out);
-    }
+    gen_as(n, T_NUM, out);
 }
 
 void gen_new_collection(int n, Type kind, FILE *out) {
@@ -321,14 +330,14 @@ void gen_new_collection(int n, Type kind, FILE *out) {
     gen_runtime_call("mx_new", out);
     gen_shapes_of(kind, out);
     fprintf(out, "    movq %%rax, %d(%%rbp)\n", slot(hidden));
-    Type held = e.type;                 /* texts or ints, keys and values */
+    Type held = kind;                   /* texts or numbers, keys and values */
     for (int i = 0; i < e.right; i++) {
         if (BASE(kind) == T_ATLAS && (held & ANY_FLAGS)) {
             int key_temp = gen_kept(args[e.left + 2 * i], key_type(held),
                                     has_call(args[e.left + 2 * i + 1]), out);
             fprintf(out, "    pushq %%rax\n");
             push_depth++;
-            int value_temp = gen_any(args[e.left + 2 * i + 1], elem_type(held), out);
+            int value_temp = gen_element(args[e.left + 2 * i + 1], held, out);
             fprintf(out, "    movq %%rax, %%rdx\n");
             fprintf(out, "    popq %%rsi\n");
             push_depth--;
@@ -337,7 +346,7 @@ void gen_new_collection(int n, Type kind, FILE *out) {
             gen_load_collection(hidden, "rdi", out);
             gen_runtime_call("mx_set_any", out);
         } else if (held & VALUE_FLAGS) {
-            int temp = gen_any(args[e.left + i], elem_type(held), out);
+            int temp = gen_element(args[e.left + i], held, out);
             fprintf(out, "    movq %%rax, %%rsi\n");
             fprintf(out, "    movl $%d, %%edx\n", temp);
             gen_load_collection(hidden, "rdi", out);

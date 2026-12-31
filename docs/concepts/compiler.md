@@ -160,6 +160,7 @@ The compiler's files share their types and functions through
 | `compiler/monorax.h` | all | the types (`Type`, `Expr`, `Stmt`, `Var`, `Function` ...), the shared tables, every function used by more than one file |
 | `compiler/tables.c` | parser | the tables, token helpers (`peek`, `advance`, `expect_*`), errors (`fail`), warnings (`warn`, `print_warnings`), type names |
 | `compiler/types.c` | parser | reading types (`parse_type`), type checks (`need_num`, `need_fit`, `need_flag` ...), variables and register counts |
+| `compiler/numbers.c` | parser | the table of number types (`NUMBERS`), what fits in each, constants of them |
 | `compiler/parse_expr.c` | parser | expressions by precedence, operator nodes, numbers |
 | `compiler/fold.c` | parser | constant folding (`fold`), the `ERROR 4` check for constants that don't fit (`need_no_overflow`), `wrap(...)` |
 | `compiler/parse_call.c` | parser | calls, built-ins, text functions, conversions, `scan`, `[...]`, `rev`, indexes |
@@ -172,8 +173,10 @@ The compiler's files share their types and functions through
 | `compiler/parse_dump.c` | parser | `hold` and `dump`: what can be dumped, and the check that follows every way through a cell so nothing is used after its `dump` (ERROR 38) |
 | `compiler/parse_scroll.c` | parser | scrolls (files): `scroll(path)`, `push`/`pull`/`has`/`save`/`wipe` on one, `found`, where a scroll can't go (ERROR 35), the warnings about writes that never reach the file |
 | `compiler/parse_shape.c` | parser | shapes: finding and reading them, shape names in types, `Point(x: 1)` (`parse_new`), fields as paths (`parse_postfix`) |
+| `compiler/parse_enum.c` | parser | enums: finding and reading them, `Status.SEA`, `==` and `!=`, every value in a route; turning them into `i32`s before code is made (`lower_enums`), their names for `print` |
 | `compiler/gen_util.c` | code generator | stack slots and registers, number conversions, runtime calls, building collections |
 | `compiler/gen_math.c` | code generator | operands, conditions (`gen_branch`), division, bitwise operators, `i64` and `f64` operators, runtime-error helpers, overflow checks (`gen_overflow_check`, `gen_fits`) |
+| `compiler/gen_unsigned.c` | code generator | the operators on a `u64`, and what every number goes through before it is stored (`gen_settle`) |
 | `compiler/gen_expr.c` | code generator | `gen_expr`, texts (`gen_text`), text functions |
 | `compiler/expr_info.c` | code generator | questions about an expression: what it uses (`mentions`, `scans_into`), whether it reads something a call may change (`may_change`, `left_first`) |
 | `compiler/gen_shape.c` | code generator | shapes: where a field is (`path_where`), making one, comparing, the shape tables for the runtime |
@@ -187,6 +190,7 @@ The compiler's files share their types and functions through
 | `runtime/errors.c` | runtime | runtime errors, the crash handler |
 | `runtime/collections.c` | runtime | array, trail and atlas, the hash table |
 | `runtime/colltext.c` | runtime | collections of text, `split`, `join` |
+| `runtime/numbers.c`, `smallfloat.h` | runtime | the names of enum values, numbers packed in a collection, rounding `f8`, `f16` and `f32` (the compiler uses `smallfloat.h` too) |
 | `runtime/shape.c` | runtime | shapes: making, copying, assigning, freeing, comparing and showing them; collections of shapes |
 | `runtime/borrow.c` | runtime | keeping an element alive while a cell or a loop uses it |
 | `runtime/text.c`, `textfn.c` | runtime | texts and building them; the text functions |

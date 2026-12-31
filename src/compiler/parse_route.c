@@ -5,8 +5,8 @@
  *   arm    = value { "," value } block
  *   value  = expr | range                (a range: int routes only)
  *
- * The subject is an int (any width, a flag too) or a text, worked out
- * once. Exactly one arm runs: the first whose values hold the subject,
+ * The subject is an int (any width, a flag too), a text or an enum, worked
+ * out once. A route on an enum without an else must have every value. Exactly one arm runs: the first whose values hold the subject,
  * else the else block, else nothing (no fall-through). Every value is
  * fixed (a number or text written out, or a latch), and no value may be
  * in two arms: ERROR 34. The values go into route_items[]; gen_route.c
@@ -44,14 +44,20 @@ static void read_text_value(RouteItem *item, int n) {
     item->hi = nodes[plain].right == 0 ? 0 : parts[nodes[plain].left].len;
 }
 
-/* A number value: its node must have been folded to a number. */
+/* A number value: its node must have been folded to a number. A u64's has
+ * its top bit flipped, which puts them all in order as signed numbers
+ * (gen_route flips it back). */
 static long long read_number(int n, Type type, int bits, Token at) {
     need_fit_bits(type, bits, n);
+    if (nodes[n].kind != EXPR_NUMBER && IS_ENUM(type)) {
+        fail(34, "a fixed value for a route: one of the enum's values or a latch "
+             "(use if for values worked out while running)", at);
+    }
     if (nodes[n].kind != EXPR_NUMBER) {
         fail(34, "a fixed value for a route: a number written out or a "
              "latch (use if for values worked out while running)", at);
     }
-    return nodes[n].value;
+    return type == T_UNUM64 ? nodes[n].value ^ LLONG_MIN : nodes[n].value;
 }
 
 /* value = expr | range */
@@ -62,6 +68,9 @@ static void parse_route_value(int s, int arm, RouteItem *item) {
     if (is_range_start()) {
         if (type == T_TEXT) {
             fail(34, "a single text (ranges like [1..5] are for int routes)", peek());
+        }
+        if (IS_ENUM(type)) {
+            fail(34, "a value of the enum (ranges like [1..5] are for int routes)", peek());
         }
         Range r;
         parse_range(&r);
@@ -115,7 +124,8 @@ static int text_order(const void *pa, const void *pb) {
 
 /* No value may be in two arms (or twice in one): the later one written
  * is the mistake. */
-static void check_overlaps(int first, int count, int is_text_route) {
+static void check_overlaps(int first, int count, Type type) {
+    int is_text_route = type == T_TEXT;
     if (count < 2) {
         return;
     }
@@ -132,6 +142,8 @@ static void check_overlaps(int first, int count, int is_text_route) {
             fail(34, is_text_route
                  ? "a value that no other arm of this route has (each text "
                    "may be in one arm only)"
+                 : IS_ENUM(type) ? "a value that no other arm of this route has "
+                   "(each one may be in one arm only)"
                  : "a value that no other arm of this route has (each number "
                    "may be in one arm only, also through a range)", later.at);
         }
@@ -141,20 +153,21 @@ static void check_overlaps(int first, int count, int is_text_route) {
 
 int parse_route(void) {
     int s = new_stmt(STMT_ROUTE);
-    enter(peek());
+    Token at = peek();
+    enter(at);
     advance();
     int subject = parse_expr();
     Type type = nodes[subject].type;
-    if (type != T_NUM && type != T_NUM64 && type != T_TEXT) {
+    if (!is_int(type) && type != T_TEXT && !IS_ENUM(type)) {
         fail(28, type == T_DEC
              ? "an int or text to route on (a float is rarely exactly equal: "
                "compare it with if)"
-             : "an int or text to route on", nodes[subject].op);
+             : "an int, text or enum to route on", nodes[subject].op);
     }
     stmts[s].value = subject;
     stmts[s].type = type;
-    stmts[s].bits = type == T_NUM64 ? 64 : 32;
-    if (type == T_NUM && nodes[subject].kind == EXPR_VARIABLE) {
+    stmts[s].bits = default_bits(type);
+    if (is_int(type) && nodes[subject].kind == EXPR_VARIABLE) {
         stmts[s].bits = vars[nodes[subject].value].bits;
     }
     stmts[s].else_body = -1;
@@ -215,7 +228,10 @@ int parse_route(void) {
         route_item_count += count;
     }
     free(items);
-    check_overlaps(stmts[s].end, stmts[s].by, type == T_TEXT);
+    check_overlaps(stmts[s].end, stmts[s].by, type);
+    if (IS_ENUM(type) && !has_else) {
+        need_every_value(type, &route_items[stmts[s].end], count, at);
+    }
     leave();
     return s;
 }

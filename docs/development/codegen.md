@@ -111,15 +111,20 @@ code for one expression and leaves its value in a fixed place:
 | Type | Result in |
 |---|---|
 | `i32`, `flag` | `%eax` |
-| `i64` | `%rax` |
-| `f64` | `%xmm0` |
+| `i64`, `u32`, `u64` | `%rax` |
+| `f64`, `f32`, `f16`, `f8` | `%xmm0` |
 | `text`, collection | `%rax` (the address) |
 
 `gen_as(n, type)` computes a value as a given type (converting an int to an
 `f64` with `cvtsi2sd`, for example), and `store_number()` stores it,
 cutting an `i8` or `i16` to its width (`movsbl`, `movswl`). A
 small int is always kept sign-extended to 32 bits, so reading one is the
-same as reading an `i32`.
+same as reading an `i32`. A `u8`, `u16` and `u32` get zeros in front, and a
+small float is always kept as the `double` it was rounded to
+(`mx_round_dec`, called by `gen_settle()`). Only collections pack numbers in
+their real size (`elem_load()` and `elem_store()` in `runtime/numbers.c`);
+one of `i32`s keeps its own, faster code. The operators on a `u64` are in
+`gen_unsigned.c`.
 
 For an operator, `gen_operands()` puts the left side in `%eax` and the
 right side in an operand: a number or variable is used where it is
@@ -172,7 +177,7 @@ The operators live in [`gen_math.c`](../../src/compiler/gen_math.c):
   from its width (`movsbl`, `movswl`, `movslq`) into `%r10` and compared
   with itself, so a value that changes didn't fit. It covers `i8` and
   `i16` variables, fields, parameters and results
-  (`gen_fits_small()`), an `i64` turned into an `i32` (`convert()` in
+  (`gen_settle()`), their unsigned forms (`movzbl`, `movzwl`, `movl`), an `i64` turned into an `i32` (`convert()` in
   `gen_util.c`) or put into a collection, or used as an index, a range's end or a size
   (`gen_num32()`), and `i32(d)`
   (`cvttsd2si` gives the smallest i64 for an `f64` too big, which

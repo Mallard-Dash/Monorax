@@ -127,7 +127,8 @@ rebuilt=0   # the total time then includes building monorax itself
 # 1. Build the compiler (src/compiler/) if it is missing or older than its
 #    source. It is built under another name and then moved into place, so
 #    a build that fails or is interrupted never leaves half a compiler.
-if outdated "$compiler" "$src/compiler"; then
+#    (It shares one header with the runtime: smallfloat.h.)
+if outdated "$compiler" "$src/compiler" || [ "$src/runtime/smallfloat.h" -nt "$compiler" ]; then
     say "building the compiler"
     run gcc -Wall -Wextra -o "$compiler.new" "$src"/compiler/*.c
     mv -f "$compiler.new" "$compiler"

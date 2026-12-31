@@ -50,15 +50,18 @@ void skip_orbit(void) {
 }
 
 static int is_declare_start(Token t) {
-    static const char *WORDS[] = { "latch", "hold", "i8", "i16", "i32", "i64", "f64", "flag", "text",
+    static const char *WORDS[] = { "latch", "hold", "flag", "text",
                                    "array", "trail", "atlas", "scroll", "cell", NULL };
     for (int i = 0; WORDS[i] != NULL; i++) {
         if (is_keyword(t, WORDS[i])) {
             return 1;
         }
     }
+    if (is_number_word(t)) {
+        return 1;
+    }
     int length;
-    return t.type == TOK_NAME && shape_type_at(&length) >= 0;
+    return t.type == TOK_NAME && named_type_at(&length) != 0;
 }
 
 static int orbit_last = -1;     /* the start cell's last statement so far */
@@ -245,8 +248,11 @@ static void parse_args(void) {
         Token at = peek();
         int bits;
         Type type = parse_type(&bits);
-        need_no_scroll(type, at, "flag, i32, f64 or text for an option");
-        need_no_cell(type, at, "flag, i32, f64 or text for an option");
+        need_no_scroll(type, at, "flag, a number type or text for an option");
+        need_no_cell(type, at, "flag, a number type or text for an option");
+        if (IS_ENUM(type)) {
+            fail(32, "flag, a number type or text for an option (not an enum, for now)", at);
+        }
         Token name = expect_type(TOK_NAME, "a name");
         if (find_var(name) >= 0) {
             fail(13, "a new variable name", name);
@@ -267,7 +273,7 @@ static void parse_args(void) {
             stmts[s].var = add_var(name, type, 0);
             args_rest = stmts[s].var;
         } else if (is_collection(type)) {
-            fail(32, "flag, i32, f64 or text for an option (or trail(text) for "
+            fail(32, "flag, a number type or text for an option (or trail(text) for "
                  "the other arguments)", at);
         } else {
             Option *o = &options[option_count];

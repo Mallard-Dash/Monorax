@@ -1,6 +1,6 @@
 /* gen_expr.c: code for expressions.
  *
- * gen_expr leaves a value in %eax (i32), %rax (i64, or the address of
+ * gen_expr leaves a value in %eax (i32), %rax (i64, u64, or the address of
  * a text or collection) or %xmm0 (f64). Also the code for text (gen_text).
  * Calls and the collection built-ins are in gen_call.c; what an expression
  * uses (mentions, has_call ...) is in expr_info.c. */
@@ -88,17 +88,19 @@ static void gen_text_value(Expr e, FILE *out) {
             fprintf(out, "    movl $%d, %%r9d\n", p.zero_pad);
             gen_runtime_call("mx_text_add_coll", out);
         } else if (v.type == T_DEC) {
-            /* mx_text_add_dec(t, value in %xmm0, width, decimals, zero_pad) */
+            /* mx_text_add_dec(t, value in %xmm0, width, decimals, zero_pad,
+             * bits) */
             gen_expr(p.expr, out);
             fprintf(out, "    movq %d(%%rbp), %%rdi\n", hidden);
             fprintf(out, "    movl $%d, %%esi\n", p.width);
             fprintf(out, "    movl $%d, %%edx\n", p.decimals);
             fprintf(out, "    movl $%d, %%ecx\n", p.zero_pad);
+            fprintf(out, "    movl $%d, %%r8d\n", p.bits);
             gen_runtime_call("mx_text_add_dec", out);
         } else {
             /* mx_text_add_int(t, value as 64 bits, base, width, zero_pad,
              * bits shown by x and b) */
-            gen_as(p.expr, T_NUM64, out);
+            gen_as(p.expr, v.type == T_NUM ? T_NUM64 : v.type, out);
             fprintf(out, "    movq %%rax, %%rsi\n");
             fprintf(out, "    movq %d(%%rbp), %%rdi\n", hidden);
             fprintf(out, "    movl $%d, %%edx\n", p.base);
@@ -159,8 +161,9 @@ void gen_fresh(int n, FILE *out) {
     }
 }
 
-/* t[key] of a collection with texts in it: mx_get_any(t, key, free_key,
- * line). Leaves the element in %rax: an int, or a new text. */
+/* t[key] of a collection with texts in it, or numbers other than i32s:
+ * mx_get_any(t, key, free_key, line). Leaves the element in %rax, a number
+ * or a new text, or a float in %xmm0. */
 static void gen_get_any(Expr e, FILE *out) {
     Type type = (Type)e.value;          /* the collection's type */
     int free_key = gen_any(e.right, key_type(type), out);
@@ -169,6 +172,7 @@ static void gen_get_any(Expr e, FILE *out) {
     gen_load_collection(e.left, "rdi", out);
     fprintf(out, "    movl $%d, %%ecx\n", e.op.line);
     gen_runtime_call("mx_get_any", out);
+    gen_element_out(type, out);
 }
 
 /* An end of t[a:b] in %eax. An end outside the text means the text's own
@@ -183,6 +187,10 @@ static void gen_slice_end(int n, FILE *out) {
         fprintf(out, "    movq $-2147483648, %%rcx\n");
         fprintf(out, "    cmpq %%rcx, %%rax\n");
         fprintf(out, "    cmovl %%rcx, %%rax\n");
+    } else if (nodes[n].type == T_UNUM64) {
+        fprintf(out, "    movl $2147483647, %%ecx\n");
+        fprintf(out, "    cmpq %%rcx, %%rax\n");
+        fprintf(out, "    cmova %%rcx, %%rax\n");
     }
 }
 
@@ -344,6 +352,7 @@ void gen_expr(int n, FILE *out) {
             gen_runtime_call("mx_scan_text", out);
         } else if (e.right == T_DEC) {
             fprintf(out, "    leaq %s, %%rdi\n", where(e.value));
+            fprintf(out, "    movl $%d, %%ecx\n", e.bits);
             gen_runtime_call("mx_scan_dec", out);
         } else {
             /* mx_scan_int(&x, prompt, free_prompt, bits): the line must
@@ -401,7 +410,7 @@ void gen_expr(int n, FILE *out) {
         return;
     }
 
-    if (e.kind == EXPR_INDEX && (e.value & TEXT_FLAGS)) {
+    if (e.kind == EXPR_INDEX && (e.value & ANY_FLAGS)) {
         gen_get_any(e, out);                /* a["key"] of an atlas(text: i32) */
         return;
     }
@@ -425,7 +434,7 @@ void gen_expr(int n, FILE *out) {
         if (e.type == T_NUM) {
             fprintf(out, "    movl $%lld, %%eax\n", e.value);
         } else {
-            /* an i64, or a float's 64 bits */
+            /* an i64 or u64, or a float's 64 bits */
             fprintf(out, "    movabsq $%lld, %%rax\n", e.value);
             if (e.type == T_DEC) {
                 fprintf(out, "    movq %%rax, %%xmm0\n");
@@ -439,7 +448,7 @@ void gen_expr(int n, FILE *out) {
             BASE(e.type) == T_CELL) {
             /* Only as an argument to a cell, which shares it. */
             gen_load_collection(e.value, "rax", out);
-        } else if (e.type == T_NUM64) {
+        } else if (e.type == T_NUM64 || e.type == T_UNUM64) {
             fprintf(out, "    movq %s, %%rax\n", where(e.value));
         } else if (e.type == T_DEC) {
             fprintf(out, "    movsd %s, %%xmm0\n", where(e.value));
@@ -472,10 +481,15 @@ void gen_expr(int n, FILE *out) {
             fprintf(out, "    btcq $63, %%rax\n");
             fprintf(out, "    movq %%rax, %%xmm0\n");
         } else if (is_text(e.op, "-")) {
-            fprintf(out, t == T_NUM64 ? "    negq %%rax\n" : "    negl %%eax\n");
+            fprintf(out, t != T_NUM ? "    negq %%rax\n" : "    negl %%eax\n");
             gen_overflow_check(e.op.line, out);     /* -(-2147483648) */
+        } else if (is_text(e.op, "~") && (e.bits == -8 || e.bits == -16)) {
+            /* the 8 or 16 bits of a u8 or u16, so it stays one */
+            fprintf(out, "    xorl $%d, %%eax\n", (1 << -e.bits) - 1);
+        } else if (is_text(e.op, "~") && e.bits == -32) {
+            fprintf(out, "    notl %%eax\n");    /* and 0s above them */
         } else if (is_text(e.op, "~")) {         /* flip every bit */
-            fprintf(out, t == T_NUM64 ? "    notq %%rax\n" : "    notl %%eax\n");
+            fprintf(out, t != T_NUM ? "    notq %%rax\n" : "    notl %%eax\n");
         } else {                                  /* "!": 1 if zero, else 0 */
             test_zero(t, out);
             fprintf(out, "    sete %%al\n");
@@ -493,10 +507,7 @@ void gen_expr(int n, FILE *out) {
 
     if (e.kind == EXPR_CONVERT) {                /* i32(d), f64(n) */
         gen_as(e.left, e.type, out);
-        if (e.type == T_NUM) {
-            gen_fits_small(e.bits, e.left, out);
-            gen_narrow(e.bits, out);
-        }
+        gen_settle(e.type, e.bits, e.left, out);
         return;
     }
 
@@ -522,7 +533,11 @@ void gen_expr(int n, FILE *out) {
         return;
     }
 
-    Type math = common_type(nodes[e.left].type, nodes[e.right].type);
+    Type math = math_type(e.op, nodes[e.left].type, nodes[e.right].type);
+    if (math == T_UNUM64) {
+        gen_binary_unsigned(e, out);
+        return;
+    }
     if (math == T_NUM64) {
         gen_binary64(e, out);
         return;

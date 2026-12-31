@@ -158,7 +158,7 @@ static void gen_text_values(Stmt s, int id, FILE *out) {
 void gen_route(Stmt s, FILE *out) {
     int id = label_count++;
     int n = s.by;
-    int wide = s.type == T_NUM64;
+    int wide = s.type == T_NUM64 || s.type == T_UNUM64;
     Entry *e = xmalloc(sizeof(Entry) * (size_t)(n > 0 ? n : 1));
     for (int i = 0; i < n; i++) {
         RouteItem item = route_items[s.end + i];
@@ -166,8 +166,9 @@ void gen_route(Stmt s, FILE *out) {
         if (s.type == T_TEXT) {
             e[i].lo = e[i].hi = i;      /* its place for mx_route_text */
         } else {
-            e[i].lo = item.lo;
-            e[i].hi = item.hi;
+            long long flip = s.type == T_UNUM64 ? LLONG_MIN : 0;   /* read_number */
+            e[i].lo = item.lo ^ flip;
+            e[i].hi = item.hi ^ flip;
         }
     }
 

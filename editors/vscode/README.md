@@ -17,34 +17,30 @@ Editor support for `.rax` files:
   (`Ctrl+Shift+M`). A file without errors shows the parser's warnings
   instead (such as a scroll that is opened but never used).
 
-## Installing (local, from this repo)
+## Installing
 
-1. Build the parser, which does the checking:
+From the top folder of Monorax:
 
-   ```sh
-   mkdir -p build
-   gcc -Wall -Wextra -o build/parser src/compiler/*.c
-   ```
+```sh
+editors/vscode/install.sh
+```
 
-   (Running `bin/monorax` on any program builds it too.)
+It packs this folder and installs it in every VSCodium and VS Code it finds
+(the Flatpak version of VSCodium too). It needs python3. Then reload the
+window: `Ctrl+Shift+P` → **Developer: Reload Window**.
 
-2. Link this folder into the editor's extensions folder:
+Run it again after changing a file in this folder: the editor uses a copy.
 
-   ```sh
-   # VSCodium (Flatpak)
-   ln -s "$PWD/editors/vscode" ~/.var/app/com.vscodium.codium/data/codium/extensions/monorax.monorax-0.2.0
-   # VS Code
-   ln -s "$PWD/editors/vscode" ~/.vscode/extensions/monorax.monorax-0.2.0
-   ```
+The checking is done by the Monorax parser, `build/parser`, which
+`bin/monorax` builds the first time it compiles a program. **After changing a
+file in `src/compiler/`, compile any program** so the editor doesn't keep
+checking with the old one. The extension uses the first parser it finds:
 
-3. Reload the window: `Ctrl+Shift+P` → **Developer: Reload Window**.
-
-Because it is a link, changes to these files only need a window reload.
-**Rebuild the parser after changing a file in `src/compiler/`**, otherwise the
-editor keeps checking with the old one.
-
-If the editor doesn't pick the extension up, use `Ctrl+Shift+P` →
-**Developer: Install Extension from Location...** and choose this folder.
+1. the one in the setting `monorax.parserPath`: normally `build/parser` in
+   the open folder;
+2. the one of the `monorax` command in `~/.local/bin`, so programs in any
+   folder are checked (see
+   [Installing Monorax](../../docs/getting-started/install.md)).
 
 ## How the checking works
 
@@ -91,6 +87,7 @@ Their colors are the theme colors `monorax.orbitForeground` and
 | File | What it is |
 |---|---|
 | `package.json` | Tells the editor about the language, file extension, icon and settings |
+| `install.sh` | Packs the extension and installs it in the editors it finds |
 | `extension.js` | Runs the parser and shows its errors and warnings; colors `Orbit` and `Args` |
 | `syntaxes/monorax.tmLanguage.json` | Highlighting rules. Keep the keywords in step with `KEYWORDS[]` in `src/compiler/lexer.c` |
 | `language-configuration.json` | Comment style, brackets, indentation |

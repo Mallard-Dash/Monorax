@@ -32,6 +32,13 @@ void use_module(int m) {
                           : NULL;
 }
 
+/* C has no f8, and an f16 isn't passed the same way everywhere. */
+static void need_c_number(Function *f, int bits, Token at) {
+    if (f->external && (bits == BITS_F8 || bits == BITS_F16)) {
+        fail(28, "f32 or f64 in an extern cell (C functions take no f8 or f16)", at);
+    }
+}
+
 /*   header = [ "extern" ] "cell" type NAME "(" [ param { "," param } ] ")"
  *   param  = type NAME
  * Read one cell's header into funcs[], then skip its body: the first pass
@@ -61,14 +68,18 @@ static void read_header(void) {
     int is_main = is_text(f.name, "main") && current_module == 0;
     need_no_scroll(f.type, type_at, "a type a cell can give back");
     if (f.external) {
-        need_no_cell(f.type, type_at, "i32, flag, f64 or text for an extern cell");
+        need_no_cell(f.type, type_at, "a number type, flag or text for an extern cell");
     }
-    if (f.external && (is_collection(f.type) || IS_SHAPE(f.type))) {
-        fail(28, "i32, flag, f64 or text for an extern cell (C has no "
-             "collections or shapes)", type_at);
+    if (f.external && (is_collection(f.type) || IS_SHAPE(f.type) || IS_ENUM(f.type))) {
+        fail(28, "a number type, flag or text for an extern cell (C has no "
+             "collections, shapes or enums)", type_at);
     }
+    need_c_number(&f, f.bits, type_at);
     if (find_shape(current_module, f.name) >= 0) {
         fail(17, "a new cell name (a shape is called that)", f.name);
+    }
+    if (is_enum_name(f.name)) {
+        fail(17, "a new cell name (an enum is called that)", f.name);
     }
     if (f.external && is_main) {
         fail(17, "a new cell name (main is where the program starts)", f.name);
@@ -91,15 +102,16 @@ static void read_header(void) {
             Token param_at = peek();
             Type type = parse_type(&bits);
             if (f.external) {
-                need_no_scroll(type, param_at, "i32, flag, f64 or text for an "
+                need_no_scroll(type, param_at, "a number type, flag or text for an "
                                "extern cell's parameter");
-                need_no_cell(type, param_at, "i32, flag, f64 or text for an "
+                need_no_cell(type, param_at, "a number type, flag or text for an "
                              "extern cell's parameter");
             }
-            if (f.external && (is_collection(type) || IS_SHAPE(type))) {
-                fail(28, "i32, flag, f64 or text for an extern cell's "
-                     "parameter (C has no collections or shapes)", param_at);
+            if (f.external && (is_collection(type) || IS_SHAPE(type) || IS_ENUM(type))) {
+                fail(28, "a number type, flag or text for an extern cell's "
+                     "parameter (C has no collections, shapes or enums)", param_at);
             }
+            need_c_number(&f, bits, param_at);
             Token name = expect_type(TOK_NAME, "a name");
             for (int i = 0; i < f.param_count; i++) {
                 if (same_name(f.params[i], name)) {
@@ -211,6 +223,7 @@ static void parse_function(int index) {
  * is parsed, even when the cell it calls is defined further down. */
 static void parse_program(void) {
     find_shapes();
+    find_enums();
     parse_shapes();
     for (int m = 0; m < module_count; m++) {
         use_module(m);
@@ -234,8 +247,8 @@ static void parse_program(void) {
                 skip_newlines();
                 continue;
             }
-            if (is_keyword(peek(), "shape")) {
-                skip_shape();           /* read by find_shapes */
+            if (is_keyword(peek(), "shape") || is_keyword(peek(), "enum")) {
+                skip_shape();           /* read by find_shapes, find_enums */
                 skip_newlines();
                 continue;
             }
@@ -254,7 +267,7 @@ static void parse_program(void) {
                      "goes in the file's Orbit { ... })", peek());
             }
             if (!is_keyword(peek(), "cell") && !is_keyword(peek(), "extern")) {
-                fail(5, "cell, shape, Orbit, Args or end of file", peek());
+                fail(5, "cell, shape, enum, Orbit, Args or end of file", peek());
             }
             read_header();
             skip_newlines();
@@ -506,6 +519,7 @@ int main(int argc, char **argv) {
     if (out_path == NULL) {
         print_tree();
     } else {
+        lower_enums();
         FILE *out = fopen(out_path, "w");
         if (out == NULL) {
             fprintf(stderr, "could not write %s\n", out_path);

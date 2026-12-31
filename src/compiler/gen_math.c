@@ -191,6 +191,13 @@ int may_wrap(int n) {
     return wrapping > 0 || (n >= 0 && nodes[n].kind == EXPR_WRAP);
 }
 
+/* The same for any jump, unless this is inside wrap(...). */
+void gen_overflow_jump(const char *jump, int line, FILE *out) {
+    if (wrapping == 0) {
+        jump_to_overflow(jump, line, out);
+    }
+}
+
 /* After an add, sub, imul or neg: stop if the result didn't fit. */
 void gen_overflow_check(int line, FILE *out) {
     if (wrapping == 0) {
@@ -199,10 +206,11 @@ void gen_overflow_check(int line, FILE *out) {
 }
 
 /* The value of node n, just computed, must fit in `bits` bits: an int in
- * %eax for 8 or 16, an i64 in %rax for 32 (and a whole number from a
- * float, which cvttsd2si makes the smallest i64 when it doesn't fit). */
+ * %eax for 8 or 16 (-8 and -16: a u8 or u16), an i64 in %rax for 32 or -32
+ * (and a whole number from a float, which cvttsd2si makes the smallest
+ * i64 when it doesn't fit). */
 void gen_fits(int bits, int n, FILE *out) {
-    if (may_wrap(n) || (bits != 8 && bits != 16 && bits != 32 && bits != 64)) {
+    if (may_wrap(n)) {
         return;
     }
     int line = nodes[n].op.line;
@@ -214,20 +222,15 @@ void gen_fits(int bits, int n, FILE *out) {
     if (bits == 32) {
         fprintf(out, "    movslq %%eax, %%r10\n");
         fprintf(out, "    cmpq %%rax, %%r10\n");
+    } else if (bits == -32) {           /* clears the upper half of %r10 */
+        fprintf(out, "    movl %%eax, %%r10d\n");
+        fprintf(out, "    cmpq %%rax, %%r10\n");
     } else {
-        fprintf(out, "    movs%cl %%%s, %%r10d\n", bits == 8 ? 'b' : 'w',
-                bits == 8 ? "al" : "ax");
+        fprintf(out, "    mov%c%cl %%%s, %%r10d\n", bits < 0 ? 'z' : 's',
+                abs(bits) == 8 ? 'b' : 'w', abs(bits) == 8 ? "al" : "ax");
         fprintf(out, "    cmpl %%eax, %%r10d\n");
     }
     jump_to_overflow("jne", line, out);
-}
-
-/* Storing the int just computed (node n, in %eax) into an int of `bits`
- * bits: an i8 or i16 must fit; an int or flag is checked already. */
-void gen_fits_small(int bits, int n, FILE *out) {
-    if (bits == 8 || bits == 16) {
-        gen_fits(bits, n, out);
-    }
 }
 
 /* The stubs, one per line with a check, and .Lmx_overflow itself. */

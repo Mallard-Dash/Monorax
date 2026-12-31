@@ -1,11 +1,13 @@
-/* colltext.c: collections with texts in them.
+/* colltext.c: collections with texts in them, or numbers other than i32s.
  *
  * trail(text), array(text) and atlases with text keys or text values use
  * the same MxColl as collections of ints (see collections.c), with each
  * text kept as the address of a text of the collection's own (NULL is "").
  * The generated code calls these functions for them instead of mx_get,
  * mx_set ...: a key or value travels as a long long, an int or a text's
- * address. Also split(t, sep) and join(list, sep).
+ * address. A collection of another number type (trail(u8), atlas(text: f64))
+ * uses them too: its numbers travel as elem_load and elem_store (numbers.c) have them.
+ * Also split(t, sep) and join(list, sep).
  *
  * Who owns what:
  * - A text going in is copied, unless it is temporary (the result of
@@ -30,6 +32,9 @@ static long long take_value(MxColl *c, long long x, int is_temp) {
     if (c->shape) {
         return is_temp ? x : (long long)mx_shape_copy((MxShape *)x);
     }
+    if (c->elem != MX_I32) {
+        return x;
+    }
     return take(c->text_values, x, is_temp);
 }
 
@@ -41,10 +46,10 @@ static void check_not_walked(MxColl *c, int line) {
     }
 }
 
-/* A value as the caller gets it: an int, or a new text (never NULL). */
+/* A value as the caller gets it: a number, or a new text (never NULL). */
 static long long hand_out(int is_text, long long x) {
     if (!is_text) {
-        return (int)x;
+        return x;
     }
     MxColl *t = (MxColl *)x;
     return (long long)(t != NULL ? own_text(t) : text_make("", 0));
@@ -68,10 +73,10 @@ long long mx_get_any(MxColl *c, long long key, int free_key, int line) {
     if (c->kind == MX_ATLAS) {
         int at = find_key(c, key);
         result = at < 0 ? nothing(c->text_values)
-                        : hand_out(c->text_values, c->values[at]);
+                        : hand_out(c->text_values, elem_load(c, at));
     } else {
         check_index(c, (int)key, line);
-        result = hand_out(c->text_values, c->values[(int)key]);
+        result = hand_out(c->text_values, elem_load(c, (int)key));
     }
     drop_key(c, key, free_key);
     return result;
@@ -89,7 +94,7 @@ void mx_set_any(MxColl *c, long long key, long long value, int flags, int line) 
     if (c->text_values || c->shape) {
         mx_free((MxColl *)c->values[(int)key]);
     }
-    c->values[(int)key] = v;
+    elem_store(c, (int)key, v);
 }
 
 /* push(c, value): gives the new length. */
@@ -98,7 +103,8 @@ int mx_push_any(MxColl *c, long long value, int value_is_temp) {
         fatal("a trail can't hold more than 2147483647 elements");
     }
     reserve(c, c->len + 1);
-    c->values[c->len++] = take_value(c, value, value_is_temp);
+    elem_store(c, c->len, take_value(c, value, value_is_temp));
+    c->len++;
     return c->len;
 }
 
@@ -108,12 +114,12 @@ long long mx_pull_any(MxColl *c, int line) {
         runtime_error(line, "can't pull from an empty trail");
     }
     check_not_walked(c, line);
-    long long v = c->values[--c->len];
+    long long v = elem_load(c, --c->len);
     if (c->shape) {
         return (long long)own_pulled((MxShape *)v);
     }
     if (!c->text_values) {
-        return (int)v;
+        return v;
     }
     return v != 0 ? v : (long long)text_make("", 0);
 }
@@ -127,11 +133,11 @@ long long mx_pull_key_any(MxColl *c, long long key, int free_key) {
         result = c->shape ? (long long)mx_shape_new(c->shape) : nothing(c->text_values);
     } else {
         int at = c->slots[s] - 1;
-        long long v = c->values[at];
-        c->values[at] = 0;
+        long long v = elem_load(c, at);
+        elem_store(c, at, 0);
         remove_key(c, at, s);
         result = c->shape ? (long long)own_pulled((MxShape *)v)
-                 : !c->text_values ? (int)v
+                 : !c->text_values ? v
                  : v != 0 ? v : (long long)text_make("", 0);
     }
     drop_key(c, key, free_key);
@@ -155,7 +161,7 @@ int mx_has_any(MxColl *c, long long x, int free_x) {
         for (int i = 0; i < c->len && !found; i++) {
             found = c->shape ? same_shape((MxShape *)c->values[i], (MxShape *)x)
                   : x_is_text ? same_text((MxColl *)c->values[i], (MxColl *)x)
-                  : (int)c->values[i] == (int)x;
+                  : same_number(c, elem_load(c, i), x);
         }
         x_is_text |= c->shape != NULL;      /* a temporary shape is freed too */
     }

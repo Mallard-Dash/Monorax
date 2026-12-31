@@ -192,15 +192,21 @@ static int same_text(MxColl *a, MxColl *b) {
     return la == lb && (la == 0 || memcmp(a->chars, b->chars, (size_t)la) == 0);
 }
 
-/* Two elements (or keys) of collections of the same kind. */
-static int same_element(long long a, long long b, int is_text, const MxShapeInfo *shape) {
-    if (shape != NULL) {
-        return same_shape((MxShape *)a, (MxShape *)b);
+/* Two keys of atlases of the same kind. */
+static int same_key(long long a, long long b, int is_text) {
+    return is_text ? same_text((MxColl *)a, (MxColl *)b) : (int)a == (int)b;
+}
+
+/* Element x of a and element y of b, collections of the same kind. */
+static int same_element(MxColl *a, int x, MxColl *b, int y) {
+    long long p = elem_load(a, x), q = elem_load(b, y);
+    if (a->shape != NULL) {
+        return same_shape((MxShape *)p, (MxShape *)q);
     }
-    if (is_text) {
-        return same_text((MxColl *)a, (MxColl *)b);
+    if (a->text_values) {
+        return same_text((MxColl *)p, (MxColl *)q);
     }
-    return (int)a == (int)b;
+    return same_number(a, p, q);
 }
 
 /* The next live place of c from *at on, or -1. */
@@ -221,10 +227,10 @@ static int same_collection(MxColl *a, MxColl *b) {
     for (int i = 0; i < a->len; i++) {
         int x = next_live(a, &pa), y = next_live(b, &pb);
         if (a->kind == MX_ATLAS &&
-            !same_element(a->keys[x], b->keys[y], a->text_keys, NULL)) {
+            !same_key(a->keys[x], b->keys[y], a->text_keys)) {
             return 0;
         }
-        if (!same_element(a->values[x], b->values[y], a->text_values, a->shape)) {
+        if (!same_element(a, x, b, y)) {
             return 0;
         }
     }
@@ -299,15 +305,20 @@ void text_add_shape(MxColl *t, MxShape *s) {
         int n = 0;
         switch (f->kind) {
         case MX_FIELD_NUM:
+            if (f->enum_id > 0) {
+                const char *name = mx_enums[f->enum_id - 1][v];
+                text_append(t, name, (long long)strlen(name));
+                break;
+            }
             n = snprintf(digits, sizeof digits, "%d", (int)v);
             break;
         case MX_FIELD_NUM64:
-            n = snprintf(digits, sizeof digits, "%lld", v);
+            n = snprintf(digits, sizeof digits, f->bits == -64 ? "%llu" : "%lld", v);
             break;
         case MX_FIELD_DEC: {
             double d;
             memcpy(&d, &v, sizeof d);
-            n = format_dec(digits, sizeof digits, d);
+            n = format_dec(digits, sizeof digits, d, f->bits);
             break;
         }
         case MX_FIELD_TEXT:

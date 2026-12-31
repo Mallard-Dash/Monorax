@@ -11,8 +11,20 @@
  * A float is a C double. It is shown like Python shows a float: with as few
  * digits as it takes to give back exactly the same number (0.1 is 0.1,
  * not 0.1000000000000000055511151231257827), always with a dot (2.0), and
- * with an exponent when it is very big or small (1e+16, 1e-05). */
-int format_dec(char *buf, size_t size, double d) {
+ * with an exponent when it is very big or small (1e+16, 1e-05).
+ *
+ * bits says which float it is (0: an f64). An f32, f16 or f8 needs fewer
+ * digits to be told apart from its neighbours: the f32 nearest to 0.1 is
+ * shown as 0.1. A whole number is shown exactly (65504.0). */
+static int reads_back(const char *text, double d, int bits) {
+    double read = strtod(text, NULL);
+    if (is_small_float(bits) && !round_small_float(read, bits, &read)) {
+        return 0;
+    }
+    return read == d;
+}
+
+int format_dec(char *buf, size_t size, double d, int bits) {
     if (isnan(d)) {
         return snprintf(buf, size, "nan");
     }
@@ -20,11 +32,14 @@ int format_dec(char *buf, size_t size, double d) {
         return snprintf(buf, size, d < 0 ? "-inf" : "inf");
     }
     /* The fewest significant digits that read back as d. */
+    if (is_small_float(bits) && fabs(d) < 1e15 && d == floor(d)) {
+        bits = 0;
+    }
     char tmp[64];
     int digits = 1;
     for (; digits < 17; digits++) {
         snprintf(tmp, sizeof tmp, "%.*e", digits - 1, d);
-        if (strtod(tmp, NULL) == d) {
+        if (reads_back(tmp, d, bits)) {
             break;
         }
     }
@@ -42,9 +57,9 @@ int format_dec(char *buf, size_t size, double d) {
 }
 
 /* print(d) and emit(d), without the line break (the compiler adds it). */
-void mx_print_dec(double value) {
+void mx_print_dec(double value, int bits) {
     char digits[400];
-    format_dec(digits, sizeof digits, value);
+    format_dec(digits, sizeof digits, value, bits);
     fputs(digits, stdout);
 }
 
@@ -141,7 +156,8 @@ int mx_scan_text(MxColl *dst, MxColl *prompt, int free_prompt) {
 }
 
 /* scan into an int of `bits` bits. An i8, i16 or int is stored in
- * the 4 bytes an int takes (sign-extended), an i64 in 8. */
+ * the 4 bytes an int takes (sign-extended), an i64 in 8. bits is minus the
+ * width for an unsigned one; a u32 is stored in 8 bytes too. */
 int mx_scan_int(void *dst, MxColl *prompt, int free_prompt, int bits) {
     long long len;
     char *line = read_line(prompt, free_prompt, &len);
@@ -151,7 +167,7 @@ int mx_scan_int(void *dst, MxColl *prompt, int free_prompt, int bits) {
     long long value;
     int ok = parse_int(line, len, bits, &value);
     free(line);
-    if (ok && bits == 64) {
+    if (ok && int_in_8_bytes(bits)) {
         memcpy(dst, &value, sizeof value);
     } else if (ok) {
         int small = (int)value;
@@ -160,13 +176,20 @@ int mx_scan_int(void *dst, MxColl *prompt, int free_prompt, int bits) {
     return ok;
 }
 
-int mx_scan_dec(double *dst, MxColl *prompt, int free_prompt) {
+/* scan into a float: an f8, f16 or f32 gets the nearest number it holds,
+ * and a number too big for it isn't stored. */
+int mx_scan_dec(double *dst, MxColl *prompt, int free_prompt, int bits) {
     long long len;
     char *line = read_line(prompt, free_prompt, &len);
     if (line == NULL) {
         return 0;
     }
-    int ok = parse_dec(line, len, dst);
+    double value;
+    int ok = parse_dec(line, len, &value) &&
+             (!is_small_float(bits) || round_small_float(value, bits, &value));
     free(line);
+    if (ok) {
+        *dst = value;
+    }
     return ok;
 }

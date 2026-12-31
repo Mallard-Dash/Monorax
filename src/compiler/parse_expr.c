@@ -165,7 +165,22 @@ static int new_shape_binary(Token op, int left, int right) {
     return new_node(e);
 }
 
+/* Node n meets a u64 in + - * / % or **, which are then worked out as u64s:
+ * a negative number written in the code can't be one. (One worked out
+ * while the program runs is a runtime error: gen_unsigned.c.) */
+static void need_positive(int n) {
+    Expr e = nodes[n];
+    if (e.kind == EXPR_NUMBER && e.type != T_UNUM64 && e.value < 0 && wrap_depth == 0) {
+        fail(4, "a number of 0 or more (the other side is a u64, so this is worked out "
+             "without negative numbers; subtract instead, or turn it into an i64 with "
+             "i64(x))", e.op);
+    }
+}
+
 int new_binary(Token op, int left, int right) {
+    if (IS_ENUM(nodes[left].type) || IS_ENUM(nodes[right].type)) {
+        return new_enum_binary(op, left, right);
+    }
     if (IS_SHAPE(nodes[left].type) || IS_SHAPE(nodes[right].type)) {
         return new_shape_binary(op, left, right);
     }
@@ -185,7 +200,7 @@ int new_binary(Token op, int left, int right) {
         need_number(right);
     }
     /* A comparison gives 1 or 0; arithmetic gives the operands' type. */
-    Type math = common_type(nodes[left].type, nodes[right].type);
+    Type math = math_type(op, nodes[left].type, nodes[right].type);
     static const char *ARITH[] = { "+", "-", "*", "/", "%", "**" };
     Type type = bitwise ? math : T_NUM;
     for (int i = 0; i < 6; i++) {
@@ -197,8 +212,20 @@ int new_binary(Token op, int left, int right) {
         nodes[right].kind == EXPR_NUMBER && nodes[right].value < 0) {
         fail(4, "a shift count of 0 or more", nodes[right].op);
     }
-    if (nodes[left].kind == EXPR_NUMBER && nodes[right].kind == EXPR_NUMBER &&
-        math != T_DEC) {
+    if (math == T_UNUM64 && type == math && !bitwise) {
+        need_positive(left);
+        if (!is_text(op, "**")) {
+            need_positive(right);
+        }
+    }
+    int constant = nodes[left].kind == EXPR_NUMBER && nodes[right].kind == EXPR_NUMBER;
+    if (constant && math == T_UNUM64) {
+        long long value;
+        if (fold_unsigned(op, nodes[left], nodes[right], &value)) {
+            Expr e = { EXPR_NUMBER, value, op, 0, 0, type, 0 };
+            return new_node(e);
+        }
+    } else if (constant && math != T_DEC && nodes[right].type != T_UNUM64) {
         int bits = math == T_NUM64 ? 64 : 32;
         long long a = nodes[left].value, b = nodes[right].value, value;
         need_no_overflow(op, a, b, bits);
@@ -251,7 +278,8 @@ static int digit_value(char d) {
 /* A number. With negated, a - was in front of it: that makes
  * -9223372036854775808 possible, the one negative i64 whose number
  * alone doesn't fit in 64 bits. A whole number that fits in 32 bits is a
- * int, a bigger one an i64; one with a dot is a float. */
+ * int, a bigger one an i64, and one only a u64 can hold a u64; one with a
+ * dot is a float. */
 static int parse_number(int negated) {
     Token t = advance();
 
@@ -272,7 +300,7 @@ static int parse_number(int negated) {
     const char *digits = t.start;
     int len = t.len;
     int base = 10;
-    int max_len = 19;
+    int max_len = 20;
     if (digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X')) {
         base = 16;
         max_len = 16;
@@ -294,13 +322,16 @@ static int parse_number(int negated) {
     unsigned long long value = 0;
     int too_big = len > max_len;
     for (int i = 0; i < len && !too_big; i++) {
-        value = value * base + (unsigned long long)digit_value(digits[i]);
+        too_big = __builtin_mul_overflow(value, (unsigned long long)base, &value) ||
+                  __builtin_add_overflow(value, (unsigned long long)digit_value(digits[i]),
+                                         &value);
     }
-    if (too_big || value > (negated ? 9223372036854775808ULL : 9223372036854775807ULL)) {
+    if (too_big || (negated && value > 9223372036854775808ULL)) {
         fail(4, "a number that fits in 64 bits", t);
     }
     long long number = negated ? (long long)(0 - value) : (long long)value;
-    Type type = number >= INT_MIN && number <= INT_MAX ? T_NUM : T_NUM64;
+    Type type = !negated && value > LLONG_MAX ? T_UNUM64
+              : number >= INT_MIN && number <= INT_MAX ? T_NUM : T_NUM64;
     Expr e = { EXPR_NUMBER, number, t, 0, 0, type, 0 };
     return new_node(e);
 }
@@ -334,6 +365,10 @@ static int parse_primary(void) {
     }
     if (peek().type == TOK_KEYWORD && is_text(peek(), "rev")) {
         return parse_rev();
+    }
+    int value = parse_enum_value();     /* Status.SEA */
+    if (value >= 0) {
+        return value;
     }
     int length;
     if (shape_type_at(&length) >= 0 && peek_at(length).type == TOK_SYMBOL &&
@@ -383,7 +418,8 @@ static int parse_index(Token name, int var) {
     expect_symbol("]");
     /* value: the collection's type, for the code (vars[] is reused
      * by later variables by then); 0 marks t[i] of a text. */
-    Expr e = { EXPR_INDEX, type, name, var, index, elem_type(type), 0 };
+    Expr e = { EXPR_INDEX, type, name, var, index, elem_type(type),
+               ELEM_CODE(type) ? elem_bits(type) : 0 };
     return new_node(e);
 }
 
@@ -456,9 +492,12 @@ static int parse_name(void) {
             nodes[start].type == vars[var].type) {
             Expr number = nodes[start];
             number.op = name;
+            if (vars[var].bits < 0) {
+                number.bits = vars[var].bits;       /* ~ of a latch u8 */
+            }
             return new_node(number);
         }
-        if (vars[var].type == T_NUM && !is_global(var)) {
+        if ((vars[var].type == T_NUM || IS_ENUM(vars[var].type)) && !is_global(var)) {
             use_slot(var, 1);
         }
         /* An orbit's text or collection belongs to the orbit: like a
@@ -508,24 +547,29 @@ static int parse_unary(void) {
             need_num(operand);              /* !x: a condition; ~x: bits */
         }
         Type type = negate || invert ? nodes[operand].type : T_NUM;
+        int bits = invert ? value_bits(operand) : 0;    /* how many ~ flips */
+        if (negate && type == T_UNUM64 && wrap_depth == 0) {
+            fail(28, "a number with a sign after - (a u64 is never negative; "
+                 "i64(x) turns it into one that can be)", op);
+        }
         if (nodes[operand].kind == EXPR_NUMBER) {    /* -(2 ** 3), !0, ~5 */
             long long v = nodes[operand].value;
             long long folded;
             if (invert) {
-                folded = ~v;
+                folded = bits < 0 && bits > -64 ? ~v & ((1LL << -bits) - 1) : ~v;
             } else if (!negate) {
                 folded = v == 0;
             } else if (type == T_DEC) {
                 folded = dec_bits(-bits_dec(v));
             } else {
                 /* -(-2147483647 - 1) doesn't fit: 0 - v checks it */
-                need_no_overflow(op, 0, v, type == T_NUM64 ? 64 : 32);
-                folded = wrap_bits(0 - (unsigned long long)v, type == T_NUM64 ? 64 : 32);
+                need_no_overflow(op, 0, v, type != T_NUM ? 64 : 32);
+                folded = wrap_bits(0 - (unsigned long long)v, type != T_NUM ? 64 : 32);
             }
-            Expr e = { EXPR_NUMBER, folded, op, 0, 0, type, 0 };
+            Expr e = { EXPR_NUMBER, folded, op, 0, 0, type, bits < 0 ? bits : 0 };
             result = new_node(e);
         } else {
-            Expr e = { EXPR_UNARY, 0, op, operand, 0, type, 0 };
+            Expr e = { EXPR_UNARY, 0, op, operand, 0, type, bits < 0 ? bits : 0 };
             result = new_node(e);
         }
     } else {

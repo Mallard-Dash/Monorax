@@ -11,9 +11,10 @@
  
 static const char *KEYWORDS[] = {
     "if", "else", "chase", "repeat", "sym", "stop", "skip", "none",
-    "print", "emit", "flag", "mass", "fetch", "route", "shape", "cell",
+    "print", "emit", "flag", "mass", "fetch", "route", "shape", "enum", "cell",
     "array", "trail", "atlas", "rev", "text", "scan",
-    "i8", "i16", "i32", "i64", "f64",
+    "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64",
+    "f8", "f16", "f32", "f64",
     "return", "extern", "latch", "Orbit", "Args", "scroll",
     "hold", "dump", NULL
 };

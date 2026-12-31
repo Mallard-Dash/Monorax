@@ -37,7 +37,7 @@ void reserve(MxColl *c, int need) {
     if (cap > INT_MAX) {
         cap = INT_MAX;
     }
-    c->values = checked(realloc(c->values, sizeof(long long) * (size_t)cap));
+    c->values = checked(realloc(c->values, (size_t)elem_size(c) * (size_t)cap));
     mx_stats.grown++;
     if (c->kind == MX_ATLAS) {
         c->keys = checked(realloc(c->keys, sizeof(long long) * (size_t)cap));
@@ -69,12 +69,13 @@ MxColl *mx_new(int kind, int len, int line) {
     }
     c->text_values = (kind & MX_TEXT_VALUES) != 0;
     c->text_keys = (kind & MX_TEXT_KEYS) != 0;
+    c->elem = KIND_ELEM(kind);
     if (c->kind == MX_TEXT) {
         c->chars = checked(calloc(1, 1));       /* "" */
         return c;
     }
     if (len > 0) {
-        c->values = checked(calloc((size_t)len, sizeof(long long)));
+        c->values = checked(calloc((size_t)len, (size_t)elem_size(c)));
         c->cap = len;
     }
     c->len = len;
@@ -171,7 +172,7 @@ static void rebuild(MxColl *c) {
         for (int from = 0; from < c->used; from++) {
             if (!c->dead[from]) {
                 c->keys[to] = c->keys[from];
-                c->values[to] = c->values[from];
+                elem_store(c, to, elem_load(c, from));
                 c->dead[to] = 0;
                 to++;
             }
@@ -233,7 +234,7 @@ void put(MxColl *c, long long key, long long value) {
         if (c->text_values || c->shape) {
             mx_free((MxColl *)c->values[i]);
         }
-        c->values[i] = value;
+        elem_store(c, i, value);
         return;
     }
     if (c->len >= MAX_ATLAS_KEYS || c->used == INT_MAX) {
@@ -241,7 +242,7 @@ void put(MxColl *c, long long key, long long value) {
     }
     reserve(c, c->used + 1);
     c->keys[c->used] = key;
-    c->values[c->used] = value;
+    elem_store(c, c->used, value);
     c->dead[c->used] = 0;
     c->used++;
     c->len++;
@@ -270,16 +271,24 @@ MxColl *mx_copy(MxColl *src, int kind, int reversed) {
     c->text_values = src->text_values;
     c->text_keys = c->kind == MX_ATLAS && src->kind == MX_ATLAS && src->text_keys;
     c->shape = src->shape;
+    c->elem = src->elem;
     int n = places(src);
     if (kind != MX_ATLAS) {
         reserve(c, src->len);
+    }
+    if (c->elem != MX_I32 && c->kind != MX_ATLAS && src->kind != MX_ATLAS && !reversed) {
+        if (n > 0) {
+            memcpy(c->values, src->values, (size_t)elem_size(c) * (size_t)n);
+        }
+        c->len = n;
+        return c;
     }
     for (int k = 0; k < n; k++) {
         int from = reversed ? n - 1 - k : k;
         if (is_dead(src, from)) {
             continue;
         }
-        long long value = src->values[from];
+        long long value = elem_load(src, from);
         if (src->text_values) {
             value = (long long)own_text((MxColl *)value);
         } else if (src->shape) {
@@ -292,7 +301,7 @@ MxColl *mx_copy(MxColl *src, int kind, int reversed) {
             }
             put(c, key, value);
         } else {
-            c->values[c->len++] = value;
+            elem_store(c, c->len++, value);
         }
     }
     return c;
@@ -323,6 +332,7 @@ void mx_assign(MxColl *dst, MxColl *src) {
     copy->text_values = dst->text_values;   /* src may be an empty [] */
     copy->text_keys = dst->text_keys;
     copy->shape = dst->shape;
+    copy->elem = dst->elem;
     copy->walking = dst->walking;   /* loops going through dst go on, */
     copy->borrows = dst->borrows;   /* and whoever borrows it too   */
     *dst = *copy;
@@ -351,6 +361,9 @@ MxColl *mx_take(MxColl *c, int kind) {
     }
     if (kind & MX_TEXT_KEYS) {
         c->text_keys = 1;
+    }
+    if (c->cap == 0) {
+        c->elem = KIND_ELEM(kind);
     }
     return c;
 }

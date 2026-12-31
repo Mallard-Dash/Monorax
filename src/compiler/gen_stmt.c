@@ -175,12 +175,12 @@ static void gen_stmt(Stmt s, FILE *out) {
     }
 
     if (s.kind == STMT_SET && (s.type & ANY_FLAGS)) {
-        /* t[key] = value with texts: mx_set_any(t, key, value, flags,
+        /* t[key] = value with texts, or other numbers: mx_set_any(t, key, value, flags,
          * line); flags say which of the two are temporary texts. */
         int key_temp = gen_kept(s.end, key_type(s.type), has_call(s.value), out);
         fprintf(out, "    pushq %%rax\n");
         push_depth++;
-        int value_temp = gen_any(s.value, elem_type(s.type), out);
+        int value_temp = gen_element(s.value, s.type, out);
         fprintf(out, "    movq %%rax, %%rdx\n");
         fprintf(out, "    popq %%rsi\n");
         push_depth--;
@@ -348,10 +348,7 @@ static void gen_stmt(Stmt s, FILE *out) {
             }
         } else {
             gen_as(s.value, type, out);
-            if (type == T_NUM) {
-                gen_fits_small(funcs[current_func].bits, s.value, out);
-                gen_narrow(funcs[current_func].bits, out);
-            }
+            gen_settle(type, funcs[current_func].bits, s.value, out);
             number_to_rax(type, out);       /* a float goes back in %rax */
         }
         int walks = 0;
@@ -429,8 +426,9 @@ static void gen_print(Stmt s, FILE *out) {
         fprintf(out, "    movl $%d, %%esi\n", free_it);
         gen_runtime_call("mx_text_print", out);
     } else if (nodes[n].type == T_DEC) {
-        gen_expr(n, out);
-        gen_runtime_call("mx_print_dec", out);     /* the value is in %xmm0 */
+        gen_expr(n, out);                           /* the value is in %xmm0 */
+        fprintf(out, "    movl $%d, %%edi\n", s.bits);
+        gen_runtime_call("mx_print_dec", out);
     } else {
         /* An int: C's printf("%d", value) (i64: "%lld"). The x86-64
          * calling convention puts the 1st argument in %rdi and the 2nd in
@@ -444,6 +442,10 @@ static void gen_print(Stmt s, FILE *out) {
             uses_print64 = 1;
             fprintf(out, "    movq %%rax, %%rsi\n");
             fprintf(out, "    leaq .Lprint_format64(%%rip), %%rdi\n");
+        } else if (nodes[n].type == T_UNUM64) {
+            uses_print_unsigned = 1;
+            fprintf(out, "    movq %%rax, %%rsi\n");
+            fprintf(out, "    leaq .Lprint_format_unsigned(%%rip), %%rdi\n");
         } else {
             uses_print = 1;
             fprintf(out, "    movl %%eax, %%esi\n");
@@ -514,7 +516,8 @@ void gen_block(int first, FILE *out) {
 static void gen_stack_param(Function f, int i, FILE *out) {
     int from = 16 + 8 * (i - ARG_REG_COUNT);
     if (f.param_types[i] == T_NUM) {
-        /* An i8 or i16 parameter keeps only the bits it holds. */
+        /* An i8 or i16 parameter keeps only the bits it holds (a u8 or
+         * u16 already does: gen_settle). */
         const char *load = f.param_bits[i] == 8 ? "movsbl"
                          : f.param_bits[i] == 16 ? "movswl" : "movl";
         char where[40];
@@ -553,6 +556,9 @@ void generate_function(int index, FILE *out) {
     if (frame > 0) {
         fprintf(out, "    subq $%d, %%rsp\n", frame);
     }
+    if (f.module == 0 && is_text(f.name, "main") && orbit_cell < 0) {
+        gen_enum_start(out);
+    }
     if (trace_memory && f.module == 0 && is_text(f.name, "main") && orbit_cell < 0) {
         fprintf(out, "    movl $1, mx_tracing(%%rip)\n");
     }
@@ -564,7 +570,8 @@ void generate_function(int index, FILE *out) {
         if (i >= ARG_REG_COUNT) {
             gen_stack_param(f, i, out);
         } else if (f.param_types[i] == T_NUM) {
-            /* An i8 or i16 parameter keeps only the bits it holds. */
+            /* An i8 or i16 parameter keeps only the bits it holds (a u8 or
+         * u16 already does: gen_settle). */
             static const char *REGS8[]  = { "dil", "sil", "dl", "cl", "r8b", "r9b" };
             static const char *REGS16[] = { "di", "si", "dx", "cx", "r8w", "r9w" };
             if (f.param_bits[i] == 8 || f.param_bits[i] == 16) {

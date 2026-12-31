@@ -295,7 +295,7 @@ void gen_each(Stmt s, FILE *out) {
         return;
     }
 
-    /* repeat x in t of ints, or of shapes: x is then the element itself
+    /* repeat x in t of numbers, or of shapes: x is then the element itself
      * (mx_walk_shape gives its address), shared with t. */
     gen_load_collection(t, "rdi", out);
     gen_runtime_call("mx_walk_start", out);
@@ -305,7 +305,9 @@ void gen_each(Stmt s, FILE *out) {
     fprintf(out, "    leaq %d(%%rbp), %%rsi\n", pos);
     fprintf(out, "    leaq %s, %%rdx\n", where(s.var));
     fprintf(out, "    movl $%d, %%ecx\n", reversed);
-    gen_runtime_call(IS_SHAPE(s.type) ? "mx_walk_shape" : "mx_walk", out);
+    gen_runtime_call(IS_SHAPE(s.type) ? "mx_walk_shape"
+                     : BASE(coll.type) != T_ATLAS && ELEM_CODE(coll.type) ? "mx_walk_number"
+                     : "mx_walk", out);
     fprintf(out, "    cmpl $0, %%eax\n");
     fprintf(out, "    je .Leach_end_%d\n", id);
     loops[loop_count++] = (Loop){ id, "each", "next", owned_count, t, borrowed };

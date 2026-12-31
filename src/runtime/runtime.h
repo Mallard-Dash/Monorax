@@ -4,7 +4,7 @@
  * The compiler turns a .rax file into assembly; `monorax` links it with the
  * files in src/runtime/ (built into build/runtime.o): errors.c,
  * collections.c, colltext.c, shape.c, borrow.c, scroll.c, menu.c, keys.c,
- * text.c, textfn.c, io.c, args.c, stats.c and trace.c. It holds the collections (array, trail, atlas) and text:
+ * text.c, textfn.c, numbers.c, io.c, args.c, stats.c and trace.c. It holds the collections (array, trail, atlas) and text:
  * making them, growing them, finding keys, joining and cutting text,
  * printing, reading input with scan, and the runtime errors that go with
  * them. The generated code calls these functions with the normal
@@ -15,7 +15,9 @@
  * an int as it is, a text as the address of a text of the collection's
  * own (NULL is ""). An atlas's keys work the same way. text_values and
  * text_keys say which; they come from the kind given to mx_new (the
- * compiler's type, with MX_TEXT_VALUES / MX_TEXT_KEYS added).
+ * compiler's type, with MX_TEXT_VALUES / MX_TEXT_KEYS added). Elements of
+ * the other number types are packed, each in as many bytes as its type
+ * takes: elem says which one (numbers.c: elem_load, elem_store).
  *
  *   array  fixed length: values[0..len)
  *   trail  grows and shrinks at the end: values[0..len), room for cap
@@ -45,6 +47,8 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
+#include "smallfloat.h"
+
 /* The same numbers as the compiler's T_ARRAY ... T_TEXT and T_SHAPE. */
 enum { MX_ARRAY = 1, MX_TRAIL = 2, MX_ATLAS = 3, MX_TEXT = 4, MX_SHAPE = 10,
        MX_SCROLL = 11 };
@@ -53,6 +57,14 @@ enum { MX_ARRAY = 1, MX_TRAIL = 2, MX_ATLAS = 3, MX_TEXT = 4, MX_SHAPE = 10,
  * atlas's keys are texts. The same numbers as the compiler's TEXT_VALUES
  * and TEXT_KEYS. */
 enum { MX_TEXT_VALUES = 0x100, MX_TEXT_KEYS = 0x200, MX_KIND_MASK = 0xff };
+
+/* What the elements (an atlas's values) are when they are numbers: added to
+ * a kind as MX_ELEM(...). The same numbers as the compiler's element codes
+ * (NUMBERS in compiler/numbers.c). */
+enum { MX_I32, MX_I8, MX_I16, MX_I64, MX_U8, MX_U16, MX_U32, MX_U64,
+       MX_F8, MX_F16, MX_F32, MX_F64,
+       MX_ENUM = 16 };          /* and up: enum number elem - MX_ENUM     */
+#define KIND_ELEM(kind) ((kind) >> 12 & 0x7f)
 
 /* A shape (shape.c): a value with named fields. The compiler writes a
  * MxShapeInfo for every shape of the program (gen_shape_data in
@@ -68,9 +80,10 @@ enum { MX_FIELD_NUM, MX_FIELD_NUM64, MX_FIELD_DEC, MX_FIELD_TEXT,
 typedef struct {
     const char *name;
     int kind;                   /* MX_FIELD_NUM ...                      */
-    int bits;                   /* an int: 1 (flag), 8, 16 or 32          */
+    int bits;                   /* a number: its width code (1 for a flag,
+                                 * see smallfloat.h)                     */
     int coll_kind;              /* a collection: its kind for mx_new     */
-    int unused;
+    int enum_id;                /* an enum: its number + 1, else 0       */
     const MxShapeInfo *shape;   /* a shape: its info; a collection of
                                  * shapes: theirs; else NULL             */
     long long start;            /* a number: its start value (a float's
@@ -104,10 +117,12 @@ typedef struct {
     int kind;
     int len;            /* elements (or live keys)                      */
     int cap;            /* room in values (and keys, dead)              */
-    long long *values;  /* an int, or a text (MxColl *) for text_values  */
+    long long *values;  /* an int, or a text (MxColl *) for text_values;
+                         * packed when elem isn't MX_I32 (elem_load ...)   */
     long long *keys;    /* atlas only: an int, or a text for text_keys    */
     int text_values;    /* the elements (values) are texts               */
     int text_keys;      /* an atlas's keys are texts                     */
+    int elem;           /* numbers: which type they are, MX_I32 ...      */
     unsigned char *dead;/* atlas only: 1 where a key was pulled         */
     int used;           /* atlas only: places in keys[] taken, dead
                          * ones included                                */
@@ -208,7 +223,8 @@ const char *mx_text_chars(MxColl *t);
 MxColl *mx_text_from_c(const char *s);
 void mx_text_add(MxColl *t, const char *s, int n);
 void mx_text_add_int(MxColl *t, long long value, int base, int width, int zero_pad, int bits);
-void mx_text_add_dec(MxColl *t, double value, int width, int decimals, int zero_pad);
+void mx_text_add_dec(MxColl *t, double value, int width, int decimals, int zero_pad,
+                     int bits);
 void mx_text_add_text(MxColl *t, MxColl *src, int width, int free_src);
 void mx_text_add_coll(MxColl *t, MxColl *c, int flags, int base, int width, int zero_pad);
 MxColl *mx_text_copy(MxColl *t);
@@ -259,8 +275,21 @@ int mx_text_i32(MxColl *t, int flags, int line);
 long long mx_text_i64(MxColl *t, int flags, int line);
 double mx_text_f64(MxColl *t, int flags, int line);
 
+int mx_text_u8(MxColl *t, int flags, int line);
+int mx_text_u16(MxColl *t, int flags, int line);
+long long mx_text_u32(MxColl *t, int flags, int line);
+unsigned long long mx_text_u64(MxColl *t, int flags, int line);
+double mx_text_f8(MxColl *t, int flags, int line);
+double mx_text_f16(MxColl *t, int flags, int line);
+double mx_text_f32(MxColl *t, int flags, int line);
+
+/* numbers.c */
+double mx_round_dec(double v, int bits, int line);
+unsigned long long mx_dec_to_u64(double d, int line);
+int mx_walk_number(MxColl *c, int *pos, long long *item, int reversed);
+
 /* io.c */
-void mx_print_dec(double value);
+void mx_print_dec(double value, int bits);
 double mx_dec_mod(double a, double b);
 double mx_dec_pow(double a, double b);
 void mx_text_print(MxColl *t, int free_t);
@@ -268,7 +297,7 @@ void mx_emit_end(void);
 void mx_print(MxColl *c, int reversed, int base, int width, int zero_pad, int free_after);
 int mx_scan_text(MxColl *dst, MxColl *prompt, int free_prompt);
 int mx_scan_int(void *dst, MxColl *prompt, int free_prompt, int bits);
-int mx_scan_dec(double *dst, MxColl *prompt, int free_prompt);
+int mx_scan_dec(double *dst, MxColl *prompt, int free_prompt, int bits);
 
 /* ---------- helpers shared by the runtime's files ---------- */
 
@@ -298,11 +327,23 @@ MxColl *text_make(const char *s, long long n);
 void drop(MxColl *t, int free_it);
 void text_add_collection(MxColl *t, MxColl *c, int reversed, int base, int width, int zero_pad);
 
+/* numbers.c */
+extern const char *const *const *mx_enums;
+const char *number_name(int bits);
+MxColl *mx_enum_text(int id, int value);
+int elem_size(const MxColl *c);
+int elem_bits(const MxColl *c);
+int elem_is_dec(const MxColl *c);
+long long elem_load(const MxColl *c, int i);
+void elem_store(MxColl *c, int i, long long x);
+int same_number(const MxColl *c, long long a, long long b);
+
 /* io.c */
-int format_dec(char *buf, size_t size, double d);
+int format_dec(char *buf, size_t size, double d, int bits);
 
 /* textfn.c */
 int parse_int(const char *s, long long len, int bits, long long *out);
+int int_in_8_bytes(int bits);
 int parse_dec(const char *s, long long len, double *out);
 
 /* args.c: a program's command-line options (its Args { ... } block). The
@@ -314,7 +355,7 @@ typedef struct {
     const char *help;           /* its line in the cheat sheet           */
     void *place;                /* its variable's 8 bytes                */
     int kind;                   /* 0 flag, 1 int, 2 float, 3 text          */
-    int bits;                   /* an int: 8, 16, 32 or 64                */
+    int bits;                   /* a number: its width code               */
 } MxOption;
 
 typedef struct {

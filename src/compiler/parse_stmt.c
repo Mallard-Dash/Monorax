@@ -175,8 +175,10 @@ int parse_declare(void) {
         stmts[s].value = parse_expr();
         /* trail t = ["a", "b"] or = split(...): without trail(text), what
          * it holds comes from its value. */
-        if (is_collection(type) && !given) {
-            type |= nodes[stmts[s].value].type & ANY_FLAGS;
+        Type of = nodes[stmts[s].value].type;
+        if (is_collection(type) && !given && (is_collection(of) || BASE(of) == T_LITERAL_LIST ||
+                                              BASE(of) == T_LITERAL_PAIRS)) {
+            type |= of & ANY_FLAGS;
         }
         need_fit_bits(type, bits, stmts[s].value);
     }
@@ -217,7 +219,7 @@ int parse_declare(void) {
         vars[stmts[s].var].latch = 1;
         vars[stmts[s].var].start = stmts[s].value;
     }
-    if (type == T_NUM) {
+    if (type == T_NUM || IS_ENUM(type)) {
         use_slot(stmts[s].var, 1);
     }
     return s;
@@ -306,7 +308,7 @@ static int parse_assign(void) {
                      "put the index in a variable first)", peek());
             }
             Expr read = { EXPR_INDEX, type, name, stmts[s].var, stmts[s].end,
-                          elem_type(type), 0 };
+                          elem_type(type), ELEM_CODE(type) ? elem_bits(type) : 0 };
             stmts[s].value = compound(new_node(read));
         } else {
             expect_symbol("=");
@@ -314,6 +316,8 @@ static int parse_assign(void) {
         }
         if (elem_type(type) == T_TEXT) {
             need_fit(T_TEXT, stmts[s].value);
+        } else if (ELEM_CODE(type)) {
+            need_fit_bits(elem_type(type), elem_bits(type), stmts[s].value);
         } else {
             need_num(stmts[s].value);
         }
@@ -339,7 +343,7 @@ static int parse_assign(void) {
     }
     stmts[s].type = vars[stmts[s].var].type;
     stmts[s].bits = vars[stmts[s].var].bits;
-    if (stmts[s].type == T_NUM) {
+    if (stmts[s].type == T_NUM || IS_ENUM(stmts[s].type)) {
         use_slot(stmts[s].var, 1);
     }
     need_fit_bits(stmts[s].type, stmts[s].bits, stmts[s].value);
@@ -463,6 +467,9 @@ static int parse_repeat(void) {
                   : BASE(of) == T_ATLAS ? key_type(of) : elem_type(of);
         stmts[s].var = add_var(name, item, IS_SHAPE(item));   /* shared */
         vars[stmts[s].var].looped = 1;
+        if (is_collection(of) && BASE(of) != T_ATLAS && ELEM_CODE(of)) {
+            vars[stmts[s].var].bits = elem_bits(of);
+        }
         stmts[s].type = item;                   /* for the code */
         stmts[s].hidden = new_hidden_var();     /* the position */
         ban_slot(stmts[s].var);                 /* mx_walk gets their */
@@ -540,8 +547,8 @@ static void hint_other_language(Token start) {
         { "printf", "print" }, { "list", "trail" }, { "dict", "atlas" },
         { "string", "text" }, { "str", "text" }, { "input", "scan" },
         { "float", "f64" }, { "double", "f64" }, { "long", "i64" },
-        { "num", "i32" }, { "dec", "f64" }, { "short", "i16" }, { "byte", "i8" },
-        { "f32", "f64" }, { "f16", "f64" },
+        { "num", "i32" }, { "dec", "f64" }, { "short", "i16" }, { "byte", "u8" },
+        { "uint", "u32" }, { "unsigned", "u32" },
         { "bool", "flag" }, { "boolean", "flag" },
         { "const", "latch" }, { "final", "latch" },
         { "global", "Orbit" }, { "static", "Orbit" },
@@ -588,7 +595,7 @@ static int parse_statement(void) {
         is_keyword(start, "array") || is_keyword(start, "trail") ||
         is_keyword(start, "atlas") || is_keyword(start, "text") ||
         is_keyword(start, "scroll") || is_keyword(start, "cell") ||
-        (shape_type_at(&length) >= 0 && peek_at(length).type == TOK_NAME)) {
+        (named_type_at(&length) && peek_at(length).type == TOK_NAME)) {
         s = parse_declare();
     } else if (is_keyword(start, "dump")) {
         s = parse_dump();
@@ -602,6 +609,10 @@ static int parse_statement(void) {
         stmts[s].value = parse_expr();
         need_fit_bits(funcs[current_func].type, funcs[current_func].bits,
                       stmts[s].value);
+    } else if (parse_enum_value() >= 0) {
+        fail(39, "a statement (an enum's value does nothing by itself, and can't "
+             "be changed)", start);
+        return -1;
     } else if (is_call_start()) {
         s = new_stmt(STMT_CALL);
         stmts[s].value = parse_call();
@@ -658,10 +669,15 @@ static int parse_statement(void) {
         /* print() alone is an empty line, as in Python (value stays -1);
          * emit() writes nothing. */
         if (!(peek().type == TOK_SYMBOL && is_text(peek(), ")"))) {
-            stmts[s].value = parse_expr();
+            stmts[s].value = enum_as_text(parse_expr());
             need_printable(stmts[s].value);
+            stmts[s].bits = value_bits(stmts[s].value);
         }
         expect_symbol(")");
+    } else if (is_keyword(start, "enum")) {
+        fail(39, "a statement (an enum is declared at the top of the file, next to "
+             "the cells)", start);
+        return -1;
     } else {
         fail(1, "a statement (return, i32, f64, text, if, route, chase, repeat, print, emit, scan or a name)", start);
         return -1;  /* not reached: fail() exits */

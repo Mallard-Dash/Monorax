@@ -38,10 +38,10 @@ static int left_column(const MxOption *o, char *buf, size_t size) {
 static void shown_default(const MxOption *o, char *buf, size_t size) {
     buf[0] = '\0';
     if (o->kind == OPT_NUM) {
-        long long v = o->bits == 64 ? *(long long *)o->place : *(int *)o->place;
-        snprintf(buf, size, "%lld", v);
+        long long v = int_in_8_bytes(o->bits) ? *(long long *)o->place : *(int *)o->place;
+        snprintf(buf, size, o->bits == -64 ? "%llu" : "%lld", v);
     } else if (o->kind == OPT_DEC) {
-        format_dec(buf, size, *(double *)o->place);
+        format_dec(buf, size, *(double *)o->place, o->bits);
     } else if (o->kind == OPT_TEXT) {
         MxColl *t = *(MxColl **)o->place;
         if (t->len > 0) {
@@ -172,10 +172,10 @@ static void store(const MxOption *o, const char *shown, const char *value) {
         if (!parse_int(value, (long long)strlen(value), o->bits, &v)) {
             char what[80];
             snprintf(what, sizeof what, "%%s needs a whole number that fits in "
-                     "i%d, not \"%%s\"", o->bits);
+                     "%s, not \"%%s\"", number_name(o->bits));
             mistake(what, shown, value);
         }
-        if (o->bits == 64) {
+        if (int_in_8_bytes(o->bits)) {
             *(long long *)o->place = v;
         } else {
             *(int *)o->place = (int)v;
@@ -184,6 +184,12 @@ static void store(const MxOption *o, const char *shown, const char *value) {
         double d;
         if (!parse_dec(value, (long long)strlen(value), &d)) {
             mistake("%s needs a number like 2.5, not \"%s\"", shown, value);
+        }
+        if (is_small_float(o->bits) && !round_small_float(d, o->bits, &d)) {
+            char what[80];
+            snprintf(what, sizeof what, "%%s needs a number that fits in %s, not \"%%s\"",
+                     number_name(o->bits));
+            mistake(what, shown, value);
         }
         *(double *)o->place = d;
     } else {

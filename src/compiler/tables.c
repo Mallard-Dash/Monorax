@@ -14,11 +14,11 @@
  *
  * Numbers. An int variable has a width: i8, i16, i32 (a bare
  * int) or i64. Math is done in 32 bits (T_NUM), or in 64 bits (T_NUM64)
- * when an i64 takes part; storing into a smaller int keeps its lowest
- * bits, so it wraps around like every overflow. Var.bits keeps the width,
- * and an i8 or i16 variable is stored sign-extended to 32 bits, so
- * reading one is the same as reading an i32. T_DEC is a decimal number
- * (a C double, like Python's float); an int mixed with a float gives a float. */
+ * when an i64 takes part; storing into a smaller int is checked. Var.bits
+ * keeps the width, and an i8 or i16 variable is stored sign-extended to 32
+ * bits, so reading one is the same as reading an i32. T_DEC is a decimal
+ * number (a C double, like Python's float); an int mixed with a float gives
+ * a float. The unsigned ints and the smaller floats: see numbers.c. */
 
 const char *type_name(Type t) {
     /* A few names at a time, so two can go into one message. */
@@ -29,17 +29,17 @@ const char *type_name(Type t) {
     if (id >= 0) {
         snprintf(value, sizeof value, "%.*s", shapes[id].name.len, shapes[id].name.start);
     } else {
-        snprintf(value, sizeof value, "%s", t & TEXT_VALUES ? "text" : "i32");
+        snprintf(value, sizeof value, "%s", t & TEXT_VALUES ? "text" : elem_name(t));
     }
     if (BASE(t) == T_CELL && CELL_ID(t) >= 0) {
         /* cell f64(f64, i8): written into one buffer piece by piece */
         Signature *s = &sigs[CELL_ID(t)];
         char *name = names[next++ % 4];
         char built[sizeof names[0]];
-        int len = snprintf(built, sizeof built, "cell %s(", s->result == T_NUM &&
-                           s->result_bits == 1 ? "flag" : type_name(s->result));
+        int len = snprintf(built, sizeof built, "cell %s(", is_number(s->result)
+                           ? number_name(s->result, s->result_bits) : type_name(s->result));
         for (int i = 0; i < s->count && len < (int)sizeof built; i++) {
-            const char *p = s->params[i] == T_NUM && s->bits[i] == 1 ? "flag"
+            const char *p = is_number(s->params[i]) ? number_name(s->params[i], s->bits[i])
                           : type_name(s->params[i]);
             len += snprintf(built + len, sizeof built - (size_t)len, "%s%s",
                             i > 0 ? ", " : "", p);
@@ -49,6 +49,9 @@ const char *type_name(Type t) {
         }
         snprintf(name, sizeof names[0], "%s", built);
         return name;
+    }
+    if (IS_ENUM(t)) {
+        return enum_name(t);
     }
     if (BASE(t) == T_SHAPE) {
         char *name = names[next++ % 4];
@@ -67,7 +70,7 @@ const char *type_name(Type t) {
                  BASE(t) == T_ARRAY ? "array" : "trail", value);
         return name;
     }
-    if (BASE(t) == T_LITERAL_LIST && id >= 0) {
+    if (BASE(t) == T_LITERAL_LIST && (id >= 0 || ELEM_CODE(t) >= ENUM_CODE)) {
         char *name = names[next++ % 4];
         snprintf(name, sizeof names[0], "[...] of %ss", value);
         return name;
@@ -78,6 +81,7 @@ const char *type_name(Type t) {
     switch (BASE(t)) {
     case T_NUM:   return "i32";
     case T_NUM64: return "i64";
+    case T_UNUM64: return "u64";
     case T_DEC:   return "f64";
     case T_ARRAY: return "array";
     case T_TRAIL: return "trail";
@@ -90,12 +94,12 @@ const char *type_name(Type t) {
 
 /* "n" when a type's name takes "an" (an array, an i32, an f64), else "". */
 const char *article(Type t) {
-    return BASE(t) == T_ARRAY || BASE(t) == T_ATLAS || is_number(BASE(t)) ? "n" : "";
+    return BASE(t) == T_ARRAY || BASE(t) == T_ATLAS || (is_number(BASE(t)) && BASE(t) != T_UNUM64) ? "n" : "";
 }
 
 /* A whole number of any width. */
 int is_int(Type t) {
-    return t == T_NUM || t == T_NUM64;
+    return t == T_NUM || t == T_NUM64 || t == T_UNUM64;
 }
 
 /* A whole or a decimal number: what arithmetic works on. */
@@ -103,13 +107,25 @@ int is_number(Type t) {
     return is_int(t) || t == T_DEC;
 }
 
-/* The type two numbers are worked out in: a float if either is one, else 64
- * bits if either is an i64, else 32 bits. */
+/* The type two numbers are worked out in: a float if either is one, else a
+ * u64 if either is one, else 64 bits if either is an i64, else 32 bits. */
 Type common_type(Type a, Type b) {
     if (a == T_DEC || b == T_DEC) {
         return T_DEC;
     }
+    if (a == T_UNUM64 || b == T_UNUM64) {
+        return T_UNUM64;
+    }
     return a == T_NUM64 || b == T_NUM64 ? T_NUM64 : T_NUM;
+}
+
+/* The type operator op works in. For a shift or a power the right side is
+ * only a count, so a u64 there doesn't make the left side one. */
+Type math_type(Token op, Type a, Type b) {
+    if (b == T_UNUM64 && (is_text(op, "<<") || is_text(op, ">>") || is_text(op, "**"))) {
+        b = T_NUM64;
+    }
+    return common_type(a, b);
 }
 
 int is_collection(Type t) {
@@ -117,13 +133,16 @@ int is_collection(Type t) {
     return t == T_ARRAY || t == T_TRAIL || t == T_ATLAS;
 }
 
-/* What one element of a collection (or [...]) is: a text or an int. For
+/* What one element of a collection (or [...]) is: a text, enum or number. For
  * an atlas, its values. */
 Type elem_type(Type t) {
     if (SHAPE_ID(t) >= 0) {
         return T_SHAPE | (t & SHAPE_MASK);
     }
-    return t & TEXT_VALUES ? T_TEXT : T_NUM;
+    if (ELEM_CODE(t) >= ENUM_CODE && !enums_lowered) {
+        return T_ENUM | (t & ELEM_MASK);
+    }
+    return t & TEXT_VALUES ? T_TEXT : elem_number(t);
 }
 
 /* What indexes a collection: an atlas's keys (text or int); a position
@@ -247,6 +266,8 @@ int *steps;
 int step_total = 0;
 
 Shape *shapes;
+
+int enums_lowered = 0;
 
 int shape_count = 0;
 

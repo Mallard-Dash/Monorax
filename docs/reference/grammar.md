@@ -31,28 +31,31 @@ program    = NEWLINE* { setting NEWLINE NEWLINE* }   (only in the program's file
              { "fetch" NAME NEWLINE NEWLINE* }
              part { NEWLINE* part } NEWLINE* EOF
 setting    = "@" "memory" "trace"
-part       = function | shape | orbit | args    (at most one orbit per file;
+part       = function | shape | enum | orbit | args    (at most one orbit per file;
                                                  args: once, in the program's file)
 function   = "cell" type NAME "(" [ param { "," param } ] ")" block
            | "extern" "cell" type NAME "(" [ param { "," param } ] ")"
 param      = type NAME
 shape      = "shape" NAME "{" NEWLINE* { field NEWLINE NEWLINE* } "}"
-field      = type NAME [ "=" expr ]             (a number or text written out)
+field      = type NAME [ "=" expr ]             (a number, enum value or text written out)
+enum       = "enum" NAME "{" NEWLINE* NAME { "," NEWLINE* NAME } [ "," ] NEWLINE* "}"
 orbit      = "Orbit" "{" NEWLINE* { declare NEWLINE NEWLINE* } "}"
 args       = "Args" [ STRING ] "{" NEWLINE* { option NEWLINE NEWLINE* } "}"
-option     = ( "flag" | int | "f64" | "text" )
+option     = ( "flag" | int | float | "text" )
              NAME STRING STRING [ "=" expr ]
            | "trail" "(" "text" ")" NAME [ STRING ]
 declare    = [ "latch" | "hold" ] type NAME [ "=" expr ]
            | [ "hold" ] ( "array" | "trail" ) [ "(" element ")" ] NAME "[" expr "]"
-int        = "i8" | "i16" | "i32" | "i64"
-type       = int | "f64" | "flag" | "text" | "scroll"
+int        = "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64"
+float      = "f8" | "f16" | "f32" | "f64"
+type       = int | float | "flag" | "text" | "scroll"
            | "cell" type "(" [ type { "," type } ] ")"   (a cell value)
            | ( "array" | "trail" ) [ "(" element ")" ]
            | "atlas" [ "(" element ":" element ")" ]
-           | shape_name
-element    = "i32" | "text" | shape_name
+           | shape_name | enum_name
+element    = int | float | "text" | shape_name | enum_name  (a key: "i32" or "text")
 shape_name = NAME | NAME "." NAME               (Point, or geom.Point of a fetched file)
+enum_name  = NAME | NAME "." NAME
 ```
 
 ## Statements
@@ -107,6 +110,7 @@ primary    = NUMBER | STRING | place | NAME "." NAME | call | new | scan | rev |
            | place "[" expr "]"
            | place "[" [ expr ] ":" [ expr ] "]"
            | "(" expr ")"
+           | enum_name "." NAME               (Status.SEA)
 call       = [ NAME "." ] NAME "(" [ expr { "," expr } ] ")"
 new        = shape_name "(" [ NAME ":" expr { "," NAME ":" expr } ] ")"
 scan       = "scan" "(" [ expr "," ] place ")"

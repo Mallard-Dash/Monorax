@@ -32,7 +32,7 @@ int field_of(int id, Token name) {
 }
 
 /* The file fetched as name by the file being read, or -1 (no errors). */
-static int fetched_as(Token name) {
+int fetched_as(Token name) {
     Module *m = &modules[current_module];
     for (int i = 0; i < m->fetch_count; i++) {
         if (same_name(m->fetch_names[i], name)) {
@@ -117,7 +117,8 @@ void find_shapes(void) {
     }
 }
 
-/* At the top level of the first pass: a shape was read by find_shapes. */
+/* At the top level of the first pass: a shape was read by find_shapes, an
+ * enum by find_enums. */
 void skip_shape(void) {
     advance();
     advance();
@@ -182,9 +183,6 @@ static void parse_shape(int id) {
         f.type = parse_type(&f.bits);
         need_no_scroll(f.type, type_at, "a field type");
         need_no_cell(f.type, type_at, "a field type");
-        if (f.type == T_NUM64) {
-            f.bits = 64;
-        }
         f.name = expect_type(TOK_NAME, "the field's name");
         if (field_of(id, f.name) >= 0) {
             fail(33, "a new field name (this shape has a field called that)", f.name);
@@ -356,7 +354,7 @@ static int extend(int n, int field, int key, Token name) {
     if (field >= 0) {
         Field f = shapes[SHAPE_ID(from)].fields[field];
         v->type = f.type;
-        v->bits = f.bits ? f.bits : 32;
+        v->bits = f.bits ? f.bits : default_bits(f.type);
     } else {
         v->type = elem_type(from);
         v->bits = 32;

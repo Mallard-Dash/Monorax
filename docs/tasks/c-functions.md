@@ -38,14 +38,17 @@ anywhere in the file, and from other files through `fetch`
 
 | Monorax | C | Notes |
 |---|---|---|
-| `i32` | `int`, `unsigned` | |
+| `i32` | `int` | |
+| `u32` | `unsigned`, `uint32_t` | |
+| `u8`, `u16`, `u64` | `unsigned char`, `unsigned short`, `size_t` or `uint64_t` | a result is cut to that size |
 | `i8`, `i16` | `char`, `short` | a result is cut to that size |
 | `i64` | `long`, `size_t`, `time_t`, a pointer kept as a number | |
 | `f64` | `double` | passed in the floating-point registers |
+| `f32` | `float` | turned into a C `float` for the call; a function with `...` (like `printf`) wants an `f64` |
 | `flag` | `int` used as yes/no | a result is turned into `0` or `1` |
 | `text` | `const char *` | a parameter gets the text's characters; a result is copied into a new text, and `NULL` gives `""` |
 
-Collections can't go to C (`ERROR 28`), and an `extern cell` can't have
+Collections, `f8` and `f16` can't go to C (`ERROR 28`), and an `extern cell` can't have
 a body or be called `main`.
 
 ## Translate a C prototype

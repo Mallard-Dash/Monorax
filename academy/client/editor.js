@@ -3,8 +3,8 @@ const $ = id => document.getElementById(id);
 const plainText = t => t.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 
 const WORDS = {
-  k: "cell extern return if else route chase repeat in by stop skip print emit scan rev fetch Orbit latch hold dump Args shape wrap".split(" "),
-  t: "i8 i16 i32 i64 f64 flag text array trail atlas scroll".split(" "),
+  k: "cell extern return if else route chase repeat in by stop skip print emit scan rev fetch Orbit latch hold dump Args shape enum wrap".split(" "),
+  t: "i8 i16 i32 i64 u8 u16 u32 u64 f8 f16 f32 f64 flag text array trail atlas scroll".split(" "),
 };
 const paintAs = (kind, t) => `<span class="${kind}">${plainText(t)}</span>`;
 

@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include "token.h"
+#include "../runtime/smallfloat.h"
 
 /* Types. Every variable, expression and cell has one. int is a 32-bit
  * integer; array, trail and atlas are collections of ints that live on
@@ -27,7 +28,13 @@
  * [] any of the three. */
 typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
                T_LITERAL_LIST, T_LITERAL_PAIRS, T_LITERAL_EMPTY,
-               T_NUM64, T_DEC, T_SHAPE, T_SCROLL, T_CELL } Type;
+               T_NUM64, T_DEC, T_SHAPE, T_SCROLL, T_CELL,
+               T_UNUM64, T_ENUM } Type;
+
+/* The number types a program can name (u8, f16 ...) are more than these:
+ * T_NUM, T_NUM64, T_UNUM64 (a u64) and T_DEC say how math is done, and a
+ * width (bits, next to every type of a variable, parameter, field ...)
+ * says how the number is stored. See numbers.c. */
 
 /* T_SCROLL is an open file (see parse_scroll.c and runtime/scroll.c): a
  * variable holds its address, like a collection's, and it is closed at
@@ -53,10 +60,23 @@ typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
 #define SHAPE_BITS(id)  ((Type)(((id) + 1) << 12))
 #define SHAPE_ID(t)     ((int)(((unsigned)(t) >> 12) & 0xfff) - 1)
 #define SHAPE_MASK      0xfff000
-#define VALUE_FLAGS     (TEXT_VALUES | SHAPE_MASK)   /* not just ints    */
-#define ANY_FLAGS       (TEXT_FLAGS | SHAPE_MASK)
+/* Elements of a number type other than i32 (trail(u8), atlas(text: f64)):
+ * its place in NUMBERS (numbers.c), 1 to 11, added as ELEM_BITS. A T_CELL
+ * uses the same bits for its signature (CELL_BITS below). */
+#define ELEM_BITS(code) ((Type)((code) << 24))
+#define ELEM_CODE(t)    ((int)((unsigned)(t) >> 24 & 0x7f))
+#define ELEM_MASK       0x7f000000
+/* An enum's type is T_ENUM with ELEM_BITS(ENUM_CODE + its number); a
+ * collection of them has the same bits (parse_enum.c). Only the parser
+ * meets T_ENUM: lower_enums turns it into T_NUM. */
+#define ENUM_CODE       16
+#define MAX_ENUMS       (0x80 - ENUM_CODE)
+#define IS_ENUM(t)      (BASE(t) == T_ENUM)
+#define VALUE_FLAGS     (TEXT_VALUES | SHAPE_MASK | ELEM_MASK)  /* not i32s */
+#define ANY_FLAGS       (TEXT_FLAGS | SHAPE_MASK | ELEM_MASK)
 #define IS_SHAPE(t)     (BASE(t) == T_SHAPE)
-#define RUNTIME_KIND(t) ((int)(t) & 0xfff)           /* for mx_new       */
+/* for mx_new: the type, with the element code where KIND_ELEM looks */
+#define RUNTIME_KIND(t) (((int)(t) & 0xfff) | ELEM_CODE(t) << 12)
 
 /* Cell values: a variable or parameter that holds a cell, written
  * `cell f64(f64) f`. Its type is T_CELL with the number of its signature
@@ -70,7 +90,7 @@ typedef enum { T_NUM, T_ARRAY, T_TRAIL, T_ATLAS, T_TEXT,
 
 typedef struct {
     Type result;
-    int result_bits;            /* an int result: 1, 8, 16, 32 or 64       */
+    int result_bits;            /* a number result: its width             */
     int count;
     Type params[MAX_VALUE_PARAMS];
     int bits[MAX_VALUE_PARAMS];
@@ -149,8 +169,10 @@ typedef struct {
                          * EXPR_VARIABLE: 1 for a collection parameter
                          * (borrowed from the caller), else 0           */
     Type type;          /* what kind of value it gives                  */
-    int bits;           /* EXPR_SCAN into an int, EXPR_CONVERT to one:
-                         * its width (8 ... 64)                         */
+    int bits;           /* EXPR_SCAN into a number, EXPR_CONVERT to one:
+                         * its width; other numbers: the width of the
+                         * value when the type alone doesn't tell it (an
+                         * element of a trail(u8)), else 0 (value_bits)  */
 } Expr;
 
 /* Statements:
@@ -217,7 +239,8 @@ typedef struct {
                          * that keep the end, the step size and the
                          * direction                                     */
     Type type;          /* STMT_DECLARE / STMT_ASSIGN: the variable's type */
-    int bits;           /* the same, for an int: its width (8 ... 64)     */
+    int bits;           /* the same, for a number: its width; STMT_PRINT
+                         * and STMT_EMIT: the value's                    */
     int open_start;     /* STMT_REPEAT: 1 for (a..: a itself is left out */
     int open_end;       /* ... and 1 for ..b): b is left out             */
     int latch;          /* STMT_DECLARE: 1 for a latch                   */
@@ -252,8 +275,9 @@ typedef struct {
     int zero_pad;       /* PART_VALUE: pad with 0s instead of spaces?    */
     int asc;            /* PART_VALUE of a text: show its characters'
                          * codes (${t|asc}), with base, width, zero_pad  */
-    int bits;           /* PART_VALUE of an int: how many bits x and b show
-                         * (8 for an i8 variable ...)                 */
+    int bits;           /* PART_VALUE of a number: its width, for how
+                         * many bits x and b show and how many digits a
+                         * small float needs                             */
     int decimals;       /* PART_VALUE of a float: digits after the dot
                          * (${d|.2}), or -1 for as many as it needs      */
 } Part;
@@ -267,7 +291,7 @@ typedef struct {
 typedef struct {
     Token name;
     Type type;                  /* what it returns                       */
-    int bits;                   /* ... and its width, for an int          */
+    int bits;                   /* ... and its width, for a number        */
     Token params[MAX_PARAMS];   /* parameter names                       */
     Type param_types[MAX_PARAMS];
     int param_bits[MAX_PARAMS];
@@ -318,7 +342,7 @@ typedef struct {
 typedef struct {
     Token name;         /* empty for a hidden slot                       */
     Type type;
-    int bits;           /* an int: its width, 8, 16, 32 or 64            */
+    int bits;           /* a number: its width (see numbers.c)           */
     int borrowed;       /* a collection parameter: it belongs to the
                          * caller, so this cell must never free it       */
     int latch;          /* a latch: set once where it is declared, and
@@ -357,8 +381,9 @@ int root_of(int v);
 typedef struct {
     Token name;
     Type type;
-    int bits;           /* an int: 1, 8, 16, 32 or 64                    */
+    int bits;           /* a number: its width, or 1 for a flag          */
     int start;          /* its start value's node, or -1                */
+    int enum_id;        /* an enum: its number + 1, else 0 (lower_enums) */
 } Field;
 
 typedef struct {
@@ -484,6 +509,7 @@ extern const TextFunction TEXT_FUNCTIONS[];
 extern int label_count;
 extern int uses_print;
 extern int uses_print64;
+extern int uses_print_unsigned;
 extern int push_depth;
 extern int loop_count;
 extern const char *ARG_REGS64[ARG_REG_COUNT];
@@ -502,6 +528,7 @@ const char *type_name(Type t);
 int is_int(Type t);
 int is_number(Type t);
 Type common_type(Type a, Type b);
+Type math_type(Token op, Type a, Type b);
 int is_collection(Type t);
 int is_heap(Type t);
 Type elem_type(Type t);
@@ -533,12 +560,8 @@ void skip_newlines(void);
 extern int type_given;
 int is_range_start(void);
 void parse_range(Range *r);
-int int_word(Token t);
-int is_number_word(Token t);
 const char *article(Type t);
 Type parse_type(int *bits);
-long long dec_bits(double d);
-double bits_dec(long long b);
 int find_var(Token name);
 void note_changed(int var);
 int is_lent(int func, int param);
@@ -557,6 +580,21 @@ void need_flag(int n);
 void need_collection_var(int n, const char *what);
 void need_printable(int n);
 int new_hidden_var(void);
+
+/* numbers.c */
+int number_word(Token t, Type *type, int *bits);
+int is_number_word(Token t);
+int default_bits(Type type);
+const char *number_name(Type type, int bits);
+Type elem_flags(Type type, int bits);
+Type elem_number(Type t);
+int elem_bits(Type t);
+const char *elem_name(Type t);
+long long dec_bits(double d);
+double bits_dec(long long b);
+void need_int_range(int bits, int n);
+void settle_number(Type type, int bits, int n);
+int fold_unsigned(Token op, Expr a, Expr b, long long *out);
 
 /* fold.c */
 long long wrap_bits(unsigned long long v, int bits);
@@ -633,7 +671,25 @@ int same_name(Token a, Token b);
 int find_func(int module, Token name);
 void use_module(int m);
 
+/* parse_enum.c */
+extern int enum_count;
+extern int enums_lowered;       /* (in tables.c) the code is being made  */
+void find_enums(void);
+int is_enum_name(Token name);
+const char *enum_name(Type t);
+Type named_type_at(int *length);
+int parse_enum_value(void);
+int new_enum_binary(Token op, int left, int right);
+int enum_as_text(int n);
+int enum_as_number(int n);
+void need_every_value(Type type, const RouteItem *items, int count, Token at);
+void lower_enums(void);
+void gen_enum_data(FILE *out);
+void gen_enum_start(FILE *out);
+int enum_text_function(void);   /* (in parse_call.c) */
+
 /* parse_shape.c */
+int fetched_as(Token name);
 void find_shapes(void);
 void parse_shapes(void);
 int shape_type_at(int *length);
@@ -692,7 +748,7 @@ void gen_error_helper(const char *name, FILE *out);
 int may_wrap(int n);
 void gen_overflow_check(int line, FILE *out);
 void gen_fits(int bits, int n, FILE *out);
-void gen_fits_small(int bits, int n, FILE *out);
+void gen_overflow_jump(const char *jump, int line, FILE *out);
 void gen_overflow_helpers(FILE *out);
 int uses_overflow_helper(void);
 void gen_bitwise(Expr e, const char *right, int wide, FILE *out);
@@ -701,6 +757,15 @@ int is_compare(Token op);
 void gen_branch(int n, int when_true, const char *label, FILE *out);
 void gen_binary64(Expr e, FILE *out);
 void gen_binary_dec(Expr e, FILE *out);
+
+/* gen_unsigned.c */
+void gen_binary_unsigned(Expr e, FILE *out);
+void gen_to_unsigned(Type from, int n, FILE *out);
+void gen_from_unsigned(Type to, int n, FILE *out);
+void gen_settle(Type type, int bits, int n, FILE *out);
+void gen_number_as(int n, Type type, int bits, FILE *out);
+int gen_element(int n, Type coll, FILE *out);
+void gen_element_out(Type coll, FILE *out);
 
 /* gen_call.c */
 void gen_call(Expr e, FILE *out);

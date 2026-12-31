@@ -59,9 +59,10 @@ The types are few on purpose:
 
 | Kind | Types |
 |---|---|
-| Numbers | `i8`, `i16`, `i32` (32 bits), `i64`, `f64` (decimals), `flag` (0 or 1) |
+| Numbers | `i8`, `i16`, `i32` (32 bits), `i64`; `u8` ... `u64` (never negative); `f64` (decimals), `f32`, `f16`, `f8`; `flag` (0 or 1) |
 | Text | `text` |
-| Collections | `array`, `trail`, `atlas`, each holding ints or texts |
+| Collections | `array`, `trail`, `atlas`, each holding numbers, texts, shapes or enums |
+| Your own | `shape` (named fields), `enum` (a few named values) |
 
 There is no `null`, no implicit conversion between text and numbers, and
 no class or method syntax.

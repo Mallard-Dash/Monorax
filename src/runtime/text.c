@@ -63,18 +63,25 @@ void drop(MxColl *t, int free_it) {
 
 /* One number with the options of ${...}: base 10, 16 or 2, padded to
  * width with spaces or zeros. A negative number shows all its bits in hex
- * and binary: 8 for an i8, 32 for an int, 64 for an i64. */
+ * and binary: 8 for an i8, 32 for an int, 64 for an i64. bits is minus the
+ * width for an unsigned one: only a u64 (-64) can look negative here. */
 static void text_add_number(MxColl *t, long long value, int base, int width,
                             int zero_pad, int bits) {
     char digits[80];
     int n;
     if (base == 10) {
-        n = snprintf(digits, sizeof digits, zero_pad ? "%0*lld" : "%*lld",
-                     width, value);
+        n = bits == -64
+            ? snprintf(digits, sizeof digits, zero_pad ? "%0*llu" : "%*llu",
+                       width, (unsigned long long)value)
+            : snprintf(digits, sizeof digits, zero_pad ? "%0*lld" : "%*lld",
+                       width, value);
         text_append(t, digits, n);
         return;
     }
     unsigned long long u = (unsigned long long)value;
+    if (bits < 0) {
+        bits = -bits;
+    }
     if (bits < 64) {
         u &= (1ULL << bits) - 1;
     }
@@ -126,6 +133,18 @@ void text_add_collection(MxColl *t, MxColl *c, int reversed, int base,
         }
         if (c->shape) {
             text_add_shape(t, (MxShape *)c->values[at]);
+        } else if (c->elem >= MX_ENUM) {
+            const char *name = mx_enums[c->elem - MX_ENUM][elem_load(c, at)];
+            long long len = (long long)strlen(name);
+            for (long long k = len; k < width; k++) {
+                text_append(t, " ", 1);
+            }
+            text_append(t, name, len);
+        } else if (elem_is_dec(c)) {
+            mx_text_add_dec(t, sf_double((unsigned long long)elem_load(c, at)), width, -1,
+                            zero_pad, elem_bits(c));
+        } else if (c->elem != MX_I32) {
+            text_add_number(t, elem_load(c, at), base, width, zero_pad, elem_bits(c));
         } else {
             text_add_element(t, c->values[at], c->text_values, base, width, zero_pad);
         }
@@ -159,15 +178,16 @@ void mx_text_add_int(MxColl *t, long long value, int base, int width,
 }
 
 /* A float with the options of ${...}: a width, zero padding, and a number of
- * decimals (-1: as many as it takes, see format_dec). */
+ * decimals (-1: as many as it takes, see format_dec). bits says which float
+ * it is (0: an f64). */
 void mx_text_add_dec(MxColl *t, double value, int width, int decimals,
-                     int zero_pad) {
+                     int zero_pad, int bits) {
     char digits[400];
     int n;
     if (decimals >= 0 && isfinite(value)) {
         n = snprintf(digits, sizeof digits, "%.*f", decimals, value);
     } else {
-        n = format_dec(digits, sizeof digits, value);
+        n = format_dec(digits, sizeof digits, value, bits);
     }
     if (n > (int)sizeof digits - 1) {
         n = (int)sizeof digits - 1;

@@ -95,15 +95,17 @@ small: -128
 empty: 0
 ```
 
-- `i32` comes in four sizes: `i8`, `i16`, `i32` (the same as
-  `i32`) and `i64`. A result that gets too big for its int stops the
+- Whole numbers come in four sizes: `i8`, `i16`, `i32` and `i64`, and
+  without negative numbers as `u8`, `u16`, `u32` and `u64` (a `u8` is a
+  byte, 0 to 255). A result that gets too big for its int stops the
   program with a runtime error (and numbers written in the code that don't
   fit are a compile error), so a mistake never goes unnoticed. When going
   around is what you want, as for `small` here, say so with `wrap(...)`:
   127 + 1 then becomes -128.
 - `f64` is a number with decimals. An `i32` mixed with an `f64` gives a
   `f64`, so `10 / 3.0` is `3.333...`, while `10 / 3` is still `3`.
-  `${...|.2}` shows two decimals, and `i32(d)` drops the decimals.
+  `${...|.2}` shows two decimals, and `i32(d)` drops the decimals. `f32`,
+  `f16` and `f8` are smaller and less exact.
 - A variable declared without a value starts at `0` (`""` for a text, `[]`
   for a collection).
 
@@ -623,8 +625,8 @@ A Ryzen costs 2500 Cr
 Celeron, Ryzen, Xeon, Pentium
 ```
 
-A collection holds ints or texts: `trail(text)`, `atlas(text: i32)` and
-so on. `parts` gets its kind from `split`, which gives a `trail(text)`.
+A collection holds numbers or texts: `trail(text)`, `trail(f64)`,
+`atlas(text: i32)` and so on. `parts` gets its kind from `split`, which gives a `trail(text)`.
 See [What it holds](../reference/language.md#what-a-collection-holds).
 
 ## Shapes
@@ -670,6 +672,36 @@ keep their start values. Shapes behave like collections: `=` copies one,
 and a cell that gets one shares it, so `hit` changes `boss`. In a
 `trail(Enemy)`, `wave[1]` and the `e` of `repeat` are the elements
 themselves. See [Shapes](../reference/language.md#shapes).
+
+## Enums
+
+An enum is a type with a few named values. It can't be mixed up with a
+number, and it prints its name:
+
+```
+enum Light { RED, GREEN }
+
+cell i32 main() {
+    Light l = Light.GREEN;
+    route l {
+        Light.RED {
+            print("stop");
+        }
+        Light.GREEN {
+            print("go");
+        }
+    }
+    print(l);
+}
+```
+
+```output
+go
+GREEN
+```
+
+A `route` on an enum must handle every value (or have an `else`), so one
+added later is never forgotten. See [Enums](../reference/language.md#enums).
 
 ## Menus
 

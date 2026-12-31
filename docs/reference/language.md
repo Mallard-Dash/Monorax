@@ -143,7 +143,8 @@ These words are reserved and can't be used as names:
 | `extern` | a C function, declared without a body | `extern` in C |
 | `return` | leave a cell, with its result | `return` |
 | `i32` | a whole number; `i8` ... `i64` sets its size | `int`, `long` |
-| `f64` | a decimal number | `float`, `double` |
+| `u32` | a whole number from 0 up; `u8` ... `u64` sets its size | `unsigned` |
+| `f64` | a decimal number; `f8`, `f16` and `f32` are smaller | `float`, `double` |
 | `flag` | `0` or `1` | `bool` |
 | `text` | text | `str` |
 | `array`, `trail`, `atlas` | a fixed list, a growable list, a dictionary | C array, `list`, `dict` |
@@ -161,6 +162,7 @@ These words are reserved and can't be used as names:
 | `dump` | free a value now | `free`, `del` |
 | `Args` | the block of the program's command-line options | `argparse` |
 | `shape` | a value with named fields | `struct`, a dataclass |
+| `enum` | a type that is one of a few named values | `enum`, `Enum` |
 | `scroll` | an open file, read and written line by line | `open()`, a file object |
 | `sym`, `none`, `mass` | reserved for later: a character, null, size of | `char`, `null`, `sizeof` |
 
@@ -195,7 +197,7 @@ numbers. There are no exponent (`1e9`) literals.
 `0b1010` is `10`. Hex digits can be small or capital letters (`0xff`,
 `0XFF`). They follow the same size rules as other whole numbers:
 `0xFFFFFF` is an `i32`, `0xFFFFFFFF` (`4294967295`) is too big for one and
-needs an `i64`. `0x` without digits, or a digit that doesn't belong
+needs a `u32` or an `i64`. `0x` without digits, or a digit that doesn't belong
 (`0b102`, `0xFG`), is `ERROR 8`.
 
 ```
@@ -209,8 +211,9 @@ ff8800 15
 ```
 
 A `-` directly in front of a number is part of it: `-5`, `-2.5`. A whole
-number that fits in 32 bits is an `i32`; a bigger one is an `i64`, and
-one that doesn't fit in 64 bits is `ERROR 4`.
+number that fits in 32 bits is an `i32`; a bigger one is an `i64`; one past
+9223372036854775807 is a `u64`, and one that doesn't fit in 64 bits is
+`ERROR 4`.
 
 ### Text literals
 
@@ -239,11 +242,14 @@ reported with what the value is instead.
 | Type | Holds | Default value |
 |---|---|---|
 | `i8`, `i16`, `i32`, `i64` | whole numbers of 8, 16, 32 or 64 bits | `0` |
+| `u8`, `u16`, `u32`, `u64` | whole numbers from 0 up, of 8, 16, 32 or 64 bits | `0` |
 | `f64` | a decimal number (a C `double`) | `0.0` |
+| `f8`, `f16`, `f32` | smaller, less exact decimal numbers | `0.0` |
 | `flag` | `0` or `1` | `0` |
 | `text` | text | `""` |
-| `array`, `trail`, `atlas` | collections of ints, texts or shapes | `[]` |
+| `array`, `trail`, `atlas` | collections of numbers, texts, shapes or enums | `[]` |
 | a [shape](#shapes) (`Point`) | named fields | every field at its start value |
+| an [enum](#enums) (`Status`) | one of a few named values | its first value |
 | [`cell f64(f64)`](#cells-as-values) | a cell | none: it starts with a cell |
 | [`scroll`](#scrolls-files) | an open file | none: opened with `scroll(...)` |
 
@@ -255,15 +261,46 @@ reported with what the value is instead.
 | `i16` | -32768 to 32767 | `int16_t` |
 | `i32` | -2147483648 to 2147483647 | `int` |
 | `i64` | -9223372036854775808 to 9223372036854775807 | `long long` |
+| `u8` | 0 to 255 | `uint8_t` |
+| `u16` | 0 to 65535 | `uint16_t` |
+| `u32` | 0 to 4294967295 | `unsigned` |
+| `u64` | 0 to 18446744073709551615 | `unsigned long long` |
 
 All sizes are one kind of value: an `i8`
 can be used wherever an `i32` can, and any int can be stored in any other,
 **as long as the value fits**: storing 300 in an `i8`, or an `i64`
-past 2147483647 in an `i32` (or in a collection, which holds `i32`s),
+past 2147483647 in an `i32` (or in a plain `trail`, which holds `i32`s),
 stops the program with a runtime error (see [Overflow](#overflow)). A
 number written in the code must fit where it is stored too: `i8 x =
 300` is `ERROR 4`, and so is arithmetic on such numbers whose result
 doesn't fit (`2147483647 + 1`).
+
+The types with a `u` are **unsigned**: they hold no negative numbers, and
+twice as many positive ones. They suit bytes, colors, hashes and what C
+calls `unsigned`. A `u8` and a `u16` are worked out as an `i32`, and a
+`u32` as an `i64`, which hold all their values. So `a - b` of two `u8`s may
+be negative; only storing that in a `u8` is an error. A `u64` has no bigger
+int to go to: see [Arithmetic](#arithmetic).
+
+```
+cell i32 main() {
+    u8 a = 3;
+    u8 b = 5;
+    print(a - b);
+    u32 color = 0xFF8800CC;
+    print(color);
+    print("${~a} ${~a|x}");
+    u8 low = wrap(color);
+    print(low);
+}
+```
+
+```output
+-2
+4287103180
+252 fc
+204
+```
 
 ### Decimals
 
@@ -272,6 +309,48 @@ exact digits. It is shown the way Python shows a float: with as few digits
 as it takes (`0.30000000000000004`), always with a dot (`2.0`), and with
 an exponent when very big or small (`1e+16`). `${d|.2}` shows a fixed
 number of decimals.
+
+Three smaller types take less room and are less exact:
+
+| Type | Bytes | Exact digits | At most | Like |
+|---|---|---|---|---|
+| `f8` | 1 | about 1 | `448` | E4M3, used in machine learning |
+| `f16` | 2 | about 3 | `65504` | half precision, C's `_Float16` |
+| `f32` | 4 | about 7 | `3.4028235e+38` | C's `float` |
+| `f64` | 8 | about 15 | about `1.8e+308` | C's `double` |
+
+Math on them is done in `f64`. A number is rounded to the nearest one its
+type holds **when it is stored**: in a variable, a field, a collection, a
+parameter or a result. One that is too big stops the program with a runtime
+error (`ERROR 4` when it is written in the code); one too close to 0 becomes
+`0.0`. They are shown with as few digits as tell them apart from the others
+of their type.
+
+Rounding means that `x == 0.1` is `0` for an `f32` `x`: its value is the
+`f32` nearest to 0.1, and the `0.1` written there is an `f64`. Compare with
+`f32(0.1)` instead.
+
+```
+cell i32 main() {
+    f32 x = 0.1;
+    f16 y = 1000.3;
+    f8 z = 3.3;
+    print("${x} ${y} ${z}");
+    print(f64(x));
+    print(x == 0.1);
+    print(x == f32(0.1));
+}
+```
+
+```output
+0.1 1000.5 3.2
+0.10000000149011612
+0
+1
+```
+
+Use `f64` unless there are very many numbers, or they go to C code or
+graphics that wants a `float`: `f64` is just as fast.
 
 ### Flags
 
@@ -308,27 +387,41 @@ it. See [Text expressions](#text-expressions) for what text can do.
 
 ### What a collection holds
 
-A collection holds ints (`i32`), texts or [shapes](#collections-of-shapes).
+A collection holds numbers of one type, texts, [shapes](#collections-of-shapes)
+or the values of an [enum](#enums).
 What it holds is written in brackets after its kind, like an int's size;
 for an atlas, the key and the value:
 
 ```
-trail numbers = [3, 1, 4];                ## plain trail: ints
+trail numbers = [3, 1, 4];                ## plain trail: i32s
+trail(f64) prices = [2.5, 3];
+trail(u8) bytes = [0, 255];
 trail(text) names = [];
 array(text) slots[3];                     ## three empty texts
 atlas ages = [1: 30, 2: 41];              ## plain atlas: int keys and values
 atlas(text: i32) balance = ["ada": 20000];
 atlas(i32: text) parts = [1: "Celeron"];
 atlas(text: text) words = ["red": "rot"];
+atlas(text: f64) weights = ["ada": 61.5];
 trail(Point) path = [];                   ## shapes (see Shapes)
 ```
 
 A declaration with a value may leave the brackets out: the variable then
 holds what its value holds, so `trail t = ["a", "b"]` and
 `trail t = split(line, ",")` are `trail(text)`s. Parameters, results and
-empty collections need the brackets. A `[...]` holds texts or ints, not
+empty collections need the brackets. A `[...]` holds texts or numbers, not
 both, and the same goes for an atlas's keys and its values (`ERROR 28`).
-Collections can't hold `f64`s, `i64`s or other collections (a
+
+Every number type can go in the brackets, except as the key of an atlas,
+which is an `i32` or a text. Without brackets, a `[...]` of whole numbers
+holds `i32`s, and one with a decimal in it `f64`s: `trail t = [1.5, 2]` is a
+`trail(f64)`. What goes in must fit, as in a variable of that type. The
+numbers are packed: a `trail(u8)` uses 1 byte for each, a `trail(f64)` 8.
+
+A `trail(i32)` and a `trail(f64)` are different types: one can't be stored
+in the other or passed as it (`ERROR 28`). Copy it with a loop.
+
+Collections can't hold flags or other collections (a
 collection inside a shape inside a collection works: `trail(Row)` where
 `Row` has a `trail cells`).
 
@@ -615,6 +708,76 @@ hold shapes (`Player player`, or `Entry first = Entry(prio: 1)` with fixed
 values), and another file's orbit shape is read-only there, fields
 included (`ERROR 31`). Shapes can't go to C functions (`ERROR 28`) and
 can't be latches.
+
+## Enums
+
+```text
+enum = "enum" NAME "{" NAME { "," NAME } [ "," ] "}"
+```
+
+An `enum` is a type whose values are a few names, declared next to the
+cells, like a shape: a ship's status, a direction, a kind of card. The
+names go on one line or on several. A value is written with the enum's
+name in front, `Status.SEA`:
+
+```
+enum Status { IDLE, LOADING, SEA }
+
+cell text sign(Status s) {
+    route s {
+        Status.IDLE {
+            return "waiting";
+        }
+        Status.LOADING {
+            return "taking on cargo";
+        }
+        Status.SEA {
+            return "sailing";
+        }
+    }
+    return "";
+}
+
+cell i32 main() {
+    Status s;
+    print(s);
+    s = Status.SEA;
+    print("${s}: ${sign(s)}");
+    print(s == Status.IDLE);
+    trail(Status) log = [Status.IDLE, s];
+    print(log);
+    print(i32(s));
+}
+```
+
+```output
+IDLE
+SEA: sailing
+0
+[IDLE, SEA]
+2
+```
+
+- **A type of its own.** A `Status` goes only where a `Status` is wanted: a
+  number, a text or another enum's value there is `ERROR 28`.
+- **What works on it:** `=`, `==`, `!=`, `route`, `print` and `${...}`, which
+  show the name, and `has` on a collection. There is no math and no `<`.
+- **Its number:** `i32(s)` is `0` for the first name, `1` for the next, and so
+  on. A number can't be turned back into an enum.
+- **Start value:** a variable, a field or an array's element without a value
+  is the first name, and so is `a[k]` of an atlas without that key.
+- **Every value in a route.** A [route](#route) on an enum must have an arm
+  for each of its values, or an `else`; it is `ERROR 34` with the missing
+  names otherwise. A name added to the enum later shows every route that
+  forgot it.
+- **Where it goes:** variables, latches, orbits, parameters, results, a
+  shape's fields and collections (1 byte each). An atlas's keys, `Args`
+  options, `scan` and C functions don't take one: use `i32(s)` for C.
+- **From another file** it has the file's name in front: `ships.Status s =
+  ships.Status.SEA`.
+
+An enum's name starts with a capital letter, and it has at most 256 values;
+`ERROR 39` reports a wrong declaration or a name the enum doesn't have.
 
 ## Orbits and latches
 
@@ -945,9 +1108,14 @@ unlike C: `x & 1 == 0` is `(x & 1) == 0`.
 
 `+ - * / % **` work on ints and floats.
 
-- **Width.** Two ints are worked out in 32 bits, also when one is a
-  `i8` or `i16`; with an `i64` on either side, in 64 bits. With
-  an `f64` on either side, the result is an `f64`.
+- **Width.** Two ints are worked out in 32 bits, also when one is an
+  `i8`, `i16`, `u8` or `u16`; with an `i64` or `u32` on either side, in 64
+  bits. With a decimal number on either side, the result is an `f64`.
+- **With a `u64`** on either side, the result is a `u64`. A negative number
+  can't take part in `+ - * / %` with one, and a result below 0 doesn't fit:
+  both stop the program, and `i64(x)` gives math with negative numbers. So
+  does `-x` of a `u64` (`ERROR 28`). For `**`, `<<` and `>>` only the left
+  side counts.
 - **Overflow.** A whole-number result that doesn't fit its int stops the
   program with a runtime error: with `i32 top = 2147483647`, `top + 1` is
   an error, and so is `two ** 40` with `i32 two = 2` (two ints), while
@@ -988,9 +1156,9 @@ with
 ```
 
 This covers `+ - *`, `**`, `-x`, `+=` and `-=`, the smallest int divided
-by `-1`, and storing a value where it doesn't fit: an `i8` or
-`i16` (a variable, field, parameter or a cell's result), an `i64`
-into an `i32` or into a collection, or where an `i32` is needed (an
+by `-1`, and storing a value where it doesn't fit: an `i8`, `i16`, `u8`,
+`u16` or `u32` (a variable, field, element, parameter or a cell's result), an
+`i64` into an `i32` or into a plain collection, a negative number into a `u64`, or where an `i32` is needed (an
 index, the ends and step of a `repeat`, an array's size, `n` in `t * n`
 and `chr(n)`), and a conversion
 such as `i32(d)` whose value is too big for that size. The check is one instruction after each
@@ -1030,7 +1198,9 @@ checked: `1 << 31` is `-2147483648`.
 ### Comparisons
 
 `== != < > <= >=` compare two numbers, or two texts (character by
-character: `"ab" < "abc"`, `"Z" < "a"`), and give `1` or `0`. At most one
+character: `"ab" < "abc"`, `"Z" < "a"`), and give `1` or `0`. Numbers of
+different types are compared by their value: `-1` is below every `u64`,
+unlike in C. At most one
 comparison may stand on each side of `&&` and `||`: `1 < x < 9` is
 `ERROR 10`; write `1 < x && x < 9`.
 
@@ -1051,11 +1221,12 @@ never happens when `b` is `0`. Python's `and`, `or` and `not` get a hint
 | `^` | bits set on one side only | `6` |
 | `<<` | shift left: `x << n` is `x * 2 ** n` | `12 << 2` is `48` |
 | `>>` | shift right, keeping the sign | `12 >> 1` is `6`, `-8 >> 1` is `-4` |
-| `~` (in front) | flip every bit: `~x` is `-x - 1` | `~12` is `-13` |
+| `~` (in front) | flip every bit: `~x` is `-x - 1`; of an unsigned number, its own bits | `~12` is `-13`; `243` for a `u8` |
 
 They take whole numbers only (`ERROR 28` for an `f64` or text). Shifts are
 about bits, so they are not checked for overflow (see
-[Overflow](#overflow)): shifting by the width (32, or 64 for an `i64`) or
+[Overflow](#overflow)): shifting by the width (32, or 64 for an `i64`, `u32`
+or `u64`) or
 more gives `0` for `<<`, and `0` or `-1` for `>>`. Shifting by a negative
 number is a runtime error, or `ERROR 4` when the number is written in the
 code.
@@ -1068,13 +1239,14 @@ conversion. A type name used like a function converts:
 | Write | Gives |
 |---|---|
 | `i32(d)` | the `f64` `d` without its decimals, rounded toward zero (`i32(-3.9)` is `-3`) |
+| `i32(s)` | the number of the [enum](#enums) value `s`, from 0 |
 | `i64(n)` | the int `n` in another size, so `i64(a) * b` is worked out in 64 bits |
 | `f64(n)` | the int `n` as an `f64`, so `f64(7) / 2` is `3.5` |
 | `flag(x)` | `1` unless `x` is `0` |
 | `text(x)` | `x` as text, the same as `"${x}"` |
 | `i32(t)`, `f64(t)` | the number written in the text `t` (a runtime error if there is none) |
 
-`i8`, `i16`, `i32` and `i64` all convert this way. The value must fit the
+Every number type converts this way: `u8(n)`, `u64(t)`, `f32(d)`. The value must fit the
 size: `i8(300)` is `ERROR 4`, and a value worked out while the program runs
 that doesn't fit is a runtime error (`i8(wrap(n))` keeps the lowest 8 bits).
 
@@ -1125,12 +1297,12 @@ combined in any order, each at most once.
 | `b` | `101010` | binary, no `0b` |
 | a width, like `5` | `   42` | pad on the left with spaces (1 to 64) |
 | a width with a leading 0, like `05` | `00042` | pad with zeros |
-| `.2` (for an `f64`) | `${3.14159\|.2}` is `3.14` | that many decimals |
+| `.2` (for a decimal number) | `${3.14159\|.2}` is `3.14` | that many decimals |
 | `asc` (for a text) | `${"Hi"\|asc}` is `72 105` | the character codes, which take `x`, `b` and widths too |
 
 `x` and `b` show a negative number's bits at its width: `${-1|x}` is
 `ffffffff` for an int, `ff` for an `i8` variable. A text takes only a
-width (and `asc`), an `f64` only a width and decimals (`ERROR 23`). A
+width (and `asc`), a decimal number only a width and decimals (`ERROR 23`). A
 misspelled option gets a hint (`did you mean 'x' instead?`).
 
 Inside `${...}` a single `|` starts an option, so a bitwise or needs
@@ -1240,8 +1412,8 @@ moving
 unknown: fly
 ```
 
-- The subject is an `i32` of any size (a `flag` too) or a `text`. It is
-  worked out once. An `f64` is `ERROR 28`: decimals are rarely exactly
+- The subject is a whole number of any type (a `flag` too), a `text` or an
+  [enum](#enums). It is worked out once. A decimal number is `ERROR 28`: decimals are rarely exactly
   equal, so compare them with `if`.
 - Each arm starts on its own line with one or more values, separated by
   commas, then its block. An int route also takes
@@ -1251,6 +1423,7 @@ unknown: fly
   `${...}`), constant expressions like `-1` or `2 * 8`, and latches.
   They must fit the subject (`ERROR 4` for `200` in an `i8` route) and
   be of its type (`ERROR 28`).
+- A route on an enum must have every one of its values, or an `else`.
 - A value may be in one arm only, also through a range. `else` comes
   last, on its own line or as `} else {`.
 - `stop` and `skip` in an arm act on the loop around the route, as in an
@@ -1658,14 +1831,14 @@ program's own file can have it, and `trace` is the only setting so far
 
 ## Not supported yet
 
-- Collections of `f64`s, of `i64`s, and collections inside
-  collections.
+- Collections of flags, and collections inside collections.
 - Character literals (`'a'`) and the `sym` type: a character is a
   one-character text.
 - `none`, `mass`. Without `none`, a shape can't have
   an optional field or hold itself (use a `trail` of them).
 - Shapes in C functions (`extern shape`), and making a shape without
   naming its fields.
+- Enums whose values carry data, and turning a number into an enum.
 - Exponent number literals (`1e9`).
 - Shortcuts other than `+=` and `-=` (like `x *= 2`).
 - Block comments.

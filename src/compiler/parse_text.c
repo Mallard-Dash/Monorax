@@ -115,23 +115,49 @@ static void parse_option(Part *p, const char *opt, int len, int line) {
     fail_text(23, hint, opt, len, line);
 }
 
-/* How many bits ${n|x} and ${n|b} show for node n: an i8 variable
- * shows 8 (${-1|x} is ff), an i64 value 64, anything else 32. */
+/* The width of node n's number (see numbers.c), as far as the program
+ * says: that of a variable, a cell's result, a conversion, an element, or
+ * of its type. ${n|x} and ${n|b} show that many bits (${-1|x} of an i8 is
+ * ff), an f32 is shown with as many digits as an f32 needs, and ~ flips
+ * that many bits of an unsigned number. */
 int value_bits(int n) {
     Expr e = nodes[n];
-    if (e.type == T_NUM64) {
-        return 64;
+    if (!is_number(e.type)) {
+        return 32;
     }
-    if (e.kind == EXPR_VARIABLE && e.type == T_NUM) {
+    switch (e.kind) {
+    case EXPR_VARIABLE:
         return vars[e.value].bits;
-    }
-    if (e.kind == EXPR_CONVERT && e.type == T_NUM) {
+    case EXPR_CONVERT:
         return e.bits;
+    case EXPR_CALL: {
+        int bits = call_bits(e);
+        return bits ? bits : default_bits(e.type);
     }
-    if (e.kind == EXPR_CALL && e.type == T_NUM) {
-        return call_bits(e);
+    case EXPR_BINARY:
+        if (is_text(e.op, "&") || is_text(e.op, "|") || is_text(e.op, "^") ||
+            is_text(e.op, ">>")) {
+            /* The bits of two unsigned numbers (or of one and a constant it
+             * holds) stay as many as the wider one has. */
+            int shift = is_text(e.op, ">>");
+            int a = value_bits(e.left), b = shift ? a : value_bits(e.right);
+            Expr l = nodes[e.left], r = nodes[e.right];
+            if (l.kind == EXPR_NUMBER && l.value >= 0 && b < 0 && b > -64 &&
+                l.value >> -b == 0) {
+                a = b;
+            }
+            if (r.kind == EXPR_NUMBER && r.value >= 0 && a < 0 && a > -64 &&
+                r.value >> -a == 0) {
+                b = a;
+            }
+            if (a < 0 && b < 0) {
+                return a < b ? a : b;
+            }
+        }
+        return default_bits(e.type);
+    default:
+        return e.bits ? e.bits : default_bits(e.type);
     }
-    return 32;
 }
 
 /* The inside of one ${...}: an expression, then options after each |.
@@ -188,7 +214,7 @@ static void parse_value(const char *inside, int len, Token text, Part *p) {
 
     memset(p, 0, sizeof *p);
     p->kind = PART_VALUE;
-    int expr = parse_expr();
+    int expr = enum_as_text(parse_expr());
     need_printable(expr);
     if (peek().type != TOK_NEWLINE && peek().type != TOK_EOF) {
         fail(22, "the end of the value in ${...} (or a | before an option)",
@@ -220,7 +246,14 @@ static void parse_value(const char *inside, int len, Token text, Part *p) {
                   "ints, or for a text's codes with asc: ${t|asc|x})", inside,
                   len, text.line);
     }
-    if (nodes[expr].type == T_DEC && p->base != 10) {
+    Type of = nodes[expr].type;
+    int decs = of == T_DEC || (is_collection(of) && elem_type(of) == T_DEC);
+    if (is_collection(of) && IS_ENUM(elem_type(of)) &&
+        (p->base != 10 || p->zero_pad)) {
+        fail_text(23, "a width for a collection of enums (x and b are for ints)", inside,
+                  len, text.line);
+    }
+    if (decs && p->base != 10) {
         fail_text(23, "a width or decimals like .2 for a float value (x and b "
                   "are for ints)", inside, len, text.line);
     }

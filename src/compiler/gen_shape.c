@@ -132,13 +132,10 @@ void gen_new_shape(Expr e, FILE *out) {
         } else if (IS_SHAPE(f.type)) {
             temp = gen_shape(value, out);
         } else {
-            gen_as(value, f.type, out);
+            gen_number_as(value, f.type, f.bits, out);
             if (f.type == T_NUM) {
-                gen_fits_small(f.bits, value, out);
-                gen_narrow(f.bits, out);
                 fprintf(out, "    movslq %%eax, %%rax\n");
             }
-            number_to_rax(f.type, out);
         }
         fprintf(out, "    movq %%rax, %%rdx\n");
         fprintf(out, "    movl $%d, %%ecx\n", temp);
@@ -189,7 +186,7 @@ void gen_shape_compare(Expr e, FILE *out) {
  *               its shape (or 0), start value, start length   (MxField)
  * The names and start texts go in .rodata. */
 static int field_kind(Type t) {
-    if (t == T_NUM64) return 1;
+    if (t == T_NUM64 || t == T_UNUM64) return 1;
     if (t == T_DEC)   return 2;
     if (t == T_TEXT)  return 3;
     if (is_collection(t)) return 4;
@@ -235,9 +232,9 @@ void gen_shape_data(FILE *out) {
             int sub = SHAPE_ID(f.type);
             fprintf(out, "    .quad .Lshape_%d_%d_name\n", i, k);
             fprintf(out, "    .long %d\n", field_kind(f.type));
-            fprintf(out, "    .long %d\n", f.type == T_NUM ? f.bits : 0);
+            fprintf(out, "    .long %d\n", is_number(f.type) ? f.bits : 0);
             fprintf(out, "    .long %d\n", is_collection(f.type) ? RUNTIME_KIND(f.type) : 0);
-            fprintf(out, "    .long 0\n");
+            fprintf(out, "    .long %d\n", f.enum_id);
             if (sub >= 0) {
                 fprintf(out, "    .quad .Lshape_%d\n", sub);
             } else {
@@ -250,7 +247,9 @@ void gen_shape_data(FILE *out) {
             } else {
                 long long start = f.start >= 0 && f.type != T_TEXT ? nodes[f.start].value : 0;
                 if (f.type == T_DEC && f.start >= 0 && nodes[f.start].type != T_DEC) {
-                    start = dec_bits((double)nodes[f.start].value);   /* f64 x = 1 */
+                    /* f64 x = 1 */
+                    start = dec_bits(nodes[f.start].type == T_UNUM64
+                                     ? (double)(unsigned long long)start : (double)start);
                 }
                 fprintf(out, "    .quad %lld\n", start);
                 fprintf(out, "    .long 0\n");

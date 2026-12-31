@@ -36,7 +36,8 @@ static void drop_stack_args(int bytes, FILE *out) {
 
 /* A call to an extern cell: a C function, called the way C calls it (the
  * System V x86-64 convention). Each argument is computed and pushed:
- * an int as a whole number, a float as its 64 bits, a text as its C string
+ * an int as a whole number, a float as its 64 bits (an f32 becomes a C
+ * float when it is loaded), a text as its C string
  * (char *, from mx_text_chars), with the text itself pushed too when it
  * has to be freed after the call. Then the registers are loaded from the
  * stack: whole numbers and strings in %rdi, %rsi, %rdx, %rcx, %r8, %r9 in
@@ -67,11 +68,7 @@ static void gen_extern_call(Expr e, FILE *out) {
             fprintf(out, "    movq %%rax, %%rdi\n");
             gen_runtime_call("mx_text_chars", out);
         } else {
-            gen_as(arg, want, out);
-            if (want == T_NUM) {            /* an i8 or i16 param */
-                gen_fits_small(f->param_bits[i], arg, out);
-            }
-            number_to_rax(want, out);
+            gen_number_as(arg, want, f->param_bits[i], out);
         }
         fprintf(out, "    pushq %%rax\n");
         push_depth++;
@@ -84,8 +81,14 @@ static void gen_extern_call(Expr e, FILE *out) {
     int on_stack = 0;
     for (int i = 0; i < count; i++) {
         int offset = 8 * (pushed - 1 - slots[i]);
+        int single = f->param_types[i] == T_DEC && f->param_bits[i] == BITS_F32;
         if (f->param_types[i] == T_DEC && decs < 8) {
-            fprintf(out, "    movsd %d(%%rsp), %%xmm%d\n", offset, decs++);
+            fprintf(out, "    %s %d(%%rsp), %%xmm%d\n", single ? "cvtsd2ss" : "movsd",
+                    offset, decs++);
+        } else if (single) {                /* a C float, on the stack */
+            fprintf(out, "    cvtsd2ss %d(%%rsp), %%xmm15\n", offset);
+            fprintf(out, "    movss %%xmm15, %d(%%rsp)\n", offset);
+            offsets[on_stack++] = offset;
         } else if (f->param_types[i] != T_DEC && ints < ARG_REG_COUNT) {
             fprintf(out, "    movq %d(%%rsp), %%%s\n", offset, ARG_REGS64[ints++]);
         } else {
@@ -117,7 +120,9 @@ static void gen_extern_call(Expr e, FILE *out) {
         fprintf(out, "    testl %%eax, %%eax\n");      /* a flag: 0 or 1 */
         fprintf(out, "    setne %%al\n");
         fprintf(out, "    movzbl %%al, %%eax\n");
-    } else if (e.type == T_NUM) {
+    } else if (e.type == T_DEC && f->bits == BITS_F32) {
+        fprintf(out, "    cvtss2sd %%xmm0, %%xmm0\n");
+    } else if (e.type != T_DEC) {
         gen_narrow(f->bits, out);
     }
 
@@ -150,7 +155,8 @@ static void gen_extern_call(Expr e, FILE *out) {
     }
 }
 
-/* push, pull and has on a collection with texts in it: the mx_*_any
+/* push, pull and has on a collection with texts in it (or numbers other
+ * than i32s): the mx_*_any
  * functions of runtime/colltext.c. A key or value goes in %rsi, with a
  * flag in %edx saying whether it is a temporary text. */
 static void gen_builtin_any(Expr e, FILE *out) {
@@ -159,7 +165,14 @@ static void gen_builtin_any(Expr e, FILE *out) {
     int temp = 0;
     if (e.right == 2) {
         int keyed = BASE(type) == T_ATLAS && e.value != B_PUSH;
-        temp = gen_any(args[e.left + 1], keyed ? key_type(type) : elem_type(type), out);
+        if (keyed) {
+            temp = gen_any(args[e.left + 1], key_type(type), out);
+        } else if (e.value == B_HAS && ELEM_CODE(type) && elem_type(type) != T_DEC) {
+            /* any whole number may be looked for: 300 isn't in a trail(u8) */
+            gen_as(args[e.left + 1], elem_type(type) == T_UNUM64 ? T_UNUM64 : T_NUM64, out);
+        } else {
+            temp = gen_element(args[e.left + 1], type, out);
+        }
         fprintf(out, "    movq %%rax, %%rsi\n");
         fprintf(out, "    movl $%d, %%edx\n", temp);
     }
@@ -168,9 +181,11 @@ static void gen_builtin_any(Expr e, FILE *out) {
         gen_runtime_call("mx_push_any", out);
     } else if (e.value == B_PULL && e.right == 2) {
         gen_runtime_call("mx_pull_key_any", out);
+        gen_element_out(type, out);
     } else if (e.value == B_PULL) {
         fprintf(out, "    movl $%d, %%esi\n", e.op.line);
         gen_runtime_call("mx_pull_any", out);
+        gen_element_out(type, out);
     } else {
         gen_runtime_call("mx_has_any", out);
     }
@@ -207,11 +222,7 @@ static void gen_value_call(Expr e, FILE *out) {
             gen_shape(arg, out);
             temps |= 1 << i;
         } else if (is_number(s.params[i])) {
-            gen_as(arg, s.params[i], out);
-            if (s.params[i] == T_NUM) {     /* an i8 or i16 param */
-                gen_fits_small(s.bits[i], arg, out);
-            }
-            number_to_rax(s.params[i], out);
+            gen_number_as(arg, s.params[i], s.bits[i], out);
         } else {
             gen_expr(arg, out);         /* a collection, shape or cell */
             lent |= borrow_element(arg, out) << i;
@@ -291,7 +302,11 @@ void gen_value_wrappers(FILE *out) {
         int decs = 0, ints = 0;
         for (int i = 0; i < fn->param_count; i++) {
             if (fn->param_types[i] == T_DEC) {
-                fprintf(out, "    movq %%%s, %%xmm%d\n", ARG_REGS64[i], decs++);
+                fprintf(out, "    movq %%%s, %%xmm%d\n", ARG_REGS64[i], decs);
+                if (fn->param_bits[i] == BITS_F32) {
+                    fprintf(out, "    cvtsd2ss %%xmm%d, %%xmm%d\n", decs, decs);
+                }
+                decs++;
             }
         }
         for (int i = 0; i < fn->param_count; i++) {
@@ -305,12 +320,15 @@ void gen_value_wrappers(FILE *out) {
         fprintf(out, "    movl $%d, %%eax\n", decs);
         fprintf(out, "    call %.*s@PLT\n", fn->name.len, fn->name.start);
         if (fn->type == T_DEC) {
+            if (fn->bits == BITS_F32) {
+                fprintf(out, "    cvtss2sd %%xmm0, %%xmm0\n");
+            }
             fprintf(out, "    movq %%xmm0, %%rax\n");
         } else if (fn->type == T_NUM && fn->bits == 1) {
             fprintf(out, "    testl %%eax, %%eax\n");
             fprintf(out, "    setne %%al\n");
             fprintf(out, "    movzbl %%al, %%eax\n");
-        } else if (fn->type == T_NUM) {
+        } else {
             gen_narrow(fn->bits, out);
         }
         fprintf(out, "    leave\n");
@@ -370,11 +388,7 @@ void gen_call(Expr e, FILE *out) {
             lent_temp[i] = 1;
             any_temp = 1;
         } else if (is_number(want)) {
-            gen_as(arg, want, out);
-            if (want == T_NUM) {            /* an i8 or i16 param */
-                gen_fits_small(funcs[e.value].param_bits[i], arg, out);
-            }
-            number_to_rax(want, out);
+            gen_number_as(arg, want, funcs[e.value].param_bits[i], out);
         } else {
             gen_expr(arg, out);
             lent_temp[i] = borrow_element(arg, out) ? 2 : 0;

@@ -78,9 +78,9 @@ the list of levels and how the game is built.
 ## Features
 
 - Functions (`cell`) with parameters, recursion and return values
-- Whole numbers of 8, 16, 32 and 64 bits (`i8` ... `i64`),
-  written in decimal, hex (`0xFF`) or binary (`0b101`), decimal numbers
-  (`f64`) and yes/no values (`flag`, 0 or 1)
+- Whole numbers of 8, 16, 32 and 64 bits, signed (`i8` ... `i64`) and
+  unsigned (`u8` ... `u64`), written in decimal, hex (`0xFF`) or binary
+  (`0b101`), decimal numbers (`f64`, and smaller `f32`, `f16`, `f8`) and yes/no values (`flag`, 0 or 1)
 - Arithmetic, comparison, logical and bitwise operators (`& | ^ << >> ~`),
   and `x += e` / `x -= e`
 - Overflow checks: a result that doesn't fit its number is a runtime
@@ -92,9 +92,11 @@ the list of levels and how the game is built.
 - Text (`text`) with formatted values (`"${n|x}"`) and Python-like text
   functions
 - Collections: `array`, `trail` (a growable list) and `atlas` (a
-  dictionary) of numbers, text or shapes (`trail(text)`,
-  `atlas(text: i32)`, `trail(Enemy)`), freed automatically, with `split`
+  dictionary) of numbers of any type, text or shapes (`trail(text)`,
+  `trail(f64)`, `atlas(text: i32)`, `trail(Enemy)`), freed automatically, with `split`
   and `join` for text
+- Enums: `enum Status { IDLE, SEA }` is a type of its own that prints its
+  names, and `route` checks that every value is handled
 - Shapes (structs): `shape Point { ... }` declares named fields,
   `Point(x: 1, y: 2)` makes one, fields go as deep as needed
   (`game.enemies[i].hp`), `=` copies and passing to a cell shares

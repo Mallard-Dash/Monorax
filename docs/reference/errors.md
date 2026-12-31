@@ -23,9 +23,9 @@ found instead. The codes are stable: tools like the
 |---|---|---|
 | 1 | A specific keyword or symbol is missing | `Expected }, Got end of file` |
 | 2 | A token of the wrong kind (a name, a number, a line break) | `Expected a name, Got 5` |
-| 3 | A size after a type: the size is part of the name (`i8` ... `i64`, `f64`), and a `flag` has none | `Expected a name (the size is part of the type: i8, i16, i32, i64 or f64), Got (` |
+| 3 | A size after a type: the size is part of the name (`i8` ... `u64`, `f8` ... `f64`), and a `flag` has none | `Expected a name (the size is part of the type: i32, u8, f64 ...), Got (` |
 | 4 | A number written in the code doesn't fit where it goes: too big for its int, not `0` or `1` for a flag, or a negative shift; or arithmetic on such numbers whose result doesn't fit its int (`2147483647 + 1`, `10 ** 12`) | `Expected a number that fits in i8 (-128 to 127), Got 300` |
-| 5 | Something other than a `cell`, `extern cell`, `shape`, `Orbit` or `Args` at the top level | `Expected cell, shape, Orbit, Args or end of file, Got i32` |
+| 5 | Something other than a `cell`, `extern cell`, `shape`, `enum`, `Orbit` or `Args` at the top level | `Expected cell, shape, enum, Orbit, Args or end of file, Got i32` |
 | 6 | No `cell` called `main` | `Expected a cell called main, Got end of file` |
 | 8 | A character Monorax doesn't know (the lexer), or a `.` where it can't go (a method call, a field of a cell's result) | `Expected a valid character, Got $` |
 | 10 | Two comparisons in a row | `Expected one comparison at a time (join them with &&), Got <` |
@@ -34,7 +34,7 @@ found instead. The codes are stable: tools like the
 | 14 | `else` on the line after `}` | `Expected else on the same line as }, Got else` |
 | 15 | A call to a cell that doesn't exist, with a hint for well-known names | `Expected a cell that exists (did you mean 'push' instead?), Got append` |
 | 16 | The wrong number of arguments | `Expected 1 argument for f, Got 2 arguments` |
-| 17 | Two cells with the same name, or a cell named like a built-in or a shape | `Expected a new cell name (this one is built in), Got len` |
+| 17 | Two cells with the same name, or a cell named like a built-in, a shape or an enum | `Expected a new cell name (this one is built in), Got len` |
 | 18 | More than 32 parameters or arguments | `Expected at most 32 parameters, Got i32` |
 | 19 | `main` with parameters | `Expected no parameters for main, Got i32` |
 | 20 | `stop` or `skip` outside a loop | `Expected a chase or repeat loop around it, Got stop` |
@@ -50,11 +50,12 @@ found instead. The codes are stable: tools like the
 | 31 | [Orbit and latch](language.md#orbits-and-latches) rules: changing a latch, changing another file's orbit variable (also with `scan`, `push`, `pull` or by passing its collection to a cell), a second `Orbit` in a file, something other than a declaration in an orbit, or a start value (also an option's default) that isn't fixed | `Expected a variable that can change (MAX is a latch: its value is set once, where it is declared), Got MAX` |
 | 32 | [Args](language.md#command-line-options-args) rules: `Args` in a fetched file or twice, an option name that isn't `-x` or `--word` or is used twice, `-h`/`--help` (built in), a flag with a default, a missing help line, `${...}` in its texts, a second `trail(text)` or another collection | `Expected names no other option has (each -x and --word once), Got "-v"` |
 | 33 | [Shape](language.md#shapes) rules: a shape name without a capital letter or used twice in a file, two fields with one name, a field that doesn't exist (the message lists the fields), a field named twice or not named in `Point(...)`, a latch field, a start value that isn't a number or text written out (or one for a collection or shape field), a shape that holds itself | `Expected a field of Point (x, y), Got z` |
-| 34 | [route](language.md#route) rules: a value that isn't fixed (not a number or text written out, a constant expression or a latch), a value in two arms (also through a range), a range from high to low, a range in a text route, an arm after `else` | `Expected a value that no other arm of this route has (...), Got 2` |
+| 34 | [route](language.md#route) rules: a value that isn't fixed (not a number or text written out, a constant expression or a latch), a value in two arms (also through a range), a range from high to low, a range in a text or enum route, a route on an enum that misses a value and has no `else`, an arm after `else` | `Expected a value that no other arm of this route has (...), Got 2` |
 | 35 | [Scroll](language.md#scrolls-files) rules: a `scroll` declared without `= scroll(...)`, copied (`scroll b = a`), given a new value, kept in an orbit, a shape, a collection or a latch, returned by a cell or passed to an extern cell, or `scroll(...)` used where a scroll variable is needed | `Expected scroll("file name") (a scroll can't be copied; pass it to a cell, which shares it), Got a` |
 | 36 | [Cell value](language.md#cells-as-values) rules: a cell variable without `= cell`, a cell type with a text parameter or more than 6 parameters, a cell with a text parameter passed as a value, a cell value in a shape, a collection, `Args` or an extern cell | `Expected a cell without text parameters (only those can be passed as a value, for now), Got size` |
 | 37 | [Settings](language.md#memory-trace): one that isn't `@memory trace`, one below the top of the file or written twice, or one in a fetched file | `Expected @memory trace (the only setting there is), Got speed` |
 | 38 | [dump and hold](language.md#dump-and-hold) rules: using a variable that was or may have been dumped, `dump` of a parameter, loop variable, latch, orbit variable, number, field or element, `dump` of a collection a `repeat` is going through, `hold` of something with nothing to free or in an orbit | `Expected a variable that has a value (t was dumped on ln 3; give it a new value first), Got t` |
+| 39 | [Enum](language.md#enums) rules: a name without a capital letter or used twice in a file, no values, two with one name, more than 256, a value given a number, a value the enum doesn't have (the message lists them), `Status(1)`, an enum inside a cell | `Expected a value of Status (IDLE, LOADING, SEA), Got PORT` |
 
 Codes 7, 9, 11 and 25 are no longer used (they were for size limits that
 are gone).
@@ -68,7 +69,7 @@ Code that looks like another language gets the Monorax way in the message:
 | `break`, `continue`, `while`, `for`, `def`, `elif` | `stop`, `skip`, `chase`, `repeat`, `cell`, `else if` (`ERROR 27`) |
 | `num`, `dec` (the names before `i32` and `f64`) | `i32`, `f64` (`ERROR 27`; `ERROR 1` in a parameter) |
 | `1->10` (how ranges were written before), `[1..=10]` | `[1..10]` (`ERROR 27`) |
-| `f32`, `f16` | `f64`, the only decimal size for now (`ERROR 27`) |
+| `unsigned`, `uint`, `byte` | `u32`, `u32`, `u8` (`ERROR 27`) |
 | `int`, `float`, `bool`, `string`, `list`, `dict` | `i32`, `f64`, `flag`, `text`, `trail`, `atlas` (`ERROR 27`) |
 | `and`, `or`, `not`, `true`, `false` | `&&`, `\|\|`, `!`, `1`, `0` (`ERROR 27`) |
 | `const`, `final`, `global`, `static` | `latch`, `latch`, `Orbit`, `Orbit` (`ERROR 27`) |

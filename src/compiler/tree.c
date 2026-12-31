@@ -14,7 +14,7 @@ static void print_expr(int n, int depth) {
     if (e.kind == EXPR_NUMBER && e.type == T_DEC) {
         printf("Number %.17g\n", bits_dec(e.value));
     } else if (e.kind == EXPR_NUMBER) {
-        printf("Number %lld\n", e.value);
+        printf(e.type == T_UNUM64 ? "Number %llu\n" : "Number %lld\n", e.value);
     } else if (e.kind == EXPR_CONVERT) {
         printf("Convert to %s\n", type_name(e.type));
         print_expr(e.left, depth + 1);

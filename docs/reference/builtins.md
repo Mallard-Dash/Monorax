@@ -111,8 +111,8 @@ type of `x`:
 | Into | The line must be | Reads | Fails on |
 |---|---|---|---|
 | a `text` | anything, also empty | the whole line, spaces kept: `"  two  spaces  "` | only the end of the input |
-| an `i32` of any size | a whole number that fits that size, spaces around it allowed | `42`, ` -7 `, `+3` | `4.5`, `seven`, an empty line, `300` into an `i8` |
-| an `f64` | a number with digits, a sign, a dot and an exponent | `2.5`, `-3`, `.5`, `1e3` | `two`, `inf`, an empty line |
+| an int (`i8` ... `u64`) | a whole number that fits that type, spaces around it allowed | `42`, ` -7 `, `+3` | `4.5`, `seven`, an empty line, `300` into an `i8`, `-1` into a `u8` |
+| a decimal (`f8` ... `f64`) | a number with digits, a sign, a dot and an exponent, not too big for the type | `2.5`, `-3`, `.5`, `1e3` | `two`, `inf`, an empty line |
 
 #### Its answer: 1 or 0
 
@@ -120,7 +120,7 @@ type of `x`:
 a value, and `0` when it didn't. Then `x` keeps the value it had. It gives
 `0` in two cases:
 
-- the line isn't right for the type (only for an `i32` or an `f64`);
+- the line isn't right for the type (only for a number);
 - **the end of the input**: the end of a file or pipe, or Ctrl+D in a
   terminal. Every `scan` after that gives `0` too.
 
@@ -456,11 +456,13 @@ A type name used like a function converts a value:
 | Function | Gives |
 |---|---|
 | `i32(d)` | an `f64` without its decimals, rounded toward zero |
+| `i32(s)` | the number of an [enum](language.md#enums) value, from 0 |
 | `i32(n)` | an int of another size as an `i32`: `i64(a) * b` is worked out in 64 bits |
 | `i32(t)` | the whole number in the text `t` (spaces around it are fine); a runtime error if there is none |
-| `i8(x)`, `i16(x)`, `i64(x)` | the same for the other sizes. For every size, a value that doesn't fit is a runtime error (`ERROR 4` for a number written in the code) |
-| `f64(n)` | an int as an `f64` |
+| `i8(x)`, `i16(x)`, `i64(x)`, `u8(x)` ... `u64(x)` | the same for the other whole-number types. For every one, a value that doesn't fit is a runtime error (`ERROR 4` for a number written in the code) |
+| `f64(n)` | an int, or a smaller decimal, as an `f64` |
 | `f64(t)` | the number in the text `t`, like `"2.5"`, `"-3"` or `"1e3"`; a runtime error if there is none |
+| `f8(x)`, `f16(x)`, `f32(x)` | the same, rounded to that type; a number too big for it is a runtime error |
 | `flag(x)` | `1` unless `x` is `0` |
 | `text(x)` | any value as text, the same as `"${x}"` |
 | `isnum(t)` | `1` if `i32(t)` would work, else `0` |
